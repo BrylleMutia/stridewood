@@ -1,5 +1,5 @@
 # UI component gallery (Profile -> Testing -> UI components): counter,
-# toasts, notification bell, delete button and password input.
+# toasts, notification bell, delete button, Legendary meter and password input.
 appId: host.exp.exponent
 tags:
   - components
@@ -83,6 +83,13 @@ tags:
     retryTapIfNoChange: false
 - assertVisible: "Deleted 1 time"
 - takeScreenshot: 06-delete-done
+
+# Legendary meter: every state, for the eye (an Epic due is purple, a Legendary gold).
+- scrollUntilVisible:
+    element:
+      id: gallery-pity
+    centerElement: true
+- takeScreenshot: 06-pity
 
 # Password: type, see the meter, reveal it.
 - scrollUntilVisible:
