@@ -7,7 +7,7 @@ import {
   isPitySet,
   legendaryCardChance,
   legendaryPackChance,
-  epicLine,
+  epicPip,
   nextPackGuarantee,
   packPity,
   packsToGuarantee,
@@ -16,7 +16,9 @@ import {
   pityHeadline,
   pityOf,
   shopPityTag,
+  summaryEpicPip,
   summaryPity,
+  type PackPity,
 } from './pity';
 
 const pct = (p: number) => Math.round(p * 1000) / 10;
@@ -90,6 +92,31 @@ describe('nextPackGuarantee', () => {
   });
 });
 
+describe('epicPip', () => {
+  const pip = (sinceLegendary: number, sinceEpic: number) => epicPip({ sinceLegendary, sinceEpic });
+
+  it('counts the Epic floor out from the packs opened', () => {
+    expect(pip(0, 0)).toBe(5);
+    expect(pip(2, 0)).toBe(7);
+    expect(pip(6, 0)).toBe(11);
+  });
+
+  it("is the next pack's pip exactly when an Epic is guaranteed next", () => {
+    for (let l = 0; l <= PITY.hard; l++) {
+      for (let e = 0; e <= Math.min(l, PITY.epicFloor); e++) {
+        const due = nextPackGuarantee({ sinceLegendary: l, sinceEpic: e }) === 'epic';
+        expect(pip(l, e) === l + 1).toBe(due);
+      }
+    }
+  });
+
+  it('gives way to the Legendary star', () => {
+    expect(pip(7, 0)).toBeNull();
+    expect(pip(10, 3)).toBeNull();
+    expect(pip(11, 4)).toBeNull();
+  });
+});
+
 describe('advancePity', () => {
   const at = (sinceLegendary: number, sinceEpic: number) => ({ sinceLegendary, sinceEpic });
 
@@ -145,10 +172,15 @@ describe('pityA11yLabel', () => {
   const label = (sinceLegendary: number, sinceEpic = 0) => pityA11yLabel({ sinceLegendary, sinceEpic });
 
   it('reads the meter out', () => {
-    expect(label(0)).toBe('Legendary meter: 0 of 12 packs. Guaranteed within 12 packs.');
+    expect(label(0)).toBe('Legendary meter: 0 of 12 packs. Guaranteed within 12 packs. Epic or better within 5 packs.');
     expect(label(7)).toBe('Legendary meter: 7 of 12 packs. Odds rising. Guaranteed within 5 packs.');
     expect(label(8)).toBe('Legendary meter: 8 of 12 packs. Odds rising. Guaranteed within 4 packs.');
     expect(label(10)).toBe('Legendary meter: 10 of 12 packs. Odds rising. Guaranteed within 2 packs.');
+  });
+
+  it('says when an Epic is sure, unless the Legendary comes first', () => {
+    expect(label(5, 3)).toBe('Legendary meter: 5 of 12 packs. Guaranteed within 7 packs. Epic or better within 2 packs.');
+    expect(label(9, 1)).not.toContain('Epic');
   });
 
   it('says when the next pack is sure to hold one', () => {
@@ -188,20 +220,6 @@ describe('pityHeadline', () => {
   it('says when the next pack is sure to hold it', () => {
     expect(head(11)).toBe('Guaranteed in your next pack');
     expect(head(12, true)).toBe('Guaranteed in your next pack');
-  });
-});
-
-describe('epicLine', () => {
-  const line = (sinceLegendary: number, sinceEpic: number) => epicLine({ sinceLegendary, sinceEpic });
-
-  it('counts down to the Epic floor', () => {
-    expect(line(0, 0)).toBe('Epic or better within 5 packs');
-    expect(line(3, 3)).toBe('Epic or better within 2 packs');
-  });
-
-  it('is guaranteed when the floor or the Legendary is due', () => {
-    expect(line(3, 4)).toBe('Epic or better guaranteed next pack');
-    expect(line(11, 0)).toBe('Epic or better guaranteed next pack');
   });
 });
 
@@ -266,8 +284,43 @@ describe('summaryPity', () => {
     });
   });
 
+  it('says when the next pack is sure to hold an Epic, ahead of the odds but behind a due Legendary', () => {
+    const epicDue = { line: 'Epic or better guaranteed next pack', tone: 'epic' };
+    expect(summaryPity({ before: p(3, 3), after: p(4, 4), guaranteed: null })).toMatchObject({ ...epicDue, steps: [4], end: 4 });
+    expect(summaryPity({ before: p(8, 3), after: p(9, 4), guaranteed: null })).toMatchObject(epicDue);
+    expect(summaryPity({ before: p(10, 3), after: p(11, 4), guaranteed: null })).toMatchObject({
+      line: 'Legendary guaranteed next pack',
+      tone: 'soft',
+    });
+  });
+
   it('catches up from a stale before, and never steps backwards', () => {
     expect(summaryPity({ before: p(2), after: p(5), guaranteed: null }).steps).toEqual([3, 4, 5]);
     expect(summaryPity({ before: p(6), after: p(3), guaranteed: null })).toMatchObject({ steps: [], end: 3 });
+  });
+});
+
+describe('summaryEpicPip', () => {
+  const p = (l: number, e = 0) => ({ sinceLegendary: l, sinceEpic: e });
+  /** The Epic pip at each count the meter passes through. */
+  const pips = (pack: PackPity) => {
+    const story = summaryPity(pack);
+    return [pack.before.sinceLegendary, ...story.steps, story.end].map((n) => summaryEpicPip(pack, story, n));
+  };
+
+  it('stays put while packs without an Epic close in on it', () => {
+    expect(pips({ before: p(3, 3), after: p(4, 4), guaranteed: null })).toEqual([5, 5, 5]);
+  });
+
+  it('moves on once this pack held the Epic', () => {
+    expect(pips({ before: p(4, 4), after: p(5, 0), guaranteed: 'epic' })).toEqual([5, 10, 10]);
+  });
+
+  it('goes while a Legendary drains the meter, then starts over', () => {
+    expect(pips({ before: p(5, 3), after: p(0, 0), guaranteed: null })).toEqual([7, null, 5]);
+  });
+
+  it('holds the new place on the way through a catch-up', () => {
+    expect(pips({ before: p(1, 0), after: p(4, 1), guaranteed: null })).toEqual([6, 8, 8, 8, 8]);
   });
 });

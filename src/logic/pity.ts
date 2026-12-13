@@ -90,6 +90,16 @@ export function nextPackGuarantee({ sinceLegendary, sinceEpic }: Pity): PityGuar
   return null;
 }
 
+/**
+ * The meter's pip (a pack number, 1 to `hard` - 1) by which an Epic or better is sure: the next
+ * pack's own pip once that guarantee is due. Null when the Legendary guarantee comes first, or
+ * on the same pack: its star already promises more.
+ */
+export function epicPip({ sinceLegendary, sinceEpic }: Pity): number | null {
+  const pip = sinceLegendary + Math.max(1, PITY.epicFloor - sinceEpic);
+  return pip < PITY.hard ? pip : null;
+}
+
 /** The counts after a pack with these rarities: the server's rule (`buy_pack`'s `pity`). */
 export function advancePity(before: Pity, rarities: readonly Rarity[]): Pity {
   const best = Math.max(-1, ...rarities.map(rarityTier));
@@ -123,7 +133,9 @@ export function pityA11yLabel(pity: Pity): string {
   } else {
     if (inSoftPity(since)) parts.push('Odds rising.');
     parts.push(`Guaranteed within ${packs(packsToGuarantee(since))}.`);
+    const epic = epicPip(pity);
     if (next === 'epic') parts.push('Epic or better guaranteed in the next pack.');
+    else if (epic !== null) parts.push(`Epic or better within ${packs(epic - since)}.`);
   }
   return parts.join(' ');
 }
@@ -144,12 +156,6 @@ export function pityHeadline(pity: Pity, legendaryName: string, owned: boolean):
   return `${owned ? 'Another ' : ''}${legendaryName} within ${packs(packsToGuarantee(since))}`;
 }
 
-/** The meter's second line. A due Legendary also counts: it's Epic or better. */
-export function epicLine(pity: Pity): string {
-  if (nextPackGuarantee(pity)) return 'Epic or better guaranteed next pack';
-  return `Epic or better within ${packs(Math.max(1, PITY.epicFloor - pity.sinceEpic))}`;
-}
-
 /** The Shop card's hint: odds rising, or a Legendary sure in the next pack. */
 export function shopPityTag(pity: Pity): 'soon' | 'guaranteed' | null {
   if (nextPackGuarantee(pity) === 'legendary') return 'guaranteed';
@@ -165,7 +171,7 @@ export interface SummaryPity {
   /** The count the meter rests at. */
   end: number;
   line: string;
-  /** `legendary`: the pack's Legendary, gold. `epic`: the Epic floor, a quieter line. `soft`: the plain caption. */
+  /** `legendary`: the pack's Legendary, gold. `epic`: the Epic floor paid or is due next, a quieter line. `soft`: the plain caption. */
   tone: 'legendary' | 'epic' | 'soft';
 }
 
@@ -191,8 +197,21 @@ export function summaryPity({ before, after, guaranteed }: PackPity): SummaryPit
   const steps = Array.from({ length: Math.max(0, to - from) }, (_, i) => from + i + 1);
   if (guaranteed === 'epic') return { steps, drains: false, end: to, line: 'Your meter guaranteed an Epic', tone: 'epic' };
   let line: string;
-  if (nextPackGuarantee(after) === 'legendary') line = 'Legendary guaranteed next pack';
+  const next = nextPackGuarantee(after);
+  if (next === 'epic') return { steps, drains: false, end: to, line: 'Epic or better guaranteed next pack', tone: 'epic' };
+  if (next === 'legendary') line = 'Legendary guaranteed next pack';
   else if (inSoftPity(to)) line = `Odds rising: ${pctLabel(legendaryPackChance(to))} next pack`;
   else line = `Legendary within ${packs(packsToGuarantee(to))}`;
   return { steps, drains: false, end: to, line, tone: 'soft' };
+}
+
+/**
+ * The Epic pip the summary's meter marks while it shows `shown` pips. It's a fixed place on the
+ * meter: the old one until the meter steps, then the new one, even on the way through a catch-up.
+ * None while a Legendary drains the meter: both counts start over.
+ */
+export function summaryEpicPip({ before, after }: PackPity, { end, drains }: SummaryPity, shown: number): number | null {
+  if (shown === end) return epicPip(after);
+  if (shown === before.sinceLegendary) return epicPip(before);
+  return drains ? null : epicPip(after);
 }

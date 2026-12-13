@@ -6,7 +6,7 @@ import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from '
 import { RARITY_COLOR } from '../../data/rarity';
 import { haptic } from '../../lib/haptics';
 import { sound } from '../../lib/sound';
-import { pityA11yLabel, summaryPity, type PackPity } from '../../logic/pity';
+import { pityA11yLabel, summaryEpicPip, summaryPity, type PackPity } from '../../logic/pity';
 import { REDUCE_MOTION } from '../../theme/motion';
 import { AppText } from '../ui/AppText';
 import { DRAIN_END, PityMeter } from './PityMeter';
@@ -88,7 +88,7 @@ export const PackPityMeter = memo(function PackPityMeter({ pity, delayMs, testID
       {/* On white, like the set page's card: empty pips are `line`, which vanishes on the pack screen's mint. */}
       <View className="self-stretch bg-card rounded-full overflow-hidden px-3 py-2">
         <View onLayout={(e) => setW(e.nativeEvent.layout.width)}>
-          <PityMeter pity={meterPity} compact animateFill drain={drain} />
+          <PityMeter pity={meterPity} compact animateFill drain={drain} epicAt={summaryEpicPip(pity, story, shown)} />
           <Animated.View
             pointerEvents="none"
             className="absolute rounded-full"
