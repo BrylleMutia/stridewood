@@ -2,6 +2,7 @@ import { router } from 'expo-router';
 import React, { useState } from 'react';
 import { View } from 'react-native';
 
+import { PityMeter } from '../../components/pity/PityMeter';
 import { AnimatedCounter } from '../../components/ui/AnimatedCounter';
 import { AppText } from '../../components/ui/AppText';
 import { DeleteButton } from '../../components/ui/DeleteButton';
@@ -11,6 +12,15 @@ import { PasswordInput } from '../../components/ui/PasswordInput';
 import { Screen } from '../../components/ui/Screen';
 import { Tap } from '../../components/ui/Tap';
 import { toast } from '../../components/ui/toast';
+
+/** The Legendary meter's states, drawn from fixed counts so none of them needs real packs. */
+const PITY_STATES = [
+  { label: 'Epic within 5 packs', sinceLegendary: 2, sinceEpic: 0 },
+  { label: 'Epic due', sinceLegendary: 4, sinceEpic: 4 },
+  { label: 'Odds rising, Epic within 2 packs', sinceLegendary: 8, sinceEpic: 3 },
+  { label: 'Odds rising, Epic due', sinceLegendary: 9, sinceEpic: 4 },
+  { label: 'Legendary due', sinceLegendary: 11, sinceEpic: 4 },
+] as const;
 
 /** Testing gallery for the shared UI components (reached from Profile → Testing). */
 export default function ComponentGallery() {
@@ -99,6 +109,21 @@ export default function ComponentGallery() {
           Deleted {deleted} {deleted === 1 ? 'time' : 'times'}
         </AppText>
         <DeleteButton onConfirm={() => setDeleted((n) => n + 1)} testID="gallery-delete" />
+      </Card>
+
+      <View className="mt-7">
+        <SectionHeader title="Legendary meter" />
+      </View>
+      <Card className="p-5" style={{ gap: 16 }} testID="gallery-pity">
+        {PITY_STATES.map(({ label, ...pity }) => (
+          <View key={label} style={{ gap: 8 }}>
+            <AppText tone="soft" className="text-xs">
+              {label}
+            </AppText>
+            <PityMeter pity={pity} />
+            <PityMeter pity={pity} compact />
+          </View>
+        ))}
       </Card>
 
       <View className="mt-7">

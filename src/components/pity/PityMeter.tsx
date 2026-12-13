@@ -13,11 +13,12 @@ import Animated, {
 } from 'react-native-reanimated';
 
 import { RARITY_COLOR } from '../../data/rarity';
-import { PITY, nextPackGuarantee, pityA11yLabel, type Pity } from '../../logic/pity';
+import { PITY, epicPip, nextPackGuarantee, pityA11yLabel, type Pity } from '../../logic/pity';
 import { REDUCE_MOTION, SPRING, popIn } from '../../theme/motion';
 import { colors } from '../../theme/tokens';
 
 const GOLD = RARITY_COLOR.legendary;
+const PURPLE = RARITY_COLOR.epic;
 /** One breath of the warm glow, in and out, like `GlowTag`'s halo. */
 const BREATH_MS = 1400;
 
@@ -37,6 +38,8 @@ export interface PityMeterProps {
    * The pack summary's drain after a Legendary (#123).
    */
   drain?: SharedValue<number>;
+  /** The pip marked for the Epic guarantee (null: none). Follows from `pity`; the pack summary places it itself. */
+  epicAt?: number | null;
   testID?: string;
 }
 
@@ -49,19 +52,22 @@ const DRAIN_EDGE = 0.08;
  * The Legendary meter: one pip per pack since the set's last Legendary, on a `line` track.
  * Pips 1–7 fill `primary`; the soft zone (8–11) waits in pale gold and turns gold with a warm
  * glow once reached; pip 12 is a star that lights up when the next pack is sure to hold one.
- * The next pack's pip gets a ring. Under reduced motion the glow holds still.
+ * The next pack's pip gets a ring. The pip by which an Epic is sure waits in pale purple, and
+ * turns solid purple with its own glow once it's the next pack. Under reduced motion the glow
+ * holds still.
  */
 export const PityMeter = memo(function PityMeter({
   pity,
   compact = false,
   animateFill = false,
   drain,
+  epicAt = epicPip(pity),
   testID,
 }: PityMeterProps) {
   const size = SIZES[compact ? 'compact' : 'full'];
   const since = pity.sinceLegendary;
   const due = nextPackGuarantee(pity) === 'legendary';
-  const glowing = due || since >= PITY.softStart;
+  const glowing = due || epicAt === since + 1 || since >= PITY.softStart;
   const breath = useSharedValue(0.5);
 
   useEffect(() => {
@@ -84,6 +90,7 @@ export const PityMeter = memo(function PityMeter({
           key={i}
           n={i + 1}
           since={since}
+          epic={epicAt === i + 1}
           height={size.h}
           ring={size.ring}
           breath={breath}
@@ -97,7 +104,7 @@ export const PityMeter = memo(function PityMeter({
         className="items-center justify-center"
         style={{ width: size.star + 2, height: size.star + 2 }}
       >
-        {due && <Glow breath={breath} radius={size.star} />}
+        {due && <Glow breath={breath} radius={size.star} color={GOLD.main} />}
         <MaterialCommunityIcons name={due ? 'star' : 'star-outline'} size={size.star} color={due ? GOLD.main : GOLD.dark} />
       </Animated.View>
     </View>
@@ -107,6 +114,8 @@ export const PityMeter = memo(function PityMeter({
 interface PipProps {
   n: number;
   since: number;
+  /** An Epic or better is sure by this pack. */
+  epic: boolean;
   height: number;
   ring: number;
   breath: SharedValue<number>;
@@ -115,7 +124,7 @@ interface PipProps {
 }
 
 /** One pack's pip: the empty track colour underneath, the reached colour on top. */
-function Pip({ n, since, height, ring, breath, animate, drain }: PipProps) {
+function Pip({ n, since, epic, height, ring, breath, animate, drain }: PipProps) {
   const soft = n >= PITY.softStart;
   const reached = n <= since;
   const next = n === since + 1;
@@ -137,17 +146,18 @@ function Pip({ n, since, height, ring, breath, animate, drain }: PipProps) {
     transform: [{ scaleY: 0.6 + 0.4 * fill.value }],
   }));
 
+  const track = epic ? (next ? PURPLE.main : PURPLE.light) : soft ? GOLD.light : colors.line;
+  const ringColor = epic ? PURPLE.dark : soft ? GOLD.dark : colors.primary.DEFAULT;
+
   return (
     <View className="flex-1" style={{ height }}>
+      {epic && next && <Glow breath={breath} radius={height} color={PURPLE.main} />}
       <View
         className="flex-1 rounded-full"
-        style={[
-          { backgroundColor: soft ? GOLD.light : colors.line },
-          next && { borderWidth: ring, borderColor: soft ? GOLD.dark : colors.primary.DEFAULT },
-        ]}
+        style={[{ backgroundColor: track }, next && { borderWidth: ring, borderColor: ringColor }]}
       />
       <Animated.View pointerEvents="none" className="absolute inset-0" style={drainStyle}>
-        {reached && soft && <Glow breath={breath} radius={height} />}
+        {reached && soft && <Glow breath={breath} radius={height} color={GOLD.main} />}
         <Animated.View
           className="flex-1 rounded-full"
           style={[{ backgroundColor: soft ? GOLD.main : colors.primary.DEFAULT }, fillStyle]}
@@ -157,14 +167,14 @@ function Pip({ n, since, height, ring, breath, animate, drain }: PipProps) {
   );
 }
 
-/** A warm halo behind a reached pip or the due star, breathing with the meter's one clock. */
-function Glow({ breath, radius }: { breath: SharedValue<number>; radius: number }) {
+/** A halo behind a reached soft-zone pip, the due star or a sure Epic, breathing with the meter's one clock. */
+function Glow({ breath, radius, color }: { breath: SharedValue<number>; radius: number; color: string }) {
   const style = useAnimatedStyle(() => ({ opacity: 0.18 + breath.value * 0.3 }));
   return (
     <Animated.View
       pointerEvents="none"
       className="absolute"
-      style={[{ top: -3, bottom: -3, left: -3, right: -3, borderRadius: radius, backgroundColor: GOLD.main }, style]}
+      style={[{ top: -3, bottom: -3, left: -3, right: -3, borderRadius: radius, backgroundColor: color }, style]}
     />
   );
 }
