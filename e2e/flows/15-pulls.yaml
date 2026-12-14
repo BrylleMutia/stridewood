@@ -1,8 +1,9 @@
 # Shop -> Booster packs -> "Pull history" (#95, moved from Profile in #119): buys two Cozy Downtown packs
 # and then a Neon Harbor pack, so there are pulls from two sets, more than one
-# page (10 a page) and the newest pack on top. Checks the first row, the page
-# count, Next / Previous and the set filter. Date formats, read-outs and page
-# maths are in src/logic/pulls.test.ts; the server's paging in #94.
+# page (10 a page) and the newest pack on top. Checks the pack headers, the
+# first row, the page count, Next / Previous and the set filter. Grouping, date
+# formats, read-outs and page maths are in src/logic/pulls.test.ts; the server's
+# paging in #94.
 appId: host.exp.exponent
 tags:
   - pack
@@ -51,6 +52,13 @@ tags:
     text: ".*Neon Harbor"
 - assertVisible:
     id: pull-row-9
+# One header per pack, each naming its set.
+- assertVisible:
+    id: pull-pack-0
+    text: ".*Neon Harbor"
+- assertVisible:
+    id: pull-pack-1
+    text: ".*Cozy Downtown"
 - assertVisible:
     id: pulls-page
     text: "Page 1 of ([2-9]|[1-9][0-9]+)"
@@ -102,6 +110,12 @@ tags:
 - assertVisible:
     id: pulls-page
     text: "Page 1 of .*"
+# The filter already names the set, so the headers drop it.
+- assertVisible:
+    id: pull-pack-0
+- assertNotVisible:
+    id: pull-pack-0
+    text: ".*Cozy Downtown"
 - takeScreenshot: 15-pulls-filter-cozy
 
 # Back to All: the Neon Harbor pack on top again.

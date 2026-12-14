@@ -11,25 +11,27 @@ import { Tap } from '../components/ui/Tap';
 import { getItem } from '../data/items';
 import { RARITY_COLOR, RARITY_LABEL } from '../data/rarity';
 import { PLAYABLE_SETS } from '../data/sets';
-import { clampPage, pullRowLabel, pullWhen, pullsFilterFrom, setName, startsPack } from '../logic/pulls';
+import {
+  clampPage,
+  groupPacks,
+  packLabel,
+  pullRowLabel,
+  pullWhen,
+  pullsFilterFrom,
+  setName,
+  type PulledPack,
+} from '../logic/pulls';
 import { PULLS_PAGE_SIZE, getMyPulls } from '../state/backend';
 import { pageCount, type PullPage, type PulledCard } from '../state/pullsState';
 import { colors } from '../theme/tokens';
 import { fadeIn, riseIn } from '../theme/motion';
 
-/**
- * Column widths, shared by the header and the rows so they line up. Sized for
- * a 360 dp screen: the item column takes what's left (~77 dp there), the date
- * and set cells may wrap to two lines, and the header labels fit unclipped.
- */
-const COL = { date: 54, rarity: 76, set: 66, gap: 8 } as const;
-
 const pageKey = (filter: string | null, page: number) => `${filter ?? 'all'}:${page}`;
 
 /**
  * Pull history (Profile → Collection → "Pull history", #95): every card the
- * player pulled, newest pack first, 10 a page from `get_my_pulls` (#94), with a
- * set filter. Loaded pages stay in memory while the page is open, so paging
+ * player pulled under its pack's header, newest pack first, 10 cards a page
+ * from `get_my_pulls` (#94), with a set filter. Loaded pages stay in memory while the page is open, so paging
  * back is instant; nothing is persisted. Pages are counted from the server's
  * `total`, never from the rows that arrived: `toPullPage` drops cards this
  * build doesn't ship, so a page can hold fewer than 10.
@@ -146,9 +148,8 @@ export default function PullsScreen() {
             testID="pulls-offline"
           />
         ) : (
-          <Card className="px-3 pt-3 pb-1.5">
-            <HeaderRow />
-            {data ? <Rows key={key} rows={data.rows} /> : <LoadingRows />}
+          <Card className="px-4 py-2">
+            {data ? <Packs key={key} rows={data.rows} showSet={filter === null} /> : <LoadingRows />}
           </Card>
         )}
       </Animated.View>
@@ -201,32 +202,8 @@ function FilterChip({ label, on, onPress, testID }: { label: string; on: boolean
   );
 }
 
-function HeaderRow() {
-  // Each row reads out as one sentence, so screen readers skip the column names.
-  return (
-    <View
-      className="flex-row items-end pb-2 border-b border-line"
-      style={{ gap: COL.gap }}
-      accessibilityElementsHidden
-      importantForAccessibility="no-hide-descendants"
-    >
-      <HeaderCell label="Date & time" width={COL.date} />
-      <HeaderCell label="Rarity" width={COL.rarity} />
-      <HeaderCell label="Item" />
-      <HeaderCell label="Set" width={COL.set} />
-    </View>
-  );
-}
-
-function HeaderCell({ label, width }: { label: string; width?: number }) {
-  return (
-    <AppText weight="semi" tone="soft" className="text-xs" style={width ? { width } : { flex: 1 }} numberOfLines={2}>
-      {label}
-    </AppText>
-  );
-}
-
-function Rows({ rows }: { rows: PulledCard[] }) {
+/** `showSet` is off under a set filter: every pack would repeat the filter's name. */
+function Packs({ rows, showSet }: { rows: PulledCard[]; showSet: boolean }) {
   const now = new Date();
   if (rows.length === 0) {
     return (
@@ -235,57 +212,74 @@ function Rows({ rows }: { rows: PulledCard[] }) {
       </AppText>
     );
   }
-  return rows.map((row, i) => <Row key={`${row.openingId}-${row.position}`} row={row} index={i} now={now} divider={startsPack(rows, i)} />);
+  return groupPacks(rows).map((pack, i) => (
+    <View key={pack.openingId} className={i > 0 ? 'border-t border-line mt-1.5' : ''}>
+      <PackHeader pack={pack} index={i} now={now} showSet={showSet} />
+      {pack.cards.map(({ card, index }) => (
+        <Row key={card.position} row={card} index={index} now={now} />
+      ))}
+    </View>
+  ));
 }
 
-function Row({ row, index, now, divider }: { row: PulledCard; index: number; now: Date; divider: boolean }) {
-  const when = pullWhen(row.openedAt, now);
+function PackHeader({ pack, index, now, showSet }: { pack: PulledPack; index: number; now: Date; showSet: boolean }) {
+  const when = pullWhen(pack.openedAt, now);
+  return (
+    <Animated.View
+      entering={fadeIn(pack.cards[0].index * 25)}
+      accessible
+      // A heading, so screen readers can jump from pack to pack.
+      accessibilityRole="header"
+      accessibilityLabel={packLabel(pack, now, showSet)}
+      testID={`pull-pack-${index}`}
+      className="flex-row items-center justify-between pt-3 pb-1"
+      style={{ gap: 12 }}
+    >
+      <AppText weight="strong" className="text-sm" numberOfLines={1}>
+        {when.date}, {when.time}
+      </AppText>
+      {showSet && (
+        <AppText weight="semi" tone="soft" className="text-xs flex-shrink" numberOfLines={1}>
+          {setName(pack.setId)}
+        </AppText>
+      )}
+    </Animated.View>
+  );
+}
+
+function Row({ row, index, now }: { row: PulledCard; index: number; now: Date }) {
   return (
     <Animated.View
       entering={fadeIn(index * 25)}
       accessible
       accessibilityLabel={pullRowLabel(row, now)}
       testID={`pull-row-${index}`}
-      className={`flex-row items-center ${divider ? 'border-t border-line mt-1.5 pt-3.5 pb-2' : 'py-2'}`}
-      style={{ gap: COL.gap }}
+      className="flex-row items-center py-2"
+      style={{ gap: 12 }}
     >
-      <View style={{ width: COL.date }}>
-        <AppText weight="semi" className="text-xs" numberOfLines={2}>
-          {when.date}
-        </AppText>
-        <AppText tone="soft" className="text-xs" numberOfLines={1}>
-          {when.time}
-        </AppText>
-      </View>
-      <View className="flex-row items-center" style={{ width: COL.rarity, gap: 5 }}>
+      <View className="flex-1 flex-row items-center" style={{ gap: 8 }}>
         <View className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: RARITY_COLOR[row.rarity].dark }} />
-        <AppText weight="semi" className="text-xs flex-shrink" numberOfLines={1}>
-          {RARITY_LABEL[row.rarity]}
-        </AppText>
-      </View>
-      <View className="flex-1 flex-row items-center" style={{ gap: 4 }}>
-        <AppText weight="strong" className="text-xs flex-shrink" numberOfLines={1}>
+        <AppText className="text-sm flex-shrink" numberOfLines={1}>
           {getItem(row.itemId)?.name ?? row.itemId}
         </AppText>
-        {row.foil && <MaterialCommunityIcons name="star-four-points" size={11} color={colors.sky.dark} />}
+        {row.foil && <MaterialCommunityIcons name="star-four-points" size={12} color={colors.sky.dark} />}
       </View>
-      <AppText tone="soft" className="text-xs" style={{ width: COL.set }} numberOfLines={2}>
-        {setName(row.setId)}
+      <AppText weight="semi" tone="soft" className="text-xs" numberOfLines={1}>
+        {RARITY_LABEL[row.rarity]}
       </AppText>
     </Animated.View>
   );
 }
 
-/** Grey bars where the rows will be: no spinner, no text to read. */
+/** Grey bars where a pack's header and cards will be: no spinner, no text to read. */
 function LoadingRows() {
   return (
     <View accessible accessibilityLabel="Loading your pulls" testID="pulls-loading">
+      <View className="h-3.5 w-32 rounded-full bg-line mt-4 mb-2" />
       {Array.from({ length: 5 }, (_, i) => (
-        <View key={i} className="flex-row items-center py-3" style={{ gap: COL.gap }}>
-          <View className="h-3 rounded-full bg-line" style={{ width: COL.date - 8 }} />
-          <View className="h-3 rounded-full bg-line" style={{ width: COL.rarity - 16 }} />
-          <View className="h-3 rounded-full bg-line flex-1" />
-          <View className="h-3 rounded-full bg-line" style={{ width: COL.set - 12 }} />
+        <View key={i} className="flex-row items-center justify-between py-3">
+          <View className="h-3 w-36 rounded-full bg-line" />
+          <View className="h-3 w-16 rounded-full bg-line" />
         </View>
       ))}
     </View>
