@@ -246,7 +246,7 @@ function OddsTable({ pity }: { pity: Pity }) {
       </AppText>
       {RARITY_ORDER.map((r) => (
         <View key={r} className="flex-row items-center py-1">
-          <View className="w-2.5 h-2.5 rounded-full mr-2" style={{ backgroundColor: RARITY_COLOR[r].main }} />
+          <View className="w-2.5 h-2.5 rounded-full mr-2" style={{ backgroundColor: RARITY_COLOR[r].dark }} />
           <AppText className="text-sm flex-1">{RARITY_LABEL[r]}</AppText>
           <AppText weight="strong" className="text-sm">
             {Math.round(RARITY_WEIGHTS[r] * 100)}%
@@ -264,7 +264,7 @@ function OddsTable({ pity }: { pity: Pity }) {
         Guarantees
       </AppText>
       <View className="flex-row items-center py-1" testID="odds-next-pack">
-        <View className="w-2.5 h-2.5 rounded-full mr-2" style={{ backgroundColor: RARITY_COLOR.legendary.main }} />
+        <View className="w-2.5 h-2.5 rounded-full mr-2" style={{ backgroundColor: RARITY_COLOR.legendary.dark }} />
         <AppText className="text-sm flex-1">Your next pack</AppText>
         <AppText weight="strong" className="text-sm">
           {pctLabel(legendaryPackChance(pity.sinceLegendary), 1)} Legendary
@@ -329,7 +329,7 @@ function ItemTile({ item, owned, poolSize }: { item: ItemDef; owned: Owned | und
         {item.name}
       </AppText>
       <View className="flex-row items-center mt-0.5">
-        <View className="w-2 h-2 rounded-full mr-1" style={{ backgroundColor: c.main }} />
+        <View className="w-2 h-2 rounded-full mr-1" style={{ backgroundColor: c.dark }} />
         <AppText tone="soft" className="text-[10px]">
           {RARITY_LABEL[item.rarity]} · {chance < 1 ? chance.toFixed(1) : Math.round(chance)}%
         </AppText>

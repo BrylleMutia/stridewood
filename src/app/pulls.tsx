@@ -240,7 +240,6 @@ function Rows({ rows }: { rows: PulledCard[] }) {
 
 function Row({ row, index, now, divider }: { row: PulledCard; index: number; now: Date; divider: boolean }) {
   const when = pullWhen(row.openedAt, now);
-  const color = RARITY_COLOR[row.rarity];
   return (
     <Animated.View
       entering={fadeIn(index * 25)}
@@ -259,7 +258,7 @@ function Row({ row, index, now, divider }: { row: PulledCard; index: number; now
         </AppText>
       </View>
       <View className="flex-row items-center" style={{ width: COL.rarity, gap: 5 }}>
-        <View className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: color.main, borderWidth: 1, borderColor: color.dark }} />
+        <View className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: RARITY_COLOR[row.rarity].dark }} />
         <AppText weight="semi" className="text-xs flex-shrink" numberOfLines={1}>
           {RARITY_LABEL[row.rarity]}
         </AppText>
