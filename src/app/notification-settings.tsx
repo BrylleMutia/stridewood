@@ -64,7 +64,7 @@ export default function NotificationSettings() {
                 value={on}
                 onValueChange={(v) => void toggle(v)}
                 trackColor={{ true: colors.primary.DEFAULT, false: colors.line }}
-                thumbColor="#FFFFFF"
+                thumbColor={colors.card}
                 testID="notify-toggle"
               />
             )}
@@ -90,7 +90,7 @@ export default function NotificationSettings() {
                   disabled={!on}
                   onValueChange={(v) => set({ [k.key]: v })}
                   trackColor={{ true: colors.primary.DEFAULT, false: colors.line }}
-                  thumbColor="#FFFFFF"
+                  thumbColor={colors.card}
                   testID={k.testID}
                 />
               </View>
@@ -150,7 +150,7 @@ function NewsCard() {
             style={{ opacity: unsupported ? 0.45 : 1 }}
             onValueChange={(v) => void toggle(v)}
             trackColor={{ true: colors.primary.DEFAULT, false: colors.line }}
-            thumbColor="#FFFFFF"
+            thumbColor={colors.card}
             accessibilityLabel="News & updates"
             testID="notify-news"
           />
