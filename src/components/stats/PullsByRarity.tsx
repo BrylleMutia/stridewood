@@ -41,7 +41,6 @@ export function PullsByRarity({ pulls, foils }: { pulls: Record<Rarity, number>;
               {RARITY_LABEL[b.rarity]}
             </AppText>
             <View className="flex-1 h-2.5 rounded-full bg-line overflow-hidden">
-              {/* Rarity colours aren't theme tokens: they're the game's card colours (data/rarity.ts). */}
               <View className="h-2.5 rounded-full" style={{ width, backgroundColor: c.main }} />
             </View>
             <AppText weight="strong" className="text-xs text-right" style={{ width: 44 }} numberOfLines={1}>

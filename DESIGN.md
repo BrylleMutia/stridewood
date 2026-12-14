@@ -39,6 +39,25 @@ hints, placeholders and disabled states only. Any text a player has to read (lab
 number) uses `tone="soft"` (`ink.soft`, ≥5:1 on white and on every `*.soft` tint). Coloured text on a tint of
 its own colour (orange on `accent.soft`) fails too: put `ink` text on tints and keep the colour in the icon.
 
+**Rarity colours** (`rarity.*` in `tokens.json`, read through `RARITY_COLOR` in `src/data/rarity.ts`). The base
+shades of Common and Legendary are only ~1.5:1 on white, so a dot or label there nearly disappears.
+
+| Shade | `RARITY_COLOR` | Use |
+|---|---|---|
+| base | `.main` | Art, card frames, glitter, reveal effects, bars and pips with a label beside them |
+| `dark` | `.dark` | **Dots and text on white** (≥3:1 for every rarity, checked in `rarity.test.ts`), fills under white text |
+| `light` | `.light` | Tints behind item art |
+
+3:1 is enough for dots and large text. A small rarity label is `ink` or `ink.soft` text next to a `dark` dot.
+
+| Rarity | base | `dark` (on white) | `light` |
+|---|---|---|---|
+| Common | `#C9D3E0` | `#7C8798` (3.6:1) | `#F2F5FA` |
+| Uncommon | `#4FD67B` | `#1E8C46` (4.3:1) | `#B8F5CB` |
+| Rare | `#4AA8FF` | `#1C5FC2` (6.1:1) | `#BFE0FF` |
+| Epic | `#B76BFF` | `#6B2BC4` (7.6:1) | `#E3C6FF` |
+| Legendary | `#FFC73A` | `#C97709` (3.4:1) | `#FFF0B3` |
+
 **Tints for grouping.** Three soft tints mark kinds of things side by side: `primary.soft` (distance, building),
 `accent.soft` (energy, Wood, streak), `sky.soft` (time). A tinted tile has no shadow (§5).
 

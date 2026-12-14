@@ -1,3 +1,5 @@
+import { colors } from '../theme/tokens';
+
 export type Rarity = 'common' | 'uncommon' | 'rare' | 'epic' | 'legendary';
 
 /** Lowest → highest. Index in this array is the rarity "tier". */
@@ -31,13 +33,18 @@ export const RARITY_LABEL: Record<Rarity, string> = {
   legendary: 'Legendary',
 };
 
-/** Main colour (borders, glitter) and a darker companion for gradients. */
+const shades = (c: { DEFAULT: string; dark: string; light: string }) => ({ main: c.DEFAULT, dark: c.dark, light: c.light });
+
+/**
+ * Each rarity's shades, from `tokens.json`. `main` is for art, fills and glitter; `dark` is the only one
+ * readable on white (dots, text), at 3:1 or more; `light` is for tints. See DESIGN.md → Colour.
+ */
 export const RARITY_COLOR: Record<Rarity, { main: string; dark: string; light: string }> = {
-  common: { main: '#C9D3E0', dark: '#7C8798', light: '#F2F5FA' },
-  uncommon: { main: '#4FD67B', dark: '#1E8C46', light: '#B8F5CB' },
-  rare: { main: '#4AA8FF', dark: '#1C5FC2', light: '#BFE0FF' },
-  epic: { main: '#B76BFF', dark: '#6B2BC4', light: '#E3C6FF' },
-  legendary: { main: '#FFC73A', dark: '#D9820B', light: '#FFF0B3' },
+  common: shades(colors.rarity.common),
+  uncommon: shades(colors.rarity.uncommon),
+  rare: shades(colors.rarity.rare),
+  epic: shades(colors.rarity.epic),
+  legendary: shades(colors.rarity.legendary),
 };
 
 /**
