@@ -25,3 +25,6 @@ export const cardShadow = {
 export const barShadow = {
   boxShadow: '0px -3px 12px rgba(27, 122, 90, 0.06)',
 } as const;
+
+/** A faint halo in a small dot's own colour (the bell's unread dot). `color` is a 6-digit hex token. */
+export const dotGlow = (color: string) => ({ boxShadow: `0px 0px 4px ${color}CC` });

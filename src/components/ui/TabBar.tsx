@@ -74,7 +74,7 @@ export function TabBar({
               <Feather
                 name={ICONS[route.name] ?? 'circle'}
                 size={22}
-                color={focused ? colors.primary.DEFAULT : colors.muted}
+                color={focused ? colors.primary.DEFAULT : colors.ink.soft}
               />
               {/* A label under each icon: a map alone doesn't say "City". */}
               <AppText

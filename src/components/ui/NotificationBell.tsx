@@ -15,7 +15,7 @@ import Animated, {
 
 import { haptic } from '../../lib/haptics';
 import { SPRING } from '../../theme/motion';
-import { cardShadow, colors } from '../../theme/tokens';
+import { cardShadow, colors, dotGlow } from '../../theme/tokens';
 import { AnimatedCounter } from './AnimatedCounter';
 import { Tap } from './Tap';
 
@@ -171,13 +171,7 @@ export function NotificationBell({
               style={[
                 { width: dotSize, height: dotSize, backgroundColor: BADGE[color] },
                 // A warm shadow in the dot's own colour reads as a faint glow even between breaths.
-                glow && {
-                  shadowColor: BADGE[color],
-                  shadowOpacity: 0.8,
-                  shadowRadius: 4,
-                  shadowOffset: { width: 0, height: 0 },
-                  elevation: 3,
-                },
+                glow && dotGlow(BADGE[color]),
               ]}
             />
           </View>

@@ -107,8 +107,8 @@ Rules:
   here and in `tokens.ts` rather than an inline value.
 
 The only intentional exceptions:
-- **Accent glows**: the orange halo under the one filled accent control (`ArrowButton`, `PriceTag`) and the
-  bell's breathing unread dot. They mark *the action*, not elevation. A new glow only goes under the screen's
+- **Accent glows**: the orange halo under the one filled accent control (`PriceTag`) and the bell's
+  breathing unread dot (`dotGlow` in `tokens.ts`). They mark *the action*, not elevation. A new glow only goes under the screen's
   single filled accent control.
 - **Game cards in the pack opening** (`components/card/CardStack.tsx`): physical cards in a scene keep a real
   drop shadow for depth.

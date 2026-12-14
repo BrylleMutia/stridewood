@@ -219,7 +219,7 @@ export default function ProfileScreen() {
             value={s.hapticsOn}
             onValueChange={(v) => s.setSetting('hapticsOn', v)}
             trackColor={{ true: colors.primary.DEFAULT, false: colors.line }}
-            thumbColor="#FFFFFF"
+            thumbColor={colors.card}
           />
         </Row>
         <Row icon="volume-2" label="Sound effects">
@@ -227,7 +227,7 @@ export default function ProfileScreen() {
             value={s.soundOn}
             onValueChange={(v) => s.setSetting('soundOn', v)}
             trackColor={{ true: colors.primary.DEFAULT, false: colors.line }}
-            thumbColor="#FFFFFF"
+            thumbColor={colors.card}
             testID="sound-toggle"
           />
         </Row>
@@ -323,7 +323,7 @@ function TestingSection({
             onValueChange={(v) => s.setSetting('forceLegendary', v)}
             testID="force-legendary"
             trackColor={{ true: colors.accent.DEFAULT, false: colors.line }}
-            thumbColor="#FFFFFF"
+            thumbColor={colors.card}
           />
         </Row>
         <Row icon="aperture" label="Every card foil">
@@ -331,7 +331,7 @@ function TestingSection({
             value={s.forceFoil}
             onValueChange={(v) => s.setSetting('forceFoil', v)}
             trackColor={{ true: colors.accent.DEFAULT, false: colors.line }}
-            thumbColor="#FFFFFF"
+            thumbColor={colors.card}
           />
         </Row>
         <Row icon="plus-circle" label="Add 5,000 steps">
