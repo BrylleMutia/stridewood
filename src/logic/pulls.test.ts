@@ -1,5 +1,5 @@
 import type { PulledCard } from '../state/pullsState';
-import { clampPage, pullRowLabel, pullWhen, pullsFilterFrom, setName, startsPack } from './pulls';
+import { clampPage, groupPacks, packLabel, pullRowLabel, pullWhen, pullsFilterFrom, setName } from './pulls';
 
 // Tests run in Europe/Berlin (jest.global-setup.js): local times below are Berlin times.
 const NOW = new Date(2026, 11, 9, 10, 0);
@@ -56,16 +56,40 @@ describe('setName', () => {
   });
 });
 
-describe('startsPack', () => {
-  const rows = [card({ openingId: 'b' }), card({ openingId: 'b' }), card({ openingId: 'a' }), card({ openingId: 'a' })];
-
-  it('marks the first card of each later pack', () => {
-    expect(rows.map((_, i) => startsPack(rows, i))).toEqual([false, false, true, false]);
+describe('groupPacks', () => {
+  it('gathers each pack under one header and keeps counting the rows', () => {
+    const rows = [
+      card({ openingId: 'b', position: 0 }),
+      card({ openingId: 'b', position: 1 }),
+      card({ openingId: 'a', setId: 'cozy-downtown', position: 0 }),
+    ];
+    const packs = groupPacks(rows);
+    expect(packs.map((p) => [p.openingId, p.setId, p.cards.map((c) => c.index)])).toEqual([
+      ['b', 'neon-harbor', [0, 1]],
+      ['a', 'cozy-downtown', [2]],
+    ]);
+    expect(packs[0].openedAt).toBe(rows[0].openedAt);
+    expect(packs[1].cards[0].card).toBe(rows[2]);
   });
 
-  it('is false outside the rows', () => {
-    expect(startsPack(rows, 4)).toBe(false);
-    expect(startsPack([], 0)).toBe(false);
+  it('keeps two packs of the same set opened in the same minute apart', () => {
+    expect(groupPacks([card({ openingId: 'b' }), card({ openingId: 'a' })])).toHaveLength(2);
+  });
+
+  it('gives no packs for no rows', () => {
+    expect(groupPacks([])).toEqual([]);
+  });
+});
+
+describe('packLabel', () => {
+  const [pack] = groupPacks([card()]);
+
+  it('names the date, time and set', () => {
+    expect(packLabel(pack, NOW, true, 'en-GB')).toBe('6 December, 14:32, Neon Harbor');
+  });
+
+  it('leaves out the set when a filter already names it', () => {
+    expect(packLabel(pack, NOW, false, 'en-GB')).toBe('6 December, 14:32');
   });
 });
 

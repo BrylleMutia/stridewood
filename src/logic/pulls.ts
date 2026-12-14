@@ -5,8 +5,8 @@ import type { PulledCard } from '../state/pullsState';
 import { pageCount } from '../state/pullsState';
 
 /**
- * When a pack was opened, for the pull history table: `date` and `time` for
- * the two lines of its cell, `spoken` for the row's read-out. The year joins
+ * When a pack was opened, for the pull history: `date` and `time` for the
+ * pack's header, `spoken` for the read-outs. The year joins
  * the date only when it isn't this year. Date and time are formatted apart and
  * joined with a comma: asked for both at once, newer ICU versions write
  * "6 December at 14:32", which reads oddly before the item's name.
@@ -32,9 +32,33 @@ export function pullRowLabel(card: PulledCard, now: Date, locale?: string): stri
   return `${pullWhen(card.openedAt, now, locale).spoken}: ${parts.join(', ')}`;
 }
 
-/** Whether row `i` is the first card of a pack that follows another one (a divider goes above it). */
-export function startsPack(rows: readonly PulledCard[], i: number): boolean {
-  return i > 0 && i < rows.length && rows[i].openingId !== rows[i - 1].openingId;
+export interface PulledPack {
+  openingId: string;
+  openedAt: string;
+  setId: string;
+  /** Its cards on this page, each with its place among all the page's rows. */
+  cards: { card: PulledCard; index: number }[];
+}
+
+/**
+ * A page's rows as packs, in the order they came. Grouped per page: a pack
+ * split over two pages is a pack (with its own header) on both.
+ */
+export function groupPacks(rows: readonly PulledCard[]): PulledPack[] {
+  const packs: PulledPack[] = [];
+  rows.forEach((card, index) => {
+    const { openingId, openedAt, setId } = card;
+    const last = packs[packs.length - 1];
+    if (last?.openingId === openingId) last.cards.push({ card, index });
+    else packs.push({ openingId, openedAt, setId, cards: [{ card, index }] });
+  });
+  return packs;
+}
+
+/** A pack header's read-out: "6 December, 14:32, Neon Harbor", without the set when the header leaves it out. */
+export function packLabel(pack: PulledPack, now: Date, showSet: boolean, locale?: string): string {
+  const { spoken } = pullWhen(pack.openedAt, now, locale);
+  return showSet ? `${spoken}, ${setName(pack.setId)}` : spoken;
 }
 
 /** The set filter from `/pulls?set=<id>`: a playable set's id, else null (All). */
