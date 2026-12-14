@@ -233,7 +233,7 @@ src/
   screens/PackSession.tsx the whole pack-opening sequence (one pack, remounted per purchase via key)
   components/
     ui/                   design system: AppText, Tap, kit (Card, IconButton, PillButton, SquareButton,
-                          TextButton, ArrowButton, SectionHeader, PriceTag, Meta, StepsPill, StatTile), Screen,
+                          TextButton, SectionHeader, PriceTag, Meta, StepsPill, StatTile), Screen,
                           TabBar, ProgressRing, illustrations (Avatar, WalkerHero, PackThumb),
                           AnimatedCounter (odometer), toast() + Toaster (mounted in root layout),
                           NotificationBell, Popover (tooltip above a trigger), DeleteButton (in-place confirm), PasswordInput (+ strength),

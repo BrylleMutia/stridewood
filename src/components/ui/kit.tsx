@@ -179,29 +179,6 @@ export function SquareButton({
   );
 }
 
-/** Small orange round arrow button. */
-export function ArrowButton({
-  onPress,
-  icon = 'arrow-right',
-  testID,
-}: {
-  onPress?: () => void;
-  icon?: FeatherName;
-  testID?: string;
-}) {
-  return (
-    <Tap
-      onPress={onPress}
-      testID={testID}
-      accessibilityLabel="Open"
-      className="w-11 h-11 rounded-full bg-accent items-center justify-center"
-      surfaceStyle={{ boxShadow: '0px 4px 10px rgba(255, 138, 60, 0.35)' }}
-    >
-      <Feather name={icon} size={20} color={colors.card} />
-    </Tap>
-  );
-}
-
 /** "Popular Now ····· View All" */
 export function SectionHeader({
   title,
