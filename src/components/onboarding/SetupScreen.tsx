@@ -57,7 +57,7 @@ export function SetupScreen({
         <OnboardingArt scene={scene} width={width} height={Math.round(height * ART_SHARE)} />
         <View className="px-7 mt-5">
           {eyebrow ? <View className="items-center mb-2">{eyebrow}</View> : null}
-          <AppText weight="heavy" className="text-center" style={{ fontSize: 28, lineHeight: 36 }}>
+          <AppText weight="heavy" className="text-center" accessibilityRole="header" style={{ fontSize: 28, lineHeight: 36 }}>
             {title}
           </AppText>
           <AppText tone="soft" className="text-base text-center mt-2" style={{ lineHeight: 23 }}>

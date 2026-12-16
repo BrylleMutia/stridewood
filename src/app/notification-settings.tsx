@@ -36,7 +36,7 @@ export default function NotificationSettings() {
     <View className="flex-1 bg-canvas" style={{ paddingBottom: insets.bottom + 12 }} testID="notification-settings">
       <View className="flex-row items-center px-6 pt-6">
         <View className="flex-1">
-          <AppText weight="heavy" className="text-2xl">
+          <AppText weight="heavy" className="text-2xl" accessibilityRole="header">
             Reminders
           </AppText>
           <AppText tone="soft" className="text-sm mt-0.5">

@@ -116,7 +116,7 @@ export default function SetDetailScreen() {
         {/* name card overlapping the picture, price tag on the right */}
         <View className="flex-row items-start px-6 -mt-14">
           <Card className="flex-1 px-5 py-4 mr-3 rounded-tile">
-            <AppText weight="heavy" className="text-xl">
+            <AppText weight="heavy" className="text-xl" accessibilityRole="header">
               {listing.name}
             </AppText>
             <View className="flex-row mt-1.5" style={{ gap: 14 }}>

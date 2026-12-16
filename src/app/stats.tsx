@@ -80,7 +80,7 @@ export default function StatsScreen() {
     <Screen onRefresh={onRefresh}>
       <View className="flex-row items-center">
         <IconButton icon="chevron-left" onPress={() => router.back()} accessibilityLabel="Back" testID="stats-back" />
-        <AppText weight="heavy" className="text-2xl flex-1 ml-3">
+        <AppText weight="heavy" className="text-2xl flex-1 ml-3" accessibilityRole="header">
           Your stats
         </AppText>
       </View>

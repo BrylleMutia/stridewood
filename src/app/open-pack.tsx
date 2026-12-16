@@ -127,7 +127,7 @@ export default function OpenPackScreen() {
           <AppText tone="soft" className="text-xs">
             Booster pack
           </AppText>
-          <AppText weight="heavy" className="text-lg">
+          <AppText weight="heavy" className="text-lg" accessibilityRole="header">
             {listing.name}
           </AppText>
         </View>

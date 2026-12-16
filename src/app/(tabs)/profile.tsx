@@ -95,7 +95,7 @@ export default function ProfileScreen() {
 
   return (
     <Screen onRefresh={s.refreshAll}>
-      <AppText weight="heavy" className="text-2xl">
+      <AppText weight="heavy" className="text-2xl" accessibilityRole="header">
         Profile
       </AppText>
 

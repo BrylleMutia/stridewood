@@ -99,7 +99,7 @@ function HaulCard({ onClose }: { onClose: () => void }) {
           </Animated.View>
         </View>
 
-        <AppText weight="heavy" className="text-2xl text-center">
+        <AppText weight="heavy" className="text-2xl text-center" accessibilityRole="header">
           Your walk paid off!
         </AppText>
         <AppText tone="soft" className="text-base text-center mt-2">

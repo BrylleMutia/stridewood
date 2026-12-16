@@ -49,7 +49,7 @@ export default function NotificationsScreen() {
       <View className="flex-row items-center">
         <IconButton icon="chevron-left" onPress={() => router.back()} accessibilityLabel="Back" testID="notifications-back" />
         <View className="flex-1 ml-3">
-          <AppText weight="heavy" className="text-2xl">
+          <AppText weight="heavy" className="text-2xl" accessibilityRole="header">
             Notifications
           </AppText>
           <AppText tone="soft" className="text-sm" testID="notifications-unread">

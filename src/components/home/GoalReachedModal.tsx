@@ -147,7 +147,7 @@ function GoalCard({ onClose }: { onClose: () => void }) {
           </ProgressRing>
         </View>
 
-        <AppText weight="heavy" className="text-2xl text-center">
+        <AppText weight="heavy" className="text-2xl text-center" accessibilityRole="header">
           Daily goal reached!
         </AppText>
         <AppText tone="soft" className="text-base text-center mt-2">

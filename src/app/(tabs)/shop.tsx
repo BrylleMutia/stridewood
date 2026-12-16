@@ -40,7 +40,7 @@ export default function ShopScreen() {
           <AppText tone="soft" className="text-sm">
             Spend your Wood
           </AppText>
-          <AppText weight="heavy" className="text-2xl">
+          <AppText weight="heavy" className="text-2xl" accessibilityRole="header">
             Pack shop
           </AppText>
         </View>
