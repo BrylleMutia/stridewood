@@ -153,7 +153,7 @@ export default function CitiesSheet() {
     <View className="flex-1 bg-canvas" style={{ paddingBottom: insets.bottom + 12 }}>
       <View className="flex-row items-center px-6 pt-6">
         <View className="flex-1">
-          <AppText weight="heavy" className="text-2xl">
+          <AppText weight="heavy" className="text-2xl" accessibilityRole="header">
             Your cities
           </AppText>
           <AppText tone="soft" className="text-sm mt-0.5">
@@ -171,7 +171,13 @@ export default function CitiesSheet() {
           const tiles = isActive ? s.city : (s.cityTiles[c.id] ?? (c.lots === 0 ? [] : null));
           return (
             <Animated.View key={c.id} entering={entrance(FadeIn.duration(200))} layout={LAYOUT}>
-              <Tap onPress={() => pick(c.id)} testID={`city-row-${i}`} haptics="tick" accessibilityLabel={`${name}, ${lots} lots built`}>
+              <Tap
+                onPress={() => pick(c.id)}
+                testID={`city-row-${i}`}
+                haptics="tick"
+                accessibilityLabel={`${name}, ${lots} lots built`}
+                selected={isActive}
+              >
                 <Card className={`p-2.5 flex-row items-center border-2 ${isActive ? 'border-primary' : 'border-card'}`}>
                   <View className="rounded-tile bg-mint-soft items-center justify-center" style={{ width: MAP_W + 8, height: MAP_H + 8 }}>
                     <MiniMap placed={tiles} bounds={c.bounds} width={MAP_W} height={MAP_H} />

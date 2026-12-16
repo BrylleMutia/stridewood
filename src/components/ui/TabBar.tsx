@@ -50,6 +50,7 @@ export function TabBar({
     >
       <View
         className="flex-row"
+        accessibilityRole="tablist"
         style={{ height: BAR_HEIGHT }}
         onLayout={(e) => setWidth(e.nativeEvent.layout.width)}
       >
@@ -61,6 +62,8 @@ export function TabBar({
             <Tap
               key={route.key}
               testID={`tab-${route.name}`}
+              role="tab"
+              selected={focused}
               style={{ flex: 1 }}
               haptics="tick"
               scaleTo={0.86}

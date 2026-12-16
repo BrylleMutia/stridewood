@@ -149,7 +149,7 @@ function Slide({
     <View style={{ width }}>
       <OnboardingArt scene={slide.scene} width={width} height={artH} offset={offset} />
       <Animated.View className="items-center justify-center px-8" style={[{ height: textH }, textStyle]}>
-        <AppText weight="heavy" className="text-center" style={{ fontSize: 44, lineHeight: 50, letterSpacing: -0.5 }}>
+        <AppText weight="heavy" className="text-center" accessibilityRole="header" style={{ fontSize: 44, lineHeight: 50, letterSpacing: -0.5 }}>
           {slide.title}
         </AppText>
         <AppText tone="soft" className="text-center mt-3" style={{ fontSize: 19, lineHeight: 26 }}>

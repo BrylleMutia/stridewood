@@ -69,7 +69,8 @@ export function ReminderTimeChips({
               haptics="tick"
               style={{ flex: 1 }}
               testID={`notify-time-${p}`}
-              accessibilityLabel={`${p === 'custom' ? `Custom time, ${sub}` : `${label}, ${sub}`}${on ? ', selected' : ''}`}
+              accessibilityLabel={p === 'custom' ? `Custom time, ${sub}` : `${label}, ${sub}`}
+              selected={on}
               className={`rounded-chip py-2.5 items-center ${on ? 'bg-primary' : 'bg-mint-soft'}`}
             >
               <AppText weight="strong" tone={on ? 'white' : 'primary'} className="text-xs" numberOfLines={1}>

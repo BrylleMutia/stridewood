@@ -55,7 +55,7 @@ export function ClearCityModal({
               >
                 <MiniMap placed={target.tiles} bounds={target.bounds} width={MAP_W} height={MAP_H} />
               </View>
-              <AppText weight="heavy" className="text-2xl text-center mt-5" numberOfLines={2}>
+              <AppText weight="heavy" className="text-2xl text-center mt-5" accessibilityRole="header" numberOfLines={2}>
                 {`Clear ${target.name}?`}
               </AppText>
               <AppText tone="soft" className="text-base text-center mt-2">

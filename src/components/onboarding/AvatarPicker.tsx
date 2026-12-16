@@ -65,10 +65,10 @@ function Option({
       scaleTo={0.9}
       testID={`avatar-${id}`}
       accessibilityLabel={label}
+      selected={selected}
     >
       <Animated.View
         style={[{ width: size + RING * 2 + 4, height: size + RING * 2 + 4, borderRadius: size, borderWidth: RING, padding: 2 }, ring]}
-        accessibilityState={{ selected }}
       >
         <Avatar size={size} variant={id} />
       </Animated.View>

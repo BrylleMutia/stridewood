@@ -100,7 +100,8 @@ export function ExpandConfirm({
                 onPress={() => onPick(side)}
                 haptics="tick"
                 testID={`city-expand-side-${side}`}
-                accessibilityLabel={`${SIDES[side].label} side${on ? ', selected' : ''}`}
+                accessibilityLabel={`${SIDES[side].label} side`}
+                selected={on}
                 className={`flex-row items-center rounded-chip px-3 py-1.5 border-2 ${on ? 'bg-primary-soft border-primary' : 'bg-card border-line'}`}
               >
                 <Feather name={SIDES[side].icon} size={13} color={on ? colors.primary.dark : colors.ink.soft} />

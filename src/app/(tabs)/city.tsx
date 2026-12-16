@@ -280,7 +280,8 @@ export default function CityScreen() {
           <Feather name="map-pin" size={20} color={colors.accent.DEFAULT} />
         </View>
         <View className="flex-1 ml-3">
-          <AppText tone="soft" className="text-xs">
+          {/* The heading is the caption: the town name below is the switcher button, and can't be both. */}
+          <AppText tone="soft" className="text-xs" accessibilityRole="header">
             My city
           </AppText>
           {/* The town name is the switcher: every city, new ones, rename, delete. */}
@@ -544,6 +545,7 @@ export default function CityScreen() {
                 testID={`inventory-${item.id}`}
                 haptics="tick"
                 disabled={free <= 0}
+                selected={active}
                 onPress={() => {
                   setExpand(null);
                   setSel(active ? null : { kind: 'item', itemId: item.id });

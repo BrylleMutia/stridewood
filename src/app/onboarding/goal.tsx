@@ -73,6 +73,7 @@ export default function OnboardingGoal() {
               style={{ flex: 1 }}
               testID={`goal-preset-${p}`}
               accessibilityLabel={`${formatNumber(p)} steps`}
+              selected={on}
               className={`rounded-chip py-2.5 items-center ${on ? 'bg-primary' : 'bg-mint-soft'}`}
             >
               <AppText weight="strong" tone={on ? 'white' : 'primary'} className="text-sm">

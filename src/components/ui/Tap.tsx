@@ -1,5 +1,5 @@
 import React from 'react';
-import { Pressable, View, type StyleProp, type ViewStyle } from 'react-native';
+import { Pressable, View, type AccessibilityRole, type StyleProp, type ViewStyle } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
 
 import { haptic } from '../../lib/haptics';
@@ -19,6 +19,13 @@ export interface TapProps {
   scaleTo?: number;
   hitSlop?: number;
   accessibilityLabel?: string;
+  /** What a screen reader calls it ("tab", "radio"…); a button unless said otherwise. */
+  role?: AccessibilityRole;
+  /**
+   * The chosen one of a set (tab, filter chip, range). Screen readers say
+   * "selected", so never add it to the label text.
+   */
+  selected?: boolean;
   /** Stable id for end-to-end tests (Android view id). */
   testID?: string;
   children?: React.ReactNode;
@@ -39,6 +46,8 @@ export function Tap({
   scaleTo = 0.95,
   hitSlop,
   accessibilityLabel,
+  role = 'button',
+  selected,
   testID,
   children,
 }: TapProps) {
@@ -50,9 +59,9 @@ export function Tap({
       disabled={disabled}
       hitSlop={hitSlop}
       testID={testID}
-      accessibilityRole="button"
+      accessibilityRole={role}
       accessibilityLabel={accessibilityLabel}
-      accessibilityState={{ disabled: !!disabled }}
+      accessibilityState={{ disabled: !!disabled, selected }}
       style={style}
       onPressIn={() => {
         scale.set(withSpring(scaleTo, SPRING.press));

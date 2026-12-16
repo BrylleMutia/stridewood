@@ -40,7 +40,7 @@ export function SignOutModal({
               <View className="w-14 h-14 rounded-full bg-mint-soft items-center justify-center">
                 <Feather name="log-out" size={24} color={colors.primary.dark} />
               </View>
-              <AppText weight="heavy" className="text-2xl text-center mt-4">
+              <AppText weight="heavy" className="text-2xl text-center mt-4" accessibilityRole="header">
                 Sign out?
               </AppText>
               <AppText tone="soft" className="text-base text-center mt-2">
