@@ -5,10 +5,13 @@ import { View, type ViewProps } from 'react-native';
 import { cardShadow, colors } from '../../theme/tokens';
 import { AnimatedCounter } from './AnimatedCounter';
 import { AppText } from './AppText';
-import { Tap } from './Tap';
+import { Tap, type TapProps } from './Tap';
 import { WoodChip } from './WoodIcon';
 
 export type FeatherName = React.ComponentProps<typeof Feather>['name'];
+
+/** Screen-reader role and selected state, passed straight to `Tap`. */
+type A11yChoice = Pick<TapProps, 'role' | 'selected'>;
 
 /** White rounded surface with the soft green shadow from the reference. */
 export function Card({ className = '', style, ...rest }: ViewProps & { className?: string }) {
@@ -22,8 +25,10 @@ export function IconButton({
   dot,
   size = 44,
   accessibilityLabel,
+  role,
+  selected,
   testID,
-}: {
+}: A11yChoice & {
   icon: FeatherName;
   onPress?: () => void;
   /** Small orange notification dot. */
@@ -36,6 +41,8 @@ export function IconButton({
     <Tap
       onPress={onPress}
       testID={testID}
+      role={role}
+      selected={selected}
       accessibilityLabel={accessibilityLabel ?? icon}
       className="bg-card rounded-full items-center justify-center"
       surfaceStyle={[cardShadow, { width: size, height: size }]}
@@ -63,8 +70,10 @@ export function PillButton({
   icon,
   price,
   style,
+  role,
+  selected,
   testID,
-}: {
+}: A11yChoice & {
   testID?: string;
   label: string;
   onPress?: () => void;
@@ -98,6 +107,8 @@ export function PillButton({
       haptics="medium"
       style={style}
       testID={testID}
+      role={role}
+      selected={selected}
       accessibilityLabel={price === undefined ? undefined : `${label}, ${formatNumber(price)} Wood`}
       className={`h-14 px-6 rounded-tile flex-row items-center justify-center ${bg}`}
     >
@@ -125,8 +136,10 @@ export function TextButton({
   label,
   icon,
   onPress,
+  role,
+  selected,
   testID,
-}: {
+}: A11yChoice & {
   label: string;
   /** Optional Feather icon before the label ("Paste code"). */
   icon?: FeatherName;
@@ -134,7 +147,14 @@ export function TextButton({
   testID?: string;
 }) {
   return (
-    <Tap onPress={onPress} haptics="tick" testID={testID} className="h-14 flex-row items-center justify-center">
+    <Tap
+      onPress={onPress}
+      haptics="tick"
+      testID={testID}
+      role={role}
+      selected={selected}
+      className="h-14 flex-row items-center justify-center"
+    >
       {icon ? <Feather name={icon} size={16} color={colors.ink.soft} style={{ marginRight: 8 }} /> : null}
       <AppText weight="strong" tone="soft" className="text-base">
         {label}
@@ -150,8 +170,10 @@ export function SquareButton({
   active,
   outline,
   accessibilityLabel,
+  role,
+  selected,
   testID,
-}: {
+}: A11yChoice & {
   icon: FeatherName;
   onPress?: () => void;
   active?: boolean;
@@ -171,6 +193,8 @@ export function SquareButton({
     <Tap
       onPress={onPress}
       testID={testID}
+      role={role}
+      selected={selected}
       accessibilityLabel={accessibilityLabel ?? icon}
       className={`w-14 h-14 rounded-tile items-center justify-center ${bg}`}
     >
@@ -194,7 +218,7 @@ export function SectionHeader({
 }) {
   return (
     <View className="flex-row items-center justify-between mb-4">
-      <AppText weight="heavy" className="text-xl">
+      <AppText weight="heavy" className="text-xl" accessibilityRole="header">
         {title}
       </AppText>
       {right}
@@ -253,7 +277,9 @@ export function WoodPill({
   onPress,
   testID,
   accessibilityLabel,
-}: {
+  role,
+  selected,
+}: A11yChoice & {
   balance: number;
   compact?: boolean;
   canBuy?: boolean;
@@ -285,6 +311,8 @@ export function WoodPill({
     <Tap
       onPress={onPress}
       testID={testID}
+      role={role}
+      selected={selected}
       accessibilityLabel={accessibilityLabel}
       className={className}
       surfaceStyle={cardShadow}
