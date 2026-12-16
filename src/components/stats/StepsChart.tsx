@@ -333,6 +333,7 @@ function RangeToggle({ value, onChange }: { value: ChartRange; onChange: (r: Cha
           haptics="tick"
           scaleTo={0.97}
           accessibilityLabel={`Show the last ${r} days`}
+          selected={r === value}
           testID={`stats-range-${r}`}
           className="items-center px-3.5 py-1.5 rounded-full"
           style={{ minWidth: 52 }}

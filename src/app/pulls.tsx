@@ -114,7 +114,7 @@ export default function PullsScreen() {
     <Screen onRefresh={onRefresh}>
       <View className="flex-row items-center">
         <IconButton icon="chevron-left" onPress={() => router.back()} accessibilityLabel="Back" testID="pulls-back" />
-        <AppText weight="heavy" className="text-2xl flex-1 ml-3">
+        <AppText weight="heavy" className="text-2xl flex-1 ml-3" accessibilityRole="header">
           Pull history
         </AppText>
       </View>
@@ -192,7 +192,7 @@ function FilterChip({ label, on, onPress, testID }: { label: string; on: boolean
       onPress={onPress}
       haptics="tick"
       testID={testID}
-      accessibilityLabel={`${label}${on ? ', selected' : ''}`}
+      selected={on}
       className={`rounded-full px-4 py-2 border-2 ${on ? 'bg-primary-soft border-primary' : 'bg-card border-line'}`}
     >
       <AppText weight="strong" tone={on ? 'primary' : 'soft'} className="text-sm" numberOfLines={1}>
