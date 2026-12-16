@@ -307,6 +307,7 @@ The visual language follows a travel-app reference: **mint background, white rou
 - Text: always `AppText` with `weight` (`body|semi|strong|heavy`) and `tone` props — not font/colour classes. React Native needs one font family per weight, and two colour classes on one element have no reliable winner.
 - Never combine `fontWeight` with a custom `fontFamily` (Android falls back to the system font). In plain `StyleSheet` text, use `fonts.*` from `tokens.ts`.
 - Every tappable element uses `Tap` (or a kit button built on it): press-in spring, bouncy release, haptic. Give key controls a `testID`.
+- **Screen readers** (#147): a one-of-many choice (tab, filter chip, range, preset) passes `selected` to `Tap` or the kit button, never ", selected" in its label; `role` changes the default `button` (the tab bar uses `tab`). A screen's title, a modal's title and `SectionHeader` carry `accessibilityRole="header"`, so TalkBack can jump between them.
 - Reuse kit components before creating new ones; new shared UI goes in `components/ui/`.
 - **One filled button per screen.** A second action beside the main one is `PillButton variant="outline"` or a `TextButton`; show a Wood cost on the button with `price` (it adds the Wood icon). No decorative controls: a button without a real action is left out until it has one.
 
