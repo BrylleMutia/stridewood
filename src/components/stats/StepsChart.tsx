@@ -269,13 +269,17 @@ const Bar = memo(function Bar({
   );
 });
 
-/** 7D: a weekday letter under every bar. 30D: too many for letters, so the first day and "Today". */
+/**
+ * 7D: a weekday letter under every bar. 30D: too many for letters, so the first day and "Today".
+ * Hidden from screen readers: TalkBack read the letters one by one ("capital T"), and the
+ * bars' summary label already says the range (#162).
+ */
 function DayLabels({ bars, range, slot }: { bars: ChartBar[]; range: ChartRange; slot: number }) {
   if (!slot) return <View className="h-6" />;
   if (range === 30) {
     const first = dateOfKey(bars[0].key).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
     return (
-      <View className="flex-row justify-between mt-2">
+      <View className="flex-row justify-between mt-2" importantForAccessibility="no-hide-descendants">
         <AppText tone="soft" className="text-xs">
           {first}
         </AppText>
@@ -286,7 +290,7 @@ function DayLabels({ bars, range, slot }: { bars: ChartBar[]; range: ChartRange;
     );
   }
   return (
-    <View className="flex-row mt-2">
+    <View className="flex-row mt-2" importantForAccessibility="no-hide-descendants">
       {bars.map((b) => (
         <View key={b.key} className="items-center" style={{ width: slot }}>
           <AppText weight={b.today ? 'heavy' : 'semi'} tone={b.today ? 'ink' : 'soft'} className="text-xs">
