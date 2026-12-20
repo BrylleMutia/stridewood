@@ -2,29 +2,31 @@ import { Feather, MaterialCommunityIcons } from '@expo/vector-icons';
 import { Canvas } from '@shopify/react-native-skia';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ScrollView, View, type ScrollViewInstance } from 'react-native';
+import { AccessibilityInfo, ScrollView, View, type ScrollViewInstance } from 'react-native';
 import Animated, { FadeOutDown } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useShallow } from 'zustand/react/shallow';
 
-import { CityMap, type CityMapHandle } from '../../components/city/CityMap';
+import { CityMap, type CityMapHandle, type MapPoint } from '../../components/city/CityMap';
 import { EXPAND_CARD_HEIGHT, ExpandConfirm } from '../../components/city/ExpandConfirm';
 import { ItemArt } from '../../components/items/ItemArt';
 import { AppText } from '../../components/ui/AppText';
 import { Card, Meta, WoodPill } from '../../components/ui/kit';
 import { Tap } from '../../components/ui/Tap';
-import { toast } from '../../components/ui/toast';
+import { dismissToast, toast } from '../../components/ui/toast';
 import { ALL_ITEMS, footprintLabel } from '../../data/items';
 import { RARITY_COLOR, RARITY_LABEL } from '../../data/rarity';
 import type { ItemDef, ItemId } from '../../data/sets/types';
 import { haptic } from '../../lib/haptics';
 import { sound } from '../../lib/sound';
+import { canUndoBuild, placeTap, type Built, type Lot } from '../../logic/placePreview';
 import {
   activeCityOf,
   available,
   boundsOf,
   cityDisplayName,
   expandableSides,
+  fits,
   grownSizeLabel,
   lotsCovered,
   objectAt,
@@ -54,12 +56,35 @@ const noRoom = (itemId: ItemId) => {
   });
 };
 
+/** One toast, replaced by the next building: Undo is for the last one built. */
+const BUILT_TOAST = 'city-built';
+
+function builtToast(built: Built) {
+  toast.success(`${ITEMS[built.itemId].name} built`, {
+    id: BUILT_TOAST,
+    action: {
+      label: 'Undo',
+      onPress: () => {
+        const s = useGameStore.getState();
+        if (canUndoBuild(s, built) && s.removeAt(built.x, built.y)) haptic.light();
+      },
+    },
+  });
+}
+
 type Selection =
-  | { kind: 'item'; itemId: ItemId }
+  /** A card picked to build. `at`: its ghost stands on this lot, and a second tap there builds it. */
+  | { kind: 'item'; itemId: ItemId; at?: Lot }
   | { kind: 'tile'; x: number; y: number }
   /** "Move" was tapped for the object on this lot: the next lot tap moves (or swaps) it. */
   | { kind: 'moving'; x: number; y: number }
   | null;
+
+/** Takes the ghost off the lawn; the card stays picked. */
+const withoutGhost = (sel: Selection): Selection => (sel?.kind === 'item' && sel.at ? { kind: 'item', itemId: sel.itemId } : sel);
+
+const GHOST_HINT = 'Tap again to build';
+const GHOST_BLOCKED_HINT = 'Doesn’t fit here. Tap another lot';
 
 export default function CityScreen() {
   const insets = useSafeAreaInsets();
@@ -78,6 +103,14 @@ export default function CityScreen() {
   const markCityHintSeen = useGameStore((s) => s.markCityHintSeen);
   const [sel, setSel] = useState<Selection>(null);
   const [view, setView] = useState<'iso' | 'top'>('iso');
+  const ghostAt = sel?.kind === 'item' ? sel.at : undefined;
+  const ghostItem = sel?.kind === 'item' ? sel.itemId : undefined;
+  // Read live: another phone may build there while the ghost is up.
+  const ghostFits = useGameStore((s) => !!ghostAt && !!ghostItem && fits(s, ghostItem, ghostAt.x, ghostAt.y));
+  const placing = useMemo(
+    () => (ghostAt && ghostItem ? { itemId: ghostItem, ...ghostAt, fits: ghostFits } : null),
+    [ghostAt, ghostItem, ghostFits],
+  );
   /**
    * Expand mode: buying a strip of land (`picked`: the side chosen so far). It
    * belongs to the lawn it was opened on: once that lawn changes (bought here,
@@ -140,11 +173,20 @@ export default function CityScreen() {
     shownCity.current = activeCity;
     setSel(null);
     setExpand(null);
+    dismissToast(BUILT_TOAST);
     map.current?.recenter();
   }, [activeCity]);
 
-  // Leaving the tab ends expand mode.
-  useFocusEffect(useCallback(() => () => setExpand(null), []));
+  // Leaving the tab ends expand mode and takes the ghost away (the card stays picked).
+  useFocusEffect(
+    useCallback(
+      () => () => {
+        setExpand(null);
+        setSel(withoutGhost);
+      },
+      [],
+    ),
+  );
   useEffect(() => {
     if (!woodShown) return;
     const t = setTimeout(() => setWoodShown(false), WOOD_AFTER_BUY_MS);
@@ -155,7 +197,7 @@ export default function CityScreen() {
   const tileBuilding = selectedTile ? tileAt(state, selectedTile.x, selectedTile.y) : undefined;
 
   const onTileTap = useCallback(
-    (lot: { x: number; y: number } | null) => {
+    (lot: Lot | null, at: MapPoint) => {
       if (!lot) {
         setSel(null);
         return;
@@ -170,6 +212,7 @@ export default function CityScreen() {
         // The tapped lot is where the moving object's anchor (its back corner) goes.
         if (s.moveItem(sel.x, sel.y, x, y)) {
           haptic.medium();
+          dismissToast(BUILT_TOAST);
           setSel({ kind: 'tile', x, y });
         } else {
           haptic.warning();
@@ -186,13 +229,25 @@ export default function CityScreen() {
         return;
       }
       if (sel?.kind === 'item') {
+        if (placeTap(sel.itemId, sel.at ?? null, lot) === 'show') {
+          const ok = fits(s, sel.itemId, x, y);
+          if (ok) haptic.tick();
+          else haptic.warning();
+          AccessibilityInfo.announceForAccessibility(ok ? GHOST_HINT : GHOST_BLOCKED_HINT);
+          if (!sel.at) map.current?.zoomToBuild(at);
+          setSel({ ...sel, at: lot });
+          return;
+        }
         if (s.placeItem(sel.itemId, x, y)) {
           if (!s.cityHintSeen) s.markCityHintSeen();
           // Paths are stamped many times in a row: keep their feedback light.
           if (ITEMS[sel.itemId].kind === 'path') haptic.light();
-          else haptic.medium();
+          else {
+            haptic.medium();
+            builtToast({ cityId: activeCityOf(s), itemId: sel.itemId, x, y });
+          }
           // Keep the same building selected while copies remain, for quick stamping.
-          if (available(useGameStore.getState(), sel.itemId) <= 0) setSel(null);
+          setSel(available(useGameStore.getState(), sel.itemId) > 0 ? withoutGhost(sel) : null);
         } else {
           haptic.warning();
           if (available(s, sel.itemId) > 0) noRoom(sel.itemId);
@@ -214,6 +269,7 @@ export default function CityScreen() {
       return;
     }
     haptic.medium();
+    dismissToast(BUILT_TOAST);
     // Keep a selected object selected where it landed.
     setSel((cur) => (cur?.kind === 'tile' && cur.x === fx && cur.y === fy ? { kind: 'tile', x: tx, y: ty } : cur));
   }, []);
@@ -221,6 +277,7 @@ export default function CityScreen() {
   const toggleView = () => {
     haptic.medium();
     setExpand(null);
+    setSel(withoutGhost);
     setView((v) => (v === 'iso' ? 'top' : 'iso'));
   };
 
@@ -264,6 +321,7 @@ export default function CityScreen() {
     if (!selectedTile) return;
     if (removeAt(selectedTile.x, selectedTile.y)) {
       haptic.light();
+      dismissToast(BUILT_TOAST);
       setSel(null);
     }
   };
@@ -322,6 +380,7 @@ export default function CityScreen() {
           view={view}
           onTileTap={onTileTap}
           onMove={onMove}
+          placing={placing}
           cityId={activeCity}
           ghosts={expand ? sides : undefined}
           picked={expand?.picked ?? null}
@@ -441,13 +500,17 @@ export default function CityScreen() {
             style={cardShadow}
           >
             <AppText weight="semi" className="text-xs">
-              {sel?.kind === 'item'
-                ? footprintLabel(sel.itemId)
-                  ? `Tap the lawn to build · needs ${footprintLabel(sel.itemId)} free squares`
-                  : 'Tap an empty square to build'
-                : sel?.kind === 'moving'
-                  ? 'Tap where it should go'
-                  : 'Hold and drag to move · same-size buildings swap'}
+              {placing
+                ? placing.fits
+                  ? GHOST_HINT
+                  : GHOST_BLOCKED_HINT
+                : sel?.kind === 'item'
+                  ? footprintLabel(sel.itemId)
+                    ? `Tap the lawn to build · needs ${footprintLabel(sel.itemId)} free squares`
+                    : 'Tap an empty square to build'
+                  : sel?.kind === 'moving'
+                    ? 'Tap where it should go'
+                    : 'Hold and drag to move · same-size buildings swap'}
             </AppText>
           </Animated.View>
         )}

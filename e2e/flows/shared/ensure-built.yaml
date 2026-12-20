@@ -38,6 +38,15 @@ appId: host.exp.exponent
       - tapOn:
           id: city-map
           retryTapIfNoChange: false
+      # The first tap only shows a building where it would go; the map zooms in
+      # around the finger, so the same point builds it. A path is built already.
+      - runFlow:
+          when:
+            visible: "Tap again to build"
+          commands:
+            - tapOn:
+                id: city-map
+                retryTapIfNoChange: false
       # A building covers 1 to 6 lots, depending on what the pack gave.
       - assertVisible: "[1-6] of 256 lots built"
 # Put a picked card down (its "N left to place" chip): a card still in hand (a

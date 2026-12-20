@@ -16,6 +16,8 @@ export interface ToastOptions {
   id?: string;
   /** Close button + swipe away. Default true. */
   dismissible?: boolean;
+  /** Waits under the front toast while that one has an action, so it can't cover the button. */
+  behind?: boolean;
 }
 
 export interface ToastData {
@@ -63,7 +65,9 @@ function show(type: ToastType, title: string, options: ToastOptions = {}): strin
       closing: false,
     };
     if (existing) return { toasts: toasts.map((t) => (t.id === id ? next : t)) };
-    return { toasts: [next, ...toasts.filter((t) => t.id !== id)].slice(0, MAX_TOASTS) };
+    const [front, ...rest] = toasts;
+    const stack = options.behind && front?.action && !front.closing ? [front, next, ...rest] : [next, ...toasts];
+    return { toasts: stack.slice(0, MAX_TOASTS) };
   });
   return id;
 }

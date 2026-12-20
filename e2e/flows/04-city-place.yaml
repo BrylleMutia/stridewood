@@ -13,7 +13,8 @@ tags:
 - takeScreenshot: 04-city-inventory
 
 # "Go to my city" (03) arrives with the pack's best building already selected.
-# Otherwise pick the first card left in the inventory (pack contents are random).
+# Otherwise pick the first building or prop left in the inventory (pack contents
+# are random): path tiles come first there, and they build without a ghost.
 - evalScript: ${output.picked = false}
 - runFlow:
     when:
@@ -25,14 +26,47 @@ tags:
       true: ${!output.picked}
     commands:
       - tapOn:
-          id: "inventory-.*"
+          id: "inventory-(?!cobblestone-street|brick-sidewalk|pocket-lawn|boardwalk-planks|quay-stones|sandy-strip|stepping-stones|raked-gravel|moss-lawn).*"
           enabled: true
           index: 0
           retryTapIfNoChange: false
 # Big buildings add what they need ("needs 3×2") to the hint.
 - assertVisible: "Tap (an empty square|the lawn) to build.*"
 
-# Centre of the map is on the lawn.
+# Centre of the map is on the lawn. The first tap only shows the building there.
+- tapOn:
+    id: city-map
+    retryTapIfNoChange: false
+- assertVisible: "Tap again to build"
+- assertVisible: "0 of 256 lots built"
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: 04-city-ghost
+# The map zoomed in around that point: the same tap builds, and Undo takes it back.
+- tapOn:
+    id: city-map
+    retryTapIfNoChange: false
+- assertVisible: "[1-6] of 256 lots built"
+- tapOn:
+    id: toast-action
+    retryTapIfNoChange: false
+- assertVisible: "0 of 256 lots built"
+
+# Build it for good. The card stays picked while copies remain: put it down first.
+- runFlow:
+    when:
+      visible: ".* left to place"
+    commands:
+      - tapOn: ".* left to place"
+- tapOn:
+    id: "inventory-(?!cobblestone-street|brick-sidewalk|pocket-lawn|boardwalk-planks|quay-stones|sandy-strip|stepping-stones|raked-gravel|moss-lawn).*"
+    enabled: true
+    index: 0
+    retryTapIfNoChange: false
+- tapOn:
+    id: city-map
+    retryTapIfNoChange: false
+- assertVisible: "Tap again to build"
 - tapOn:
     id: city-map
     retryTapIfNoChange: false
@@ -60,6 +94,15 @@ tags:
 - tapOn:
     id: city-map
     retryTapIfNoChange: false
+# The first tap only shows a building where it would go; the map zooms in
+# around the finger, so the same point builds it. A path is built already.
+- runFlow:
+    when:
+      visible: "Tap again to build"
+    commands:
+      - tapOn:
+          id: city-map
+          retryTapIfNoChange: false
 # A building covers 1 to 6 lots, depending on what the pack gave.
 - assertVisible: "[1-6] of 256 lots built"
 

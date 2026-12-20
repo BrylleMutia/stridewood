@@ -37,6 +37,8 @@ describe('cityView', () => {
 
   it('lets bigger lawns zoom in further, so a lot never ends up larger than today', () => {
     expect(cityView({ x: -5, y: -5, w: 26, h: 26 }).maxZoom).toBeCloseTo(3.5 * 52 / 32, 10);
+    expect(cityView(START_BOUNDS).buildZoom).toBe(1.8);
+    expect(cityView({ x: -5, y: -5, w: 26, h: 26 }).buildZoom).toBeCloseTo(1.8 * 52 / 32, 10);
   });
 });
 

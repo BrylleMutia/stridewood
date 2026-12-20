@@ -41,7 +41,7 @@
     @{ Glob = 'src/app/(tabs)/city.tsx'; Tags = 'city' }
     @{ Glob = 'src/app/cities.tsx'; Tags = 'city' }
     @{ Glob = 'src/components/{city,items}/**'; Tags = 'city' }
-    @{ Glob = 'src/logic/depthOrder.ts'; Tags = 'city' }
+    @{ Glob = 'src/logic/{depthOrder,cityGeometry,placePreview}.ts'; Tags = 'city' }
     @{ Glob = 'src/state/gameLogic.ts'; Tags = 'city,shop,home' }
 
     # Home and steps.
@@ -100,7 +100,7 @@
     '12-pull-to-refresh' = @(45, 50)
     '02-steps'           = @(18, 83)
     '03-buy-and-open'    = @(76, 107)
-    '04-city-place'      = @(38, 84)
+    '04-city-place'      = @(106, 87)
     '05-persistence'     = @(78, 129)
     '08-city-top-view'   = @(43, 95)
     '09-all-packs'       = @(141, 116)

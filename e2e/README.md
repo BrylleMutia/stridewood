@@ -99,7 +99,7 @@ Measured 2026-12-05 with reduced motion (#72); the same table is in AGENTS.md §
 | `12-pull-to-refresh` | 45 s | 48 s | 50 s | 120 s |
 | `02-steps` | 18 s | 20 s | 83 s (resets first) | 41 s |
 | `03-buy-and-open` | 76 s | 77 s | 107 s | 188 s |
-| `04-city-place` | 38 s | 84 s | 71 s | 39 s |
+| `04-city-place` | 106 s | 87 s | 87 s | 39 s |
 | `05-persistence` | 78 s | 129 s | 76 s | 55 s |
 | `08-city-top-view` | 43 s | 95 s | 62 s | 33 s |
 | `09-all-packs` | 141 s | 114 s | 116 s | 377–386 s |
@@ -123,7 +123,7 @@ Tags in each flow's header group them by area: `home`, `shop`, `pack`, `city`, `
 | `12-pull-to-refresh` | home, shop, motion | Rewinds the Shop's pack row | Pages wrapped in the pull-to-refresh still scroll: Home down and up, Shop's pack row and carousel swipe sideways, Profile down and up. The long pull itself needs the manual check below. |
 | `02-steps` | smoke, home | Resets unless at 0 steps and 300 Wood | "Walk +500" raises today's steps and the wallet |
 | `03-buy-and-open` | smoke, pack, shop, motion | 300+ Wood | Buy a pack, tear it open, reseal it, tear it again, take the cards out, flick through all 5, summary ("Open another" only when one more pack is affordable) |
-| `04-city-place` | smoke, city | A card left, an empty first city | Place a building, select it, return it to the inventory, place it again, zoom |
+| `04-city-place` | smoke, city | A card left, an empty first city | Preview a building, build it with a second tap, Undo, build it again, select it, return it to the inventory, place it again, zoom |
 | `05-persistence` | persistence, home, city | Something built; walks 500 | Kill and relaunch: the Wood popup reports the walk, and steps, balance and lots built match what they were before |
 | `08-city-top-view` | city | Something built at lot 7,7 | Top view: move the object three lots right and back, back to 3D |
 | `09-all-packs` | shop, pack | 1,000+ Wood | Shop lists "3 sets"; buys a Neon Harbor and a Blossom Gardens pack and closes each while still sealed ("Your cards are safe"; `shared/buy-and-close-pack.yaml`, `SET` env; 03 covers the opening); each set's Profile collection shows 1–13 of 13 |
