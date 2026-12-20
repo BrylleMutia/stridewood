@@ -1,4 +1,4 @@
-import { cellsOf, getItem, isWalkable, sameFootprint, tilesPerCard } from '../data/items';
+import { cellsOf, footprintLabel, getItem, isWalkable, sameFootprint, tilesPerCard } from '../data/items';
 import { DEFAULT_AVATAR, type AvatarId } from '../data/avatars';
 import type { CardSet, ItemDef, ItemId } from '../data/sets/types';
 import type { PackPity, PityBySet } from '../logic/pity';
@@ -710,6 +710,13 @@ export function ownedA11yLabel(
   const foils = owned?.foil ?? 0;
   if (foils > 0) parts.push(foils === 1 ? '1 foil' : `${foils} foils`);
   return parts.join(', ');
+}
+
+/** What a screen reader says for a City inventory tile: "Bakery, 2 by 1 lots, 3 left". */
+export function inventoryA11yLabel(item: Pick<ItemDef, 'id' | 'name' | 'kind'>, free: number): string {
+  const size = footprintLabel(item.id);
+  const left = item.kind === 'path' ? `${free} ${free === 1 ? 'tile' : 'tiles'} left` : `${free} left`;
+  return [item.name, size && (size.includes('×') ? `${size.replace('×', ' by ')} lots` : size), left].filter(Boolean).join(', ');
 }
 
 /** Every item of the set owned: the Shop banner and set page show a "Completed" tag. */
