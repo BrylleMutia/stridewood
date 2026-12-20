@@ -1,5 +1,5 @@
 import React, { memo, useEffect, useState } from "react";
-import { StyleSheet, Text, View } from "react-native";
+import { StyleSheet, Text, useWindowDimensions, View } from "react-native";
 import Animated, {
   FadeIn,
   FadeOut,
@@ -49,7 +49,7 @@ export interface AnimatedCounterProps {
   /** Rendered before/after the number; never animates. */
   prefix?: string;
   suffix?: string;
-  /** Font size in px. Wheel height is derived from it, so it is a number, not a class. */
+  /** Font size in px (12 or more, see DESIGN.md). The wheels are sized from it, so it is a number, not a class. */
   size?: number;
   weight?: keyof typeof WEIGHT;
   tone?: keyof typeof TONE;
@@ -96,7 +96,11 @@ export const AnimatedCounter = memo(function AnimatedCounter({
     includeFontPadding: false,
   };
   // The widest digit sets every column's width, so wheels don't wobble as faces change.
-  const [digitWidth, setDigitWidth] = useState(Math.ceil(size * 0.64));
+  // Both start from the player's font scale and are then measured: newer Android versions
+  // scale big text less than small text, so the multiplier alone would cut the digits off.
+  const { fontScale } = useWindowDimensions();
+  const [digitWidth, setDigitWidth] = useState(Math.ceil(size * 0.64 * fontScale));
+  const [wheelHeight, setWheelHeight] = useState(Math.round(lineHeight * fontScale));
   const { columns, label } = digitColumns(value, {
     decimals,
     padStart,
@@ -115,9 +119,10 @@ export const AnimatedCounter = memo(function AnimatedCounter({
       {/* Invisible measuring run of the widest digits. */}
       <Text
         style={[textStyle, styles.measure]}
-        onLayout={(e) =>
-          setDigitWidth(Math.ceil(e.nativeEvent.layout.width / 4))
-        }
+        onLayout={(e) => {
+          setDigitWidth(Math.ceil(e.nativeEvent.layout.width / 4));
+          setWheelHeight(Math.round(e.nativeEvent.layout.height));
+        }}
       >
         0808
       </Text>
@@ -140,7 +145,7 @@ export const AnimatedCounter = memo(function AnimatedCounter({
               <DigitWheel
                 target={c.target}
                 width={digitWidth}
-                height={lineHeight}
+                height={wheelHeight}
                 textStyle={textStyle}
                 duration={duration}
               />

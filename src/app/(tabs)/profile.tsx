@@ -66,7 +66,8 @@ export default function ProfileScreen() {
       refreshAll: st.refreshAll,
     })),
   );
-  const { width } = useWindowDimensions();
+  const { width, fontScale } = useWindowDimensions();
+  const largeText = fontScale > 1;
   // Screen padding 24×2, card padding 12×2, 4 gaps of 8 between 5 columns.
   const tile = Math.floor((width - 48 - 24 - 4 * GRID_GAP) / GRID_COLUMNS);
   const today = useMemo(() => new Date(), []);
@@ -148,10 +149,11 @@ export default function ProfileScreen() {
           </AppText>
           <Feather name="chevron-right" size={18} color={colors.muted} />
         </View>
-        <View className="flex-row mt-3" style={{ gap: 8 }}>
-          <MiniStat value={formatNumber(s.lifetimeSteps)} label="Lifetime steps" />
-          <MiniStat value={`${streak(s, today)}`} label="Day streak" />
-          <MiniStat value={`${s.packsOpened}`} label="Packs opened" />
+        {/* Three across only at the normal font size: a third of the card can't hold a bigger "123,456". */}
+        <View className={`mt-3 ${largeText ? '' : 'flex-row'}`} style={{ gap: 8 }}>
+          <MiniStat value={formatNumber(s.lifetimeSteps)} label="Lifetime steps" row={largeText} />
+          <MiniStat value={`${streak(s, today)}`} label="Day streak" row={largeText} />
+          <MiniStat value={`${s.packsOpened}`} label="Packs opened" row={largeText} />
         </View>
       </Tap>
 
@@ -443,13 +445,25 @@ function LinkChip({ url, label, testID }: { url: string; label: string; testID: 
 }
 
 /** One number inside the "Your stats" card: a tint, not a second card (no stacked shadows). */
-function MiniStat({ value, label }: { value: string; label: string }) {
+function MiniStat({ value, label, row }: { value: string; label: string; row?: boolean }) {
+  if (row) {
+    return (
+      <View className="flex-row items-center justify-between bg-mint-soft rounded-tile px-3 py-2.5">
+        <AppText tone="soft" className="text-xs shrink mr-3">
+          {label}
+        </AppText>
+        <AppText weight="heavy" className="text-lg">
+          {value}
+        </AppText>
+      </View>
+    );
+  }
   return (
     <View className="flex-1 bg-mint-soft rounded-tile px-3 py-2.5">
       <AppText weight="heavy" className="text-lg" numberOfLines={1}>
         {value}
       </AppText>
-      <AppText tone="soft" className="text-xs" numberOfLines={1}>
+      <AppText tone="soft" className="text-xs" numberOfLines={2}>
         {label}
       </AppText>
     </View>

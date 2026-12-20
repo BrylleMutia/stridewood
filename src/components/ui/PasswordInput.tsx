@@ -118,7 +118,7 @@ export function PasswordInput({
             inputProps.onBlur?.(e);
           }}
           // Re-applied on every render: Android drops the custom font when secureTextEntry toggles.
-          style={{ flex: 1, marginLeft: 10, fontFamily: fonts.semi, fontSize: 15, color: colors.ink.DEFAULT }}
+          style={{ flex: 1, marginLeft: 10, fontFamily: fonts.semi, fontSize: 16, color: colors.ink.DEFAULT }}
         />
         <Tap
           onPress={() => {

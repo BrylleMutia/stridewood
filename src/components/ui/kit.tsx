@@ -110,10 +110,10 @@ export function PillButton({
       role={role}
       selected={selected}
       accessibilityLabel={price === undefined ? undefined : `${label}, ${formatNumber(price)} Wood`}
-      className={`h-14 px-6 rounded-tile flex-row items-center justify-center ${bg}`}
+      className={`min-h-[56px] py-2 px-6 rounded-tile flex-row items-center justify-center ${bg}`}
     >
       {icon && <Feather name={icon} size={18} color={iconColor} style={{ marginRight: 8 }} />}
-      <AppText weight="strong" tone={tone} className="text-base">
+      <AppText weight="strong" tone={tone} className="text-base text-center shrink">
         {label}
       </AppText>
       {price !== undefined && (

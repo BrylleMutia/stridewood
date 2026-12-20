@@ -9,6 +9,7 @@ import { useShallow } from 'zustand/react/shallow';
 
 import { CityMap, type CityMapHandle, type MapPoint } from '../../components/city/CityMap';
 import { EXPAND_CARD_HEIGHT, ExpandConfirm } from '../../components/city/ExpandConfirm';
+import { FootprintShape } from '../../components/city/FootprintShape';
 import { ItemArt } from '../../components/items/ItemArt';
 import { AppText } from '../../components/ui/AppText';
 import { Card, Meta, WoodPill } from '../../components/ui/kit';
@@ -28,6 +29,7 @@ import {
   expandableSides,
   fits,
   grownSizeLabel,
+  inventoryA11yLabel,
   lotsCovered,
   objectAt,
   tileAt,
@@ -606,6 +608,7 @@ export default function CityScreen() {
               <Tap
                 key={item.id}
                 testID={`inventory-${item.id}`}
+                accessibilityLabel={inventoryA11yLabel(item, free)}
                 haptics="tick"
                 disabled={free <= 0}
                 selected={active}
@@ -623,15 +626,13 @@ export default function CityScreen() {
                   className="absolute -top-1 -right-1 rounded-full px-1.5 border-2 border-card"
                   style={{ backgroundColor: free > 0 ? RARITY_COLOR[item.rarity].dark : colors.muted }}
                 >
-                  <AppText weight="heavy" tone="white" className="text-[10px]">
+                  <AppText weight="heavy" tone="white" className="text-xs">
                     {free}
                   </AppText>
                 </View>
                 {footprintLabel(item.id) && (
-                  <View className="absolute bottom-1 left-1 rounded-full px-1.5 bg-ink">
-                    <AppText weight="heavy" tone="white" className="text-[9px]">
-                      {footprintLabel(item.id)}
-                    </AppText>
+                  <View className="absolute bottom-1 left-1">
+                    <FootprintShape itemId={item.id} />
                   </View>
                 )}
               </Tap>

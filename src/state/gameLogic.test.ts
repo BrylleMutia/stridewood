@@ -12,6 +12,7 @@ import {
   clearCity,
   cleanCityName,
   collectedCount,
+  inventoryA11yLabel,
   isSetComplete,
   lotsCovered,
   switchCity,
@@ -305,6 +306,13 @@ describe('collection and city', () => {
       expect(ownedA11yLabel(bakery, owned.collection.bakery)).toBe('Bakery, uncommon, owned, 2 cards, 1 foil');
       expect(ownedA11yLabel(street, { count: 8, foil: 2 })).toBe('Cobblestone Street, common, owned, 8 tiles, 2 foils');
     });
+  });
+
+  it('reads a City inventory tile out with its name, size and how many are left', () => {
+    expect(inventoryA11yLabel(getItem('lamp-post')!, 1)).toBe('Lamp Post, 1 left');
+    expect(inventoryA11yLabel(getItem('bakery')!, 3)).toBe('Bakery, 2 by 1 lots, 3 left');
+    expect(inventoryA11yLabel(getItem('corner-cafe')!, 0)).toBe('Corner Café, 3 lots, 0 left');
+    expect(inventoryA11yLabel(getItem('cobblestone-street')!, 8)).toBe('Cobblestone Street, 8 tiles left');
   });
 
   it('places only what is owned, on free lots inside the grid', () => {

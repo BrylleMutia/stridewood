@@ -65,7 +65,8 @@ export function WeekRings({ week, testID }: Props) {
                   {met ? (
                     <Feather name="check" size={Math.round(size * 0.38)} color={colors.primary.dark} />
                   ) : today ? (
-                    <AppText weight="heavy" className="text-[10px]">
+                    // Capped: the ring's size is fixed by the row, so larger text would run over it.
+                    <AppText weight="heavy" className="text-xs" maxFontSizeMultiplier={1.1}>
                       {Math.round((d.steps / d.goal) * 100)}%
                     </AppText>
                   ) : null}
