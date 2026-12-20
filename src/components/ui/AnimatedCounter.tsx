@@ -57,6 +57,11 @@ export interface AnimatedCounterProps {
   color?: string;
   /** Roughly how many ms a digit takes to settle. Lower it for values that change constantly. */
   duration?: number;
+  /**
+   * `false` when a parent reads the number in its own label (one screen-reader
+   * stop for a whole stat tile), so the counter isn't a second stop.
+   */
+  accessible?: boolean;
   testID?: string;
 }
 
@@ -79,6 +84,7 @@ export const AnimatedCounter = memo(function AnimatedCounter({
   tone = "ink",
   color,
   duration = 650,
+  accessible = true,
   testID,
 }: AnimatedCounterProps) {
   const lineHeight = Math.round(size * 1.3);
@@ -102,7 +108,7 @@ export const AnimatedCounter = memo(function AnimatedCounter({
     <View
       className="flex-row items-center"
       testID={testID}
-      accessible
+      accessible={accessible}
       accessibilityRole="text"
       accessibilityLabel={`${prefix ?? ""}${label}${suffix ?? ""}`}
     >

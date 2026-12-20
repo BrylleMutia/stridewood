@@ -218,7 +218,9 @@ export function SectionHeader({
 }) {
   return (
     <View className="flex-row items-center justify-between mb-4">
-      <AppText weight="heavy" className="text-xl" accessibilityRole="header">
+      {/* `accessible`: an Android Text is only its own stop when focusable; otherwise TalkBack
+          folds the heading into the whole section when that section is a scroll-view child (#162). */}
+      <AppText weight="heavy" className="text-xl" accessible accessibilityRole="header">
         {title}
       </AppText>
       {right}

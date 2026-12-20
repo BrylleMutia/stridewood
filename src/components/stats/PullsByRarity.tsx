@@ -17,7 +17,11 @@ export function PullsByRarity({ pulls, foils }: { pulls: Record<Rarity, number>;
   const { bars, total } = useMemo(() => pullBars(pulls), [pulls]);
   return (
     <Card className="px-5 py-4" testID="stats-pulls">
-      <View className="flex-row items-center justify-between mb-1">
+      <View
+        className="flex-row items-center justify-between mb-1"
+        accessible
+        accessibilityLabel={`Cards pulled, ${formatNumber(total)} in all`}
+      >
         <AppText weight="strong" className="text-sm">
           Cards pulled
         </AppText>
@@ -49,7 +53,12 @@ export function PullsByRarity({ pulls, foils }: { pulls: Record<Rarity, number>;
           </View>
         );
       })}
-      <View className="flex-row items-center mt-3.5 pt-3 border-t border-line" testID="stats-pulls-foils">
+      <View
+        className="flex-row items-center mt-3.5 pt-3 border-t border-line"
+        accessible
+        accessibilityLabel={`Foils pulled: ${formatNumber(foils)}`}
+        testID="stats-pulls-foils"
+      >
         <Feather name="star" size={14} color={colors.sky.dark} />
         <AppText tone="soft" className="text-xs flex-1 ml-2">
           Foils pulled

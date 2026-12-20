@@ -21,6 +21,7 @@ import { SPRING } from '../../theme/motion';
 import { cardShadow, colors } from '../../theme/tokens';
 import { AnimatedCounter } from '../ui/AnimatedCounter';
 import { AppText } from '../ui/AppText';
+import { formatNumber } from '../ui/kit';
 
 const CHART_H = 112;
 /** Months without steps still show a stub, so they read as "nothing walked", not as missing. */
@@ -109,13 +110,19 @@ export function MonthsChart({ months }: Props) {
 
   return (
     <View className="bg-card rounded-card p-4" style={cardShadow} testID="stats-months">
-      <AppText tone="soft" className="text-xs" numberOfLines={1} testID="stats-months-label">
-        {sel ? monthTitle(sel) : `Last ${bars.length} months`}
-      </AppText>
-      <AnimatedCounter value={sel ? sel.steps : total} size={24} testID="stats-months-value" />
-      <AppText tone="soft" className="text-xs" numberOfLines={1}>
-        {sel ? (sel.current ? 'Steps so far this month' : 'Steps that month') : 'Tap a month to see its steps'}
-      </AppText>
+      {/* One screen-reader stop; the tap hint is for sighted players (TalkBack reads the bars' summary). */}
+      <View
+        accessible
+        accessibilityLabel={`${sel ? monthTitle(sel) : `Last ${bars.length} months`}, ${formatNumber(sel ? sel.steps : total)} steps`}
+      >
+        <AppText tone="soft" className="text-xs" numberOfLines={1} testID="stats-months-label">
+          {sel ? monthTitle(sel) : `Last ${bars.length} months`}
+        </AppText>
+        <AnimatedCounter value={sel ? sel.steps : total} size={24} accessible={false} testID="stats-months-value" />
+        <AppText tone="soft" className="text-xs" numberOfLines={1}>
+          {sel ? (sel.current ? 'Steps so far this month' : 'Steps that month') : 'Tap a month to see its steps'}
+        </AppText>
+      </View>
 
       <GestureDetector gesture={gesture}>
         <View
@@ -145,8 +152,9 @@ export function MonthsChart({ months }: Props) {
         </View>
       </GestureDetector>
 
+      {/* Hidden from screen readers: read one letter at a time, and the bars' summary already names the months. */}
       {slot > 0 ? (
-        <View className="flex-row mt-2">
+        <View className="flex-row mt-2" importantForAccessibility="no-hide-descendants">
           {bars.map((b) => (
             <View key={b.month} className="items-center" style={{ width: slot }}>
               <AppText weight={b.current ? 'heavy' : 'semi'} tone={b.current ? 'ink' : 'soft'} className="text-xs">
