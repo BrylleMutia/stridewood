@@ -80,10 +80,24 @@ tags:
 - tapOn:
     id: city-map
     retryTapIfNoChange: false
+# The first tap only shows a building where it would go; the map zooms in
+# around the finger, so the same point builds it. A path is built already.
+- runFlow:
+    when:
+      visible: "Tap again to build"
+    commands:
+      - tapOn:
+          id: city-map
+          retryTapIfNoChange: false
 - assertVisible: "[1-6] of 256 lots built"
 - waitForAnimationToEnd:
     timeout: 3000
 - takeScreenshot: 10-city-second
+# The "... built" toast covers the town name until it closes (4 s).
+- extendedWaitUntil:
+    notVisible:
+      id: toast-action
+    timeout: 10000
 
 # Back to the first city: its town is untouched.
 - tapOn:

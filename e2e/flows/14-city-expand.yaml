@@ -76,6 +76,15 @@ tags:
 - tapOn:
     point: "30%, 53%"
     retryTapIfNoChange: false
+# The first tap only shows a building where it would go; the map zooms in
+# around the finger, so the same point builds it. A path is built already.
+- runFlow:
+    when:
+      visible: "Tap again to build"
+    commands:
+      - tapOn:
+          point: "30%, 53%"
+          retryTapIfNoChange: false
 - assertVisible: "[1-6] of 336 lots built · 16 × 21"
 - waitForAnimationToEnd:
     timeout: 3000
