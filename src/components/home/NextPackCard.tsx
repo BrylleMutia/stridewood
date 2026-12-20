@@ -70,7 +70,7 @@ export function NextPackCard({ balance, listing }: { balance: number; listing: S
             <AppText weight="heavy" className="text-base">
               A pack is ready!
             </AppText>
-            <AppText tone="soft" className="text-xs" numberOfLines={1}>
+            <AppText tone="soft" className="text-xs" numberOfLines={2}>
               {listing.name} · {formatNumber(listing.price)} Wood
             </AppText>
           </View>

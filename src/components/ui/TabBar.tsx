@@ -83,7 +83,7 @@ export function TabBar({
               <AppText
                 weight={focused ? 'strong' : 'semi'}
                 tone={focused ? 'primary' : 'soft'}
-                className="text-[11px] mt-0.5"
+                className="text-xs mt-0.5"
                 numberOfLines={1}
               >
                 {label}
@@ -91,9 +91,10 @@ export function TabBar({
               {badge > 0 && (
                 <View
                   className="absolute bg-primary rounded-full items-center justify-center border-2 border-card"
-                  style={{ top: 6, left: '52%', minWidth: 20, height: 20, paddingHorizontal: 4 }}
+                  style={{ top: 6, left: '52%', minWidth: 20, minHeight: 20, paddingHorizontal: 4 }}
                 >
-                  <AppText weight="heavy" tone="white" className="text-[10px]">
+                  {/* Capped: a bigger badge would cover the icon. The tab's label reads the count out. */}
+                  <AppText weight="heavy" tone="white" className="text-xs" maxFontSizeMultiplier={1.3}>
                     {badge > 99 ? '99+' : badge}
                   </AppText>
                 </View>

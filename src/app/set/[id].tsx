@@ -308,13 +308,13 @@ function ItemTile({ item, owned, poolSize }: { item: ItemDef; owned: Owned | und
         {badge ? (
           <View className="absolute top-1.5 right-1.5 bg-primary rounded-full pl-1 pr-1.5 py-0.5 flex-row items-center">
             <Feather name="check" size={10} color={colors.card} style={{ marginRight: 2 }} />
-            <AppText weight="heavy" tone="white" className="text-[10px]">
+            <AppText weight="heavy" tone="white" className="text-xs">
               {badge}
             </AppText>
           </View>
         ) : (
           <View className="absolute top-1.5 right-1.5 bg-card rounded-full px-1.5 py-0.5">
-            <AppText weight="strong" tone="soft" className="text-[10px]">
+            <AppText weight="strong" tone="soft" className="text-xs">
               Not yet
             </AppText>
           </View>
@@ -325,12 +325,13 @@ function ItemTile({ item, owned, poolSize }: { item: ItemDef; owned: Owned | und
           </View>
         )}
       </View>
-      <AppText weight="strong" className="text-xs mt-2" numberOfLines={1}>
+      <AppText weight="strong" className="text-xs mt-2" numberOfLines={2}>
         {item.name}
       </AppText>
       <View className="flex-row items-center mt-0.5">
         <View className="w-2 h-2 rounded-full mr-1" style={{ backgroundColor: c.dark }} />
-        <AppText tone="soft" className="text-[10px]">
+        {/* Capped: the tile is 128 wide, and past this "Uncommon" breaks mid-word. */}
+        <AppText tone="soft" className="text-xs flex-1" maxFontSizeMultiplier={1.5}>
           {RARITY_LABEL[item.rarity]} · {chance < 1 ? chance.toFixed(1) : Math.round(chance)}%
         </AppText>
       </View>

@@ -178,10 +178,10 @@ function FeaturedSlide({
         style={{ left: 10, right: 10, bottom: 10, backgroundColor: colors.card + 'E6' }}
       >
         <View className="flex-1 mr-2">
-          <AppText weight="strong" className="text-sm" numberOfLines={1}>
+          <AppText weight="strong" className="text-sm" numberOfLines={2}>
             {listing.shopTitle}
           </AppText>
-          <AppText tone="soft" className="text-[11px]" numberOfLines={1}>
+          <AppText tone="soft" className="text-xs" numberOfLines={2}>
             {bannerSubtitle(listing)}
           </AppText>
         </View>
@@ -192,6 +192,9 @@ function FeaturedSlide({
     </Tap>
   );
 }
+
+/** The chips share one row over the card's picture, so past this they'd cover each other; the card's label reads them out. */
+const CHIP_MAX_SCALE = 1.3;
 
 function SetCard({
   listing,
@@ -241,7 +244,7 @@ function SetCard({
             style={{ top: 10, left: 10 }}
             testID={`set-card-${listing.id}-discount`}
           >
-            <AppText weight="heavy" tone="white" className="text-xs">
+            <AppText weight="heavy" tone="white" className="text-xs" maxFontSizeMultiplier={CHIP_MAX_SCALE}>
               -{deal.percent}%
             </AppText>
           </View>
@@ -260,18 +263,23 @@ function SetCard({
             >
               {deal && (
                 // The regular price, struck through: the deal at a glance.
-                <AppText tone="soft" className="text-[11px]" style={{ textDecorationLine: 'line-through' }}>
+                <AppText
+                  tone="soft"
+                  className="text-xs"
+                  style={{ textDecorationLine: 'line-through' }}
+                  maxFontSizeMultiplier={CHIP_MAX_SCALE}
+                >
                   {formatNumber(deal.regular)}
                 </AppText>
               )}
               <WoodIcon size={14} />
-              <AppText weight="heavy" tone="accent" className="text-xs">
+              <AppText weight="heavy" tone="accent" className="text-xs" maxFontSizeMultiplier={CHIP_MAX_SCALE}>
                 {formatNumber(listing.price)}
               </AppText>
             </View>
           ) : (
             <View className="bg-ink rounded-chip px-2.5 py-1">
-              <AppText weight="strong" tone="white" className="text-[10px]">
+              <AppText weight="strong" tone="white" className="text-xs">
                 Coming soon
               </AppText>
             </View>
@@ -279,7 +287,7 @@ function SetCard({
         </View>
       </View>
       <View className="px-1.5 pt-2.5 pb-1" style={{ width }}>
-        <AppText weight="strong" className="text-base" numberOfLines={1}>
+        <AppText weight="strong" className="text-base" numberOfLines={2}>
           {listing.name}
         </AppText>
         <View className="flex-row items-center justify-between mt-1">

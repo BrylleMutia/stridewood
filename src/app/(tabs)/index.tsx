@@ -231,7 +231,7 @@ function SensorNote({ sensor, sourceEmpty }: { sensor: string; sourceEmpty: bool
       <View
         className={`w-2 h-2 rounded-full mr-2 ${sensor === 'live' && !sourceEmpty ? 'bg-primary' : fixable ? 'bg-accent' : 'bg-muted'}`}
       />
-      <AppText tone="soft" className="text-xs flex-1" numberOfLines={2}>
+      <AppText tone="soft" className="text-xs flex-1" numberOfLines={3}>
         {text}
       </AppText>
     </>

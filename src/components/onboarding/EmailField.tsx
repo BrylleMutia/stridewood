@@ -53,7 +53,7 @@ export function EmailField({
         autoFocus={autoFocus}
         onFocus={() => setFocused(true)}
         onBlur={() => setFocused(false)}
-        style={{ flex: 1, marginLeft: 10, fontFamily: fonts.semi, fontSize: 15, color: colors.ink.DEFAULT }}
+        style={{ flex: 1, marginLeft: 10, fontFamily: fonts.semi, fontSize: 16, color: colors.ink.DEFAULT }}
       />
       {valid && (
         <Animated.View entering={popIn()}>

@@ -21,7 +21,7 @@ export function SetPityCard({ set, pity, collection }: { set: CardSet; pity: Pit
   return (
     <Card className="px-4 pt-2.5 pb-2 rounded-tile" accessible accessibilityLabel={pityA11yLabel(pity)} testID="pity-meter">
       <View className="flex-row items-center justify-between" style={{ minHeight: 22 }}>
-        <AppText weight="strong" className="text-sm flex-1 mr-2" numberOfLines={1}>
+        <AppText weight="strong" className="text-sm flex-1 mr-2" numberOfLines={2}>
           {pityHeadline(pity, legendary.name, owned)}
         </AppText>
         {due ? (

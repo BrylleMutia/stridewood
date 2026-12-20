@@ -560,7 +560,7 @@ export const PackSession = memo(function PackSession({
               ]}
               testID={`new-card-${i}`}
             >
-              <AppText weight="heavy" tone="white" className="text-[10px]">
+              <AppText weight="heavy" tone="white" className="text-xs">
                 NEW
               </AppText>
             </Animated.View>

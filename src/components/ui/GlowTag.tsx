@@ -53,7 +53,9 @@ const GLOW_MS = 1600;
 const SHEEN_MS = 750;
 const SHEEN_REST_MS = 2600;
 const SHEEN_W = 14;
-const H = 22;
+const MIN_H = 22;
+/** "LEGENDARY SOON" fills a Shop card's picture at this scale; the tag's label reads it out. */
+const MAX_SCALE = 1.1;
 
 export interface GlowTagProps {
   variant: keyof typeof VARIANTS;
@@ -119,11 +121,17 @@ export function GlowTag({ variant, testID }: GlowTagProps) {
       />
       <View
         className="flex-row items-center rounded-full overflow-hidden px-2.5"
-        style={{ height: H, backgroundColor: v.color, gap: 3 }}
+        style={{ minHeight: MIN_H, backgroundColor: v.color, gap: 3 }}
         onLayout={(e) => setW(e.nativeEvent.layout.width)}
       >
         {v.icon && <Feather name={v.icon} size={11} color={v.ink ? colors.ink.DEFAULT : colors.card} />}
-        <AppText weight="heavy" tone={v.ink ? 'ink' : 'white'} className="text-[10px]" style={{ letterSpacing: 0.8 }}>
+        <AppText
+          weight="heavy"
+          tone={v.ink ? 'ink' : 'white'}
+          className="text-xs"
+          style={{ letterSpacing: 0.8 }}
+          maxFontSizeMultiplier={MAX_SCALE}
+        >
           {v.label}
         </AppText>
         <Animated.View
