@@ -201,7 +201,7 @@ export function CarouselSteps({ count, index, position, progress, auto }: Carous
   return (
     <View
       className="flex-row items-center rounded-full px-2.5"
-      style={{ backgroundColor: colors.scrim, height: 22, gap: 7 }}
+      style={{ backgroundColor: colors.scrim, minHeight: 22, gap: 7 }}
       accessible
       accessibilityLabel={`Banner ${index + 1} of ${count}`}
     >
@@ -210,7 +210,7 @@ export function CarouselSteps({ count, index, position, progress, auto }: Carous
           <Segment key={i} index={i} count={count} position={position} progress={progress} auto={auto} />
         ))}
       </View>
-      <AnimatedCounter value={index + 1} size={11} weight="strong" tone="white" suffix={`/${count}`} duration={350} />
+      <AnimatedCounter value={index + 1} size={12} weight="strong" tone="white" suffix={`/${count}`} duration={350} />
     </View>
   );
 }
