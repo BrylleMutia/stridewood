@@ -28,6 +28,7 @@ import type { ItemId } from '../../data/sets/types';
 import { haptic } from '../../lib/haptics';
 import { depthOrder } from '../../logic/depthOrder';
 import { cityView, keyX, keyY, lotKey, SLAB, TILE, type CityView } from '../../logic/cityGeometry';
+import { panToKeep } from '../../logic/placePreview';
 import {
   expandStrip,
   grownSide,
@@ -47,6 +48,8 @@ import { getPathShapes, isPathId } from '../items/pathShapes';
 
 const C = 0.8660254;
 const MIN_ZOOM = 0.7;
+/** From this share of the building zoom on, `zoomToBuild` leaves the player's own zoom alone. */
+const CLOSE_ENOUGH = 0.75;
 // The whole lawn fits the view at zoom 1, so a bigger lawn draws smaller lots;
 // its max zoom grows to match (`cityView(...).maxZoom`).
 // Camera and view springs stay stiffness-based: they carry the fling velocity
@@ -90,6 +93,26 @@ function topLot(g: CityView, lx: number, ly: number): number {
 export interface CityMapHandle {
   zoomBy: (factor: number) => void;
   recenter: () => void;
+  /**
+   * Zooms in to building size around a point of the map view, which stays where
+   * it is on screen. Does nothing when the camera is already about that close.
+   */
+  zoomToBuild: (at: MapPoint) => void;
+}
+
+/** A point in the map view (dp from its top left corner). */
+export interface MapPoint {
+  x: number;
+  y: number;
+}
+
+/** An item shown where it would be built. */
+export interface PlaceGhost {
+  itemId: ItemId;
+  x: number;
+  y: number;
+  /** Green when it fits there, red when it doesn't. */
+  fits: boolean;
 }
 
 interface Props {
@@ -102,9 +125,11 @@ interface Props {
   /**
    * A lot was tapped (null off the lawn: every number is a real lot on some
    * city). A tap on a building's walls or roof reports that building's anchor;
-   * a tap on the ground reports that lot.
+   * a tap on the ground reports that lot. `at` is the finger, for `zoomToBuild`.
    */
-  onTileTap: (lot: { x: number; y: number } | null) => void;
+  onTileTap: (lot: { x: number; y: number } | null, at: MapPoint) => void;
+  /** The picked card's footprint on the lot it would be built on. */
+  placing?: PlaceGhost | null;
   /** Top view: an object was dragged so its anchor moves from one lot to another (same shape there = swap). */
   onMove: (fx: number, fy: number, tx: number, ty: number) => void;
   /**
@@ -395,7 +420,7 @@ const Token = memo(function Token({
  */
 export const CityMap = memo(
   forwardRef<CityMapHandle, Props>(function CityMap(
-    { placed, bounds, selected, view, onTileTap, onMove, cityId = null, ghosts, picked = null, onGhostTap, insetBottom = 0 },
+    { placed, bounds, selected, view, onTileTap, onMove, placing = null, cityId = null, ghosts, picked = null, onGhostTap, insetBottom = 0 },
     ref,
   ) {
     const [size, setSize] = useState({ w: 0, h: 0 });
@@ -623,8 +648,15 @@ export const CityMap = memo(
           ty.set(withSpring(0, CAMERA_SPRING));
           zoom.set(withSpring(1, CAMERA_SPRING));
         },
+        zoomToBuild: (at) => {
+          const [from, to] = [zoom.value, geo.buildZoom];
+          if (from > to * CLOSE_ENOUGH) return;
+          tx.set(withSpring(panToKeep(at.x, size.w, tx.value, from, to), CAMERA_SPRING));
+          ty.set(withSpring(panToKeep(at.y, size.h, ty.value, from, to), CAMERA_SPRING));
+          zoom.set(withSpring(to, CAMERA_SPRING));
+        },
       }),
-      [tx, ty, zoom, geo],
+      [tx, ty, zoom, geo, size],
     );
 
     const clampPan = (v: number, extent: number) => {
@@ -687,7 +719,7 @@ export const CityMap = memo(
       onActivate: (e) => {
         'worklet';
         const [lx, ly] = toLocal(e.x, e.y);
-        scheduleOnRN(resolveTap, lx, ly, top.value > 0.5);
+        scheduleOnRN(resolveTap, lx, ly, top.value > 0.5, e.x, e.y);
       },
     });
 
@@ -778,10 +810,11 @@ export const CityMap = memo(
 
     // Buildings are tall, so a tap on a roof should hit that building rather
     // than the ground tile behind it. Check buildings front-to-back first.
-    function resolveTap(lx: number, ly: number, topView: boolean) {
+    function resolveTap(lx: number, ly: number, topView: boolean, sx: number, sy: number) {
+      const at = { x: sx, y: sy };
       if (topView) {
         const lot = topLot(geo, lx, ly);
-        onTileTap(lot < 0 ? null : { x: keyX(lot), y: keyY(lot) });
+        onTileTap(lot < 0 ? null : { x: keyX(lot), y: keyY(lot) }, at);
         return;
       }
       // The ground point under the tap; lifting the tap by z moves it +z on both plan axes.
@@ -803,13 +836,13 @@ export const CityMap = memo(
         const lo = Math.max(0, x0 - X, y0 - Y);
         const hi = Math.min(getItemArt(p.itemId).height, x0 + w * TILE - X, y0 + d * TILE - Y);
         if (lo <= hi) {
-          onTileTap({ x: p.x, y: p.y });
+          onTileTap({ x: p.x, y: p.y }, at);
           return;
         }
       }
       const gx = Math.floor(X / TILE);
       const gy = Math.floor(Y / TILE);
-      onTileTap(inBounds(bounds, gx, gy) ? { x: gx, y: gy } : null);
+      onTileTap(inBounds(bounds, gx, gy) ? { x: gx, y: gy } : null, at);
     }
 
     // Back-to-front, with each path tile shaped by its walkable neighbours.
@@ -842,6 +875,13 @@ export const CityMap = memo(
     }, [selected, placed]);
     const selPath = selCells.length > 0 ? selCells.map(([x, y]) => diamond(x, y)).join('') : null;
     const selOutline = selCells.length > 0 ? outline(selCells) : null;
+
+    const placingPaths = useMemo(() => {
+      if (!placing) return null;
+      const cells = cellsOf(placing.itemId).map(([dx, dy]) => [placing.x + dx, placing.y + dy] as Cell);
+      return { fill: cells.map(([x, y]) => diamond(x, y)).join(''), edge: outline(cells) };
+    }, [placing]);
+    const placingColor = placing?.fits ? colors.primary.DEFAULT : colors.danger.DEFAULT;
 
     // The lifted object follows the finger; the lot under it is outlined
     // green (free), blue (swap) or red (off the lawn).
@@ -942,6 +982,16 @@ export const CityMap = memo(
                         <Token key={`t${p.x}-${p.y}-${p.itemId}`} itemId={p.itemId} x={p.x} y={p.y} geo={geo} dragFrom={dragFrom} />
                       ))}
                     </Group>
+
+                    {/* Above the buildings, so one in front (or the neighbour it hits) can't hide it. */}
+                    {placingPaths && (
+                      <Group transform={groundMorph}>
+                        <Path path={placingPaths.fill} color={placingColor} opacity={pulse} />
+                        {/* The white edge keeps the green readable on grass. */}
+                        <Path path={placingPaths.edge} style="stroke" strokeWidth={1} strokeCap="round" color="#FFFFFF" />
+                        <Path path={placingPaths.edge} style="stroke" strokeWidth={0.45} strokeCap="round" color={placingColor} />
+                      </Group>
+                    )}
 
                     {dragItem && (
                       <>
