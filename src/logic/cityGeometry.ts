@@ -16,6 +16,8 @@ export const SLAB = 1.6;
 const HEADROOM = 10;
 /** Max zoom on a 16×16 lawn: ≈2.6 × 16/12 keeps the biggest building as large as on the old 12×12 lawn. */
 const BASE_MAX_ZOOM = 3.5;
+/** Zoom for placing a building on a 16×16 lawn: one lot is ~36 dp wide instead of ~20. */
+const BASE_BUILD_ZOOM = 1.8;
 
 export interface CityView {
   bounds: Bounds;
@@ -38,6 +40,8 @@ export interface CityView {
   topFit: number;
   /** Bigger lawns draw smaller lots at zoom 1, so they may zoom in further. */
   maxZoom: number;
+  /** The zoom the first placement tap eases to, the same lot size on every lawn. */
+  buildZoom: number;
 }
 
 function box(w: number, h: number) {
@@ -50,6 +54,7 @@ export function cityView(b: Bounds): CityView {
   const Xc = (b.x + b.w / 2) * TILE;
   const Yc = (b.y + b.h / 2) * TILE;
   const { worldW, worldH } = box(b.w, b.h);
+  const lotShrink = Math.max(1, (b.w + b.h) / (2 * START_GRID));
   const topFit = Math.min(1, worldW / START_BOX.worldW / (b.w / START_GRID), worldH / START_BOX.worldH / (b.h / START_GRID));
   return {
     bounds: b,
@@ -62,7 +67,8 @@ export function cityView(b: Bounds): CityView {
     worldW,
     worldH,
     topFit,
-    maxZoom: BASE_MAX_ZOOM * Math.max(1, (b.w + b.h) / (2 * START_GRID)),
+    maxZoom: BASE_MAX_ZOOM * lotShrink,
+    buildZoom: BASE_BUILD_ZOOM * lotShrink,
   };
 }
 
