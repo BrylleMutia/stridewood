@@ -460,6 +460,10 @@ export const useGameStore = create<GameStore>()(
         toast.info('Offline: city saved on this phone', {
           id: 'city-offline',
           description: 'Your changes will sync when you’re back online.',
+          // The first failed request answers after the building's Undo toast is up:
+          // wait under it, long enough to still be read once that one closes.
+          behind: true,
+          duration: 8000,
         });
       };
 

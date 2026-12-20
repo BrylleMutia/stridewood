@@ -16,6 +16,21 @@ describe('toast', () => {
     expect(toast.loading('Wait') && toasts()[0].duration).toBe(Infinity);
   });
 
+  it('keeps a `behind` toast under a front one with an action, else on top', () => {
+    const action = { label: 'Undo', onPress: () => {} };
+    const built = toast('Built', { action });
+    toast.info('Offline', { behind: true });
+    expect(toasts().map((t) => t.title)).toEqual(['Built', 'Offline']);
+
+    // An ordinary toast still goes on top; so does a `behind` one once the action toast is leaving.
+    toast.warning('No room');
+    expect(toasts()[0].title).toBe('No room');
+    useToastStore.setState({ toasts: toasts().filter((t) => t.id === built) });
+    dismissToast(built);
+    toast.info('Offline', { behind: true });
+    expect(toasts()[0].title).toBe('Offline');
+  });
+
   it('updates in place when an id is reused', () => {
     const id = toast.loading('Saving…');
     toast.success('Saved', { id });
