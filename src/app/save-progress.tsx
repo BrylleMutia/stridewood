@@ -6,7 +6,7 @@ import { View } from 'react-native';
 import { SignOutModal } from '../components/account/SignOutModal';
 import { SetupScreen } from '../components/onboarding/SetupScreen';
 import { AppText } from '../components/ui/AppText';
-import { TextButton, type FeatherName } from '../components/ui/kit';
+import { PillButton, TextButton, type FeatherName } from '../components/ui/kit';
 import { Tap } from '../components/ui/Tap';
 import { toast } from '../components/ui/toast';
 import { haptic } from '../lib/haptics';
@@ -82,39 +82,37 @@ export default function SaveProgress() {
       }
       testID="save-progress"
       backIcon={fromProfile ? 'x' : 'arrow-left'}
-      // A text button, so the only filled button on the screen is "Continue with email".
-      footer={<TextButton label={fromProfile ? 'Close' : 'Skip for now'} onPress={finish} testID="save-skip" />}
+      // Like every other setup step, the main action is pinned where the thumb rests,
+      // and the way out is a text button under it, never the other way round.
+      footer={
+        <View>
+          {!accountEmail && (
+            <PillButton
+              label="Continue with email"
+              icon="mail"
+              onPress={() => router.push('/account/email')}
+              testID="continue-with-email"
+            />
+          )}
+          <TextButton label={fromProfile ? 'Close' : 'Skip for now'} onPress={finish} testID="save-skip" />
+        </View>
+      }
     >
       <Benefit icon="shield" text="Your steps, cards and city are saved to your email as well as this phone" />
       <Benefit icon="mail" text="We email you a code, so there’s no password to remember" />
       <Benefit icon="smartphone" text="Sign in on another phone with the same email" />
 
-      <View className="mt-3">
-        {accountEmail ? (
-          <>
-            <SavedEmail email={accountEmail} />
-            {/* Email accounts only: a guest signed out could never get their city back. */}
-            {fromProfile && (
-              <View className="items-center mt-2">
-                <TextButton label="Sign out" onPress={() => setAskSignOut(true)} testID="sign-out" />
-              </View>
-            )}
-          </>
-        ) : (
-          <Tap
-            onPress={() => router.push('/account/email')}
-            haptics="tick"
-            testID="continue-with-email"
-            className="h-12 rounded-tile bg-primary flex-row items-center px-4"
-          >
-            <Feather name="mail" size={17} color="#FFFFFF" />
-            <AppText weight="strong" tone="white" className="text-sm flex-1 ml-3">
-              Continue with email
-            </AppText>
-            <Feather name="chevron-right" size={18} color="#FFFFFF" />
-          </Tap>
-        )}
-      </View>
+      {accountEmail && (
+        <View className="mt-3">
+          <SavedEmail email={accountEmail} />
+          {/* Email accounts only: a guest signed out could never get their city back. */}
+          {fromProfile && (
+            <View className="items-center mt-2">
+              <TextButton label="Sign out" onPress={() => setAskSignOut(true)} testID="sign-out" />
+            </View>
+          )}
+        </View>
+      )}
       {!accountEmail && (
         <View className="flex-row justify-center mt-4">
           <AppText tone="soft" className="text-sm">
