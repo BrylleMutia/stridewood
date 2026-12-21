@@ -85,7 +85,7 @@ export default function AccountCode() {
       setTimeout(() => done(saved), SUCCESS_PAUSE_MS);
     } catch (e) {
       setStatus('error');
-      setError(accountErrorMessage(e instanceof BackendError ? e.reason : 'unknown'));
+      setError(accountErrorMessage('check', e instanceof BackendError ? e.reason : 'unknown'));
       // Let the shake play, then clear the slots for another try.
       setTimeout(() => {
         setStatus('idle');
@@ -117,7 +117,7 @@ export default function AccountCode() {
       setWait(RESEND_SECONDS);
       toast.info('New code sent', { description: email });
     } catch (e) {
-      setError(accountErrorMessage(e instanceof BackendError ? e.reason : 'unknown'));
+      setError(accountErrorMessage('send', e instanceof BackendError ? e.reason : 'unknown'));
     }
   };
 

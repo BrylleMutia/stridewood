@@ -1,5 +1,5 @@
 import { toBackendError } from './backend';
-import { accountErrorMessage, expandErrorMessage } from './messages';
+import { accountErrorMessage, buyErrorMessage, cityErrorMessage, expandErrorMessage } from './messages';
 
 // The Supabase client isn't needed to test the error mapping.
 jest.mock('../lib/supabase', () => ({ backendConfigured: true, supabase: {} }));
@@ -33,7 +33,7 @@ describe('toBackendError (email sign-up)', () => {
 
   it('has a player-facing message for every sign-up and sign-in reason', () => {
     for (const r of ['email_taken', 'email_invalid', 'too_many_emails', 'code_invalid', 'no_account', 'offline'] as const) {
-      expect(accountErrorMessage(r)).not.toMatch(/something went wrong/i);
+      expect(accountErrorMessage('send', r)).not.toBe(accountErrorMessage('send', 'unknown'));
     }
   });
 });
@@ -49,8 +49,31 @@ describe('toBackendError (city land)', () => {
 
   it('explains every way buying land can fail', () => {
     for (const r of ['offline', 'insufficient_wood', 'max_size', 'city_not_found'] as const) {
-      expect(expandErrorMessage(r)).not.toMatch(/something went wrong/i);
+      expect(expandErrorMessage(r)).not.toBe(expandErrorMessage('unknown'));
     }
     expect(expandErrorMessage('offline')).toBe('Connect to the internet to expand.');
+  });
+});
+
+describe('error messages without a known reason', () => {
+  it('name what failed and what to do next', () => {
+    const all = [
+      buyErrorMessage('unknown'),
+      expandErrorMessage('unknown'),
+      ...(['create', 'rename', 'remove', 'clear'] as const).map((a) => cityErrorMessage(a, 'unknown')),
+      ...(['send', 'check'] as const).map((a) => accountErrorMessage(a, 'unknown')),
+    ];
+    expect(new Set(all).size).toBe(all.length);
+    for (const text of all) {
+      expect(text).toMatch(/couldn’t/i);
+      expect(text).toMatch(/try again/i);
+    }
+  });
+
+  it('promise the Wood is safe only for a pack the server was asked about', () => {
+    expect(buyErrorMessage('unknown')).toContain('Your Wood wasn’t spent');
+    for (const text of [buyErrorMessage('unconfirmed'), expandErrorMessage('unknown'), cityErrorMessage('create', 'unknown')]) {
+      expect(text).toContain('Check your Wood');
+    }
   });
 });

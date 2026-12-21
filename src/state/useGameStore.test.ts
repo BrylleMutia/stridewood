@@ -1317,3 +1317,38 @@ describe('reset is for guests only (#132)', () => {
     expect(mocked.resetProgress).not.toHaveBeenCalled();
   });
 });
+
+describe('a pack purchase that fails without a reason', () => {
+  const unknown = () => new (api.BackendError as unknown as new (r: string) => Error)('unknown');
+  /** The server's state with this many packs opened. */
+  const serverHas = (packs_opened: number, balance: number) =>
+    mocked.fetchState.mockResolvedValue({
+      profile: { balance, packs_opened },
+      steps: {},
+      inventory: {},
+      city: [],
+    } as unknown as ServerState);
+  const buy = () => useGameStore.getState().buyPack('cozy-downtown');
+
+  beforeEach(() => {
+    useGameStore.setState({ cloud: 'online', balance: 300, packsOpened: 2 });
+    mocked.buyPack.mockRejectedValue(unknown());
+  });
+
+  it('is delivered late when the server did charge it', async () => {
+    serverHas(3, 0);
+    await expect(buy()).resolves.toEqual({ ok: false, reason: 'delivered_late' });
+    expect(useGameStore.getState().balance).toBe(0);
+  });
+
+  it('stays unknown (Wood not spent) when the server says nothing was bought', async () => {
+    serverHas(2, 300);
+    await expect(buy()).resolves.toEqual({ ok: false, reason: 'unknown' });
+    expect(useGameStore.getState()).toMatchObject({ balance: 300, cloud: 'online' });
+  });
+
+  it('is unconfirmed when the server cannot be asked', async () => {
+    mocked.fetchState.mockRejectedValue(unknown());
+    await expect(buy()).resolves.toEqual({ ok: false, reason: 'unconfirmed' });
+  });
+});

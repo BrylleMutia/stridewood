@@ -100,7 +100,7 @@ export default function SignIn() {
         autoFocus={!params.email}
         testID="sign-in-email-input"
       />
-      {error ? <ErrorNote text={accountErrorMessage(error)} action={noAccountAction} /> : null}
+      {error ? <ErrorNote text={accountErrorMessage('send', error)} action={noAccountAction} /> : null}
       {guestProgress ? <ReplaceWarning /> : null}
       <View className="flex-row items-center justify-center mt-5">
         <Feather name="lock" size={12} color={colors.muted} />
