@@ -51,7 +51,7 @@ tags:
           timeout: 8000
 - assertVisible:
     id: city-row-name-0
-    text: ".*'s Town"
+    text: ".*.s Town"
 - takeScreenshot: 10-sheet-one
 # Enabled once the steps above have synced and rolled their Wood.
 - extendedWaitUntil:
@@ -115,7 +115,7 @@ tags:
 - extendedWaitUntil:
     visible:
       id: city-name
-      text: ".*'s Town"
+      text: ".*.s Town"
     timeout: 5000
 - assertVisible: ${output.firstCityLots}
 - takeScreenshot: 10-city-first
@@ -212,7 +212,7 @@ tags:
     timeout: 10000
 - assertVisible:
     id: city-name
-    text: ".*'s Town"
+    text: ".*.s Town"
 # The delete toast shows now, over the City screen (only screenshotted: its 4 s
 # can run out while Maestro settles).
 - takeScreenshot: 10-city-deleted

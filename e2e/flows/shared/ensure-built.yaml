@@ -22,7 +22,7 @@ appId: host.exp.exponent
       - evalScript: ${output.picked = false}
       - runFlow:
           when:
-            visible: "Tap (an empty square|the lawn) to build.*"
+            visible: "Tap (an empty lot|the lawn) to build.*"
           commands:
             - evalScript: ${output.picked = true}
       - runFlow:
@@ -34,7 +34,7 @@ appId: host.exp.exponent
                 enabled: true
                 index: 0
                 retryTapIfNoChange: false
-      - assertVisible: "Tap (an empty square|the lawn) to build.*"
+      - assertVisible: "Tap (an empty lot|the lawn) to build.*"
       - tapOn:
           id: city-map
           retryTapIfNoChange: false

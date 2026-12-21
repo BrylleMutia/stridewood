@@ -587,8 +587,8 @@ export default function CityScreen() {
                   ? isPath(sel.itemId)
                     ? 'Tap the lawn to build a path: its start, then its end'
                     : footprintLabel(sel.itemId)
-                    ? `Tap the lawn to build · needs ${footprintLabel(sel.itemId)} free squares`
-                    : 'Tap an empty square to build'
+                    ? `Tap the lawn to build · needs ${footprintLabel(sel.itemId)} free lots`
+                    : 'Tap an empty lot to build'
                   : sel?.kind === 'moving'
                     ? 'Tap where it should go'
                     : 'Hold and drag to move · same-size buildings swap'}

@@ -673,10 +673,10 @@ describe('several cities (shared pool)', () => {
 
   it('names cities by default until renamed', () => {
     const three = [...cities, { id: 'city-c', name: null, position: 5, lots: 0, bounds: { x: 0, y: 0, w: 16, h: 16 }, expansions: 0 }];
-    expect(cityDisplayName(three, A, 'Bry')).toBe("Bry's Town");
+    expect(cityDisplayName(three, A, 'Bry')).toBe('Bry’s Town');
     expect(cityDisplayName(three, B, 'Bry')).toBe('Harbor Side');
     expect(cityDisplayName(three, 'city-c', 'Bry')).toBe('Town 3');
-    expect(cityDisplayName([], null, 'Bry')).toBe("Bry's Town");
+    expect(cityDisplayName([], null, 'Bry')).toBe('Bry’s Town');
     expect(cleanCityName('  Old   Town ')).toBe('Old Town');
     expect(cleanCityName('   ')).toBeNull();
     expect(cleanCityName('x'.repeat(25))).toBeNull();

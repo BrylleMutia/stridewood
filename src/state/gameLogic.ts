@@ -292,12 +292,12 @@ export function activeCityOf(s: Pick<GameData, 'activeCityId' | 'cities'>): stri
 /** Wood the next city costs when the player already has `count` (the first one is free). */
 export const cityPrice = (count: number) => Math.max(0, count) * CITY_PRICE_STEP;
 
-/** "<name>'s Town" for the first city, "Town N" for the others, unless renamed. */
+/** "<name>’s Town" for the first city, "Town N" for the others, unless renamed. */
 export function cityDisplayName(cities: readonly CitySummary[], id: string | null, displayName: string): string {
   const i = id ? cities.findIndex((c) => c.id === id) : 0;
   const city = cities[i];
   if (city?.name) return city.name;
-  return i <= 0 ? `${displayName}'s Town` : `Town ${i + 1}`;
+  return i <= 0 ? `${displayName}’s Town` : `Town ${i + 1}`;
 }
 
 /** Same tidy-up as display names, within the city-name bound. Null for an unusable name. */

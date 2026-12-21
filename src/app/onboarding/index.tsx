@@ -23,7 +23,7 @@ import { haptic } from '../../lib/haptics';
 const SLIDES: { scene: OnboardingScene; title: string; body: string }[] = [
   { scene: 'walk', title: 'Walk', body: 'Every step is a chance\nto gather Wood' },
   { scene: 'collect', title: 'Collect', body: 'Trade your Wood for packs\nof buildings and surprises' },
-  { scene: 'build', title: 'Build', body: 'Grow your own little city,\none building at a time' },
+  { scene: 'build', title: 'Build', body: 'Grow your own little town,\none building at a time' },
 ];
 const LAST = SLIDES.length - 1;
 /** Share of the screen the illustration takes, as in the reference. */

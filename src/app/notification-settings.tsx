@@ -37,10 +37,10 @@ export default function NotificationSettings() {
       <View className="flex-row items-center px-6 pt-6">
         <View className="flex-1">
           <AppText weight="heavy" className="text-2xl" accessibilityRole="header">
-            Reminders
+            Notifications
           </AppText>
           <AppText tone="soft" className="text-sm mt-0.5">
-            A nudge to walk, and news worth opening the app for.
+            A daily nudge to walk, and news about new sets.
           </AppText>
         </View>
         <IconButton icon="x" onPress={() => router.back()} accessibilityLabel="Close" testID="notify-settings-close" />

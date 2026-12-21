@@ -218,8 +218,11 @@ function WelcomeGuide() {
               go: () => router.navigate('/city'),
             }
           : {
-              text: 'Keep walking: your next pack is a few thousand steps away.',
-              label: 'See the shop',
+              text:
+                next.woodShort > 0
+                  ? `About ${formatNumber(stepsForWood(next.woodShort))} steps to your next pack.`
+                  : `You have ${formatNumber(next.balance)} Wood, enough for your next pack.`,
+              label: 'Open the shop',
               icon: 'shopping-bag' as const,
               go: () => router.navigate('/shop'),
             };

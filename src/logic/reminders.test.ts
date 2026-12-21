@@ -83,13 +83,13 @@ describe('walk reminders', () => {
     it('talks about the streak when it is 2+ days and today is under 25% of the goal', () => {
       const [today] = planReminders(snap({ history: streakOf3, stepsToday: 1999 }), ONLY('walk'), NOW);
       expect(today.title).toBe('Keep your 3-day streak going');
-      expect(today.body).toBe("Reach today's goal to make it 4 days.");
+      expect(today.body).toBe('Reach today’s goal to make it 4 days.');
     });
 
     it('talks about the goal from 25% on, without a step count', () => {
       const [today] = planReminders(snap({ history: streakOf3, stepsToday: 2000 }), ONLY('walk'), NOW);
       expect(today.title).toBe('Time for a walk');
-      expect(today.body).toBe("There's still time to reach your 8,000-step goal today.");
+      expect(today.body).toBe('There’s still time to reach your 8,000-step goal today.');
       expect(today.body).not.toContain('2,000');
     });
 
