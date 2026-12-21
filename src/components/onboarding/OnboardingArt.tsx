@@ -1,7 +1,8 @@
 import { Group, Image, useImage } from '@shopify/react-native-skia';
-import React, { memo } from 'react';
-import { useDerivedValue, type SharedValue } from 'react-native-reanimated';
+import React, { memo, useEffect } from 'react';
+import { useDerivedValue, useSharedValue, withTiming, type SharedValue } from 'react-native-reanimated';
 
+import { REDUCE_MOTION } from '../../theme/motion';
 import { colors } from '../../theme/tokens';
 import { ArtPanel } from './ArtPanel';
 
@@ -58,6 +59,9 @@ const BG: Record<OnboardingScene, string> = {
 /** Parallax drift of the intro slides' art, as a share of the width per page. */
 const PARALLAX = 0.04;
 
+/** How long the illustration takes to fade in once it has decoded. */
+const ART_FADE_MS = 150;
+
 interface Props {
   scene: OnboardingScene;
   width: number;
@@ -106,6 +110,13 @@ function SceneImage({
   const image = useImage(source);
   const bleed = offset ? w * PARALLAX : 0;
   const drift = useDerivedValue(() => [{ translateX: (offset ? offset.value : 0) * -PARALLAX * w }]);
+  // useImage decodes off the JS thread and gives null until then, so the panel
+  // shows only its sky colour first; ease the picture in over it instead of
+  // letting it pop. Reduced motion: it appears at once.
+  const opacity = useSharedValue(REDUCE_MOTION ? 1 : 0);
+  useEffect(() => {
+    if (image && !REDUCE_MOTION) opacity.set(withTiming(1, { duration: ART_FADE_MS }));
+  }, [image, opacity]);
   if (!image) return null;
 
   const coverW = w + bleed * 2;
@@ -113,7 +124,7 @@ function SceneImage({
   const dw = image.width() * s;
   const dh = image.height() * s;
   return (
-    <Group transform={drift}>
+    <Group transform={drift} opacity={opacity}>
       <Image image={image} x={(w - dw) / 2} y={(h - dh) * alignY} width={dw} height={dh} fit="fill" />
     </Group>
   );
