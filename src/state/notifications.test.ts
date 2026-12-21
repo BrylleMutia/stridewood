@@ -130,6 +130,7 @@ describe('welcomeNextStep', () => {
   });
   it('then at building, then at the next pack', () => {
     expect(welcomeNextStep({ ...base, packsOpened: 1 })).toEqual({ step: 'build' });
-    expect(welcomeNextStep({ ...base, packsOpened: 1, placed: 3 })).toEqual({ step: 'more' });
+    expect(welcomeNextStep({ ...base, packsOpened: 1, placed: 3, balance: 60 })).toEqual({ step: 'more', balance: 60, woodShort: 140 });
+    expect(welcomeNextStep({ ...base, packsOpened: 1, placed: 3 })).toEqual({ step: 'more', balance: 400, woodShort: 0 });
   });
 });

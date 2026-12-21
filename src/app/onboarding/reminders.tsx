@@ -45,7 +45,7 @@ export default function OnboardingReminders() {
     <SetupScreen
       scene="reminders"
       title="Want a nudge to walk?"
-      body="One reminder a day at a time you pick, plus a heads-up when a pack is ready or your steps are about to expire."
+      body="One reminder a day, at a time you pick. We’ll also tell you when a pack is ready or steps are about to expire."
       testID="onboarding-reminders"
       footer={
         <View>

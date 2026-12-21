@@ -1,20 +1,22 @@
 import type { BackendReason } from './backend';
+import type { PackFailure } from './useGameStore';
 
 /** Player-facing explanation for a failed pack purchase. */
-const BUY_ERRORS: Partial<Record<BackendReason, string>> = {
+const BUY_ERRORS: Partial<Record<PackFailure, string>> = {
   offline: 'Can’t reach the shop. Check your connection and try again.',
   anonymous_disabled: 'The shop is closed right now. Try again later.',
   not_configured: 'The shop is closed right now. Try again later.',
   insufficient_wood: 'Not enough Wood yet: keep walking!',
   set_not_available: 'This set is not available right now.',
+  delivered_late: 'Your pack went through. Its cards are already in your collection.',
+  unconfirmed: 'We couldn’t confirm the purchase. Check your Wood before you try again.',
 };
 
-export const buyErrorMessage = (reason: BackendReason | 'delivered_late') =>
-  reason === 'delivered_late'
-    ? 'Your pack went through. Its cards are already in your collection.'
-    : (BUY_ERRORS[reason] ?? 'Something went wrong. Please try again.');
+/** The fallback can promise the Wood is safe: `buyPack` checked with the server, or returned `unconfirmed`. */
+export const buyErrorMessage = (reason: PackFailure) =>
+  BUY_ERRORS[reason] ?? 'Couldn’t buy the pack. Your Wood wasn’t spent, so try again.';
 
-/** Player-facing explanation for a failed city change (new, rename, delete). */
+/** Player-facing explanation for a failed city change. */
 const CITY_ERRORS: Partial<Record<BackendReason, string>> = {
   offline: 'Can’t reach the server. Check your connection and try again.',
   anonymous_disabled: 'Cities can’t be changed right now. Try again later.',
@@ -26,10 +28,18 @@ const CITY_ERRORS: Partial<Record<BackendReason, string>> = {
   invalid_name: 'City names are 1 to 24 characters.',
 };
 
-export const cityErrorMessage = (reason: BackendReason) =>
-  CITY_ERRORS[reason] ?? 'Something went wrong. Please try again.';
+/** A new city costs Wood and nothing re-checks a lost answer, so its text doesn't promise the Wood is safe. */
+const CITY_FALLBACK = {
+  create: 'We couldn’t build the city. Check your Wood, then try again.',
+  rename: 'We couldn’t save the new name. Try again in a moment.',
+  remove: 'We couldn’t remove this city. Try again in a moment.',
+  clear: 'We couldn’t clear this city. Try again in a moment.',
+};
 
-/** Player-facing explanation for a strip of land that wasn't bought (no Wood was spent). */
+export const cityErrorMessage = (action: keyof typeof CITY_FALLBACK, reason: BackendReason) =>
+  CITY_ERRORS[reason] ?? CITY_FALLBACK[action];
+
+/** Player-facing explanation for a strip of land that wasn't bought. */
 const EXPAND_ERRORS: Partial<Record<BackendReason, string>> = {
   offline: 'Connect to the internet to expand.',
   anonymous_disabled: 'Land can’t be bought right now. Try again later.',
@@ -40,9 +50,9 @@ const EXPAND_ERRORS: Partial<Record<BackendReason, string>> = {
 };
 
 export const expandErrorMessage = (reason: BackendReason) =>
-  EXPAND_ERRORS[reason] ?? 'Something went wrong. Please try again.';
+  EXPAND_ERRORS[reason] ?? 'Couldn’t buy the land. Check your Wood, then try again.';
 
-/** Player-facing explanation for a failed email sign-up step. */
+/** Player-facing explanation for a failed step of saving or signing in with an email. */
 const ACCOUNT_ERRORS: Partial<Record<BackendReason, string>> = {
   offline: 'Can’t reach the server. Check your connection and try again.',
   not_configured: 'Saving progress isn’t available in this build.',
@@ -54,5 +64,10 @@ const ACCOUNT_ERRORS: Partial<Record<BackendReason, string>> = {
   no_account: 'No account uses this email yet. Check the spelling and try again.',
 };
 
-export const accountErrorMessage = (reason: BackendReason) =>
-  ACCOUNT_ERRORS[reason] ?? 'Something went wrong. Please try again.';
+const ACCOUNT_FALLBACK = {
+  send: 'Couldn’t send the code. Try again in a moment.',
+  check: 'Couldn’t check the code. Try again, or send a new one.',
+};
+
+export const accountErrorMessage = (action: keyof typeof ACCOUNT_FALLBACK, reason: BackendReason) =>
+  ACCOUNT_ERRORS[reason] ?? ACCOUNT_FALLBACK[action];

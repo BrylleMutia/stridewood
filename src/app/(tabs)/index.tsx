@@ -219,7 +219,7 @@ function SensorNote({ sensor, sourceEmpty }: { sensor: string; sourceEmpty: bool
   const text =
     sensor === 'live'
       ? sourceEmpty
-        ? 'No steps recorded this week. Tap to check that Google Fit or your health app records steps.'
+        ? 'No steps recorded this week. Tap to check that Google Fit or your health app is counting them.'
         : 'Counting with your phone'
       : sensor === 'checking'
         ? 'Looking for your step counter…'

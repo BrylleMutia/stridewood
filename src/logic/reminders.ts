@@ -160,11 +160,11 @@ function walkCopy(
   if (isToday) {
     const run = streak(days, now);
     if (run >= 2 && days.stepsToday < days.goal * STREAK_NUDGE_SHARE) {
-      return { title: `Keep your ${run}-day streak going`, body: `Reach today's goal to make it ${run + 1} days.` };
+      return { title: `Keep your ${run}-day streak going`, body: `Reach today’s goal to make it ${run + 1} days.` };
     }
     return {
       title: 'Time for a walk',
-      body: `There's still time to reach your ${goalText(days.goal)}-step goal today.`,
+      body: `There’s still time to reach your ${goalText(days.goal)}-step goal today.`,
     };
   }
   return { title: 'Time for a walk', body: 'Every step can drop Wood for your next pack.' };

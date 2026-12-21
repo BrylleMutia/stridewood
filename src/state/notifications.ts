@@ -128,13 +128,13 @@ export function timeAgo(iso: string, now: Date = new Date()): string {
 /**
  * The welcome's "what to do next", from where the player is in the loop:
  * afford a first pack → buy it; can't yet → walk; opened packs but nothing
- * built → build; otherwise keep walking toward the next pack.
+ * built → build; otherwise the next pack (`woodShort` 0: it's affordable already).
  */
 export type NextStep =
   | { step: 'buy'; balance: number }
   | { step: 'walk'; woodShort: number }
   | { step: 'build' }
-  | { step: 'more' };
+  | { step: 'more'; balance: number; woodShort: number };
 
 export function welcomeNextStep(p: {
   balance: number;
@@ -148,5 +148,6 @@ export function welcomeNextStep(p: {
       ? { step: 'buy', balance: p.balance }
       : { step: 'walk', woodShort: p.cheapestPack - p.balance };
   }
-  return p.placed === 0 ? { step: 'build' } : { step: 'more' };
+  if (p.placed === 0) return { step: 'build' };
+  return { step: 'more', balance: p.balance, woodShort: Math.max(0, p.cheapestPack - p.balance) };
 }

@@ -64,8 +64,10 @@ export type BuyResult = { ok: true } | { ok: false; reason: BackendReason };
 /**
  * A pack purchase. `delivered_late`: the answer was lost, but the server did
  * charge it; the cards are already in the collection (no reveal to show).
+ * `unconfirmed`: it failed and the server couldn't be asked whether it charged.
  */
-export type PackResult = { ok: true } | { ok: false; reason: BackendReason | 'delivered_late' };
+export type PackFailure = BackendReason | 'delivered_late' | 'unconfirmed';
+export type PackResult = { ok: true } | { ok: false; reason: PackFailure };
 /**
  * `guest`: no email to sign back in with, so nothing happened. `unsynced`:
  * changes on this phone couldn't reach the server (offline), so nothing happened.
@@ -412,7 +414,8 @@ export const useGameStore = create<GameStore>()(
       };
 
       /** Reloads everything from the server (after a rejected change or a live nudge). */
-      const refresh = async () => {
+      /** True once the server's state is in the store. */
+      const refresh = async (): Promise<boolean> => {
         const gen = localGen;
         try {
           const server = await api.fetchState(G.activeCityOf(get()));
@@ -420,11 +423,13 @@ export const useGameStore = create<GameStore>()(
           // it, so fetch again rather than show the old inventory.
           if (gen !== localGen) {
             scheduleRefresh();
-            return;
+            return false;
           }
           adoptServer(server);
+          return true;
         } catch (e) {
           if (e instanceof BackendError && e.reason === 'offline') set({ cloud: 'offline' });
+          return false;
         }
       };
 
@@ -858,16 +863,18 @@ export const useGameStore = create<GameStore>()(
             return { ok: true };
           } catch (e) {
             const reason = e instanceof BackendError ? e.reason : 'unknown';
-            if (reason === 'offline') {
+            if (reason === 'offline' || reason === 'unknown') {
               // The request may have reached the server and only the answer got
-              // lost: ask the server, so Wood and cards match what it charged.
+              // lost (or came back as a gateway's error page): ask the server, so
+              // Wood and cards match what it charged.
               const before = get().packsOpened;
-              await refresh();
+              const checked = await refresh();
               if (get().packsOpened > before) {
                 set({ packReadyNotified: false });
                 requestReschedule();
                 return { ok: false, reason: 'delivered_late' };
               }
+              if (reason === 'unknown') return { ok: false, reason: checked ? 'unknown' : 'unconfirmed' };
               set({ cloud: 'offline' });
             }
             if (reason === 'insufficient_wood') void refresh();

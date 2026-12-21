@@ -74,7 +74,7 @@ export default function AccountEmail() {
       />
       {error ? (
         <ErrorNote
-          text={accountErrorMessage(error)}
+          text={accountErrorMessage('send', error)}
           action={
             error === 'email_taken'
               ? {

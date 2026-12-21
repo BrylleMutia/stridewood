@@ -18,7 +18,7 @@ tags:
 - evalScript: ${output.picked = false}
 - runFlow:
     when:
-      visible: "Tap (an empty square|the lawn) to build.*"
+      visible: "Tap (an empty lot|the lawn) to build.*"
     commands:
       - evalScript: ${output.picked = true}
 - runFlow:
@@ -31,7 +31,7 @@ tags:
           index: 0
           retryTapIfNoChange: false
 # Big buildings add what they need ("needs 3×2") to the hint.
-- assertVisible: "Tap (an empty square|the lawn) to build.*"
+- assertVisible: "Tap (an empty lot|the lawn) to build.*"
 
 # Centre of the map is on the lawn. The first tap only shows the building there.
 - tapOn:

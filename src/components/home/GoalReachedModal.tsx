@@ -154,7 +154,7 @@ function GoalCard({ onClose }: { onClose: () => void }) {
           <AppText weight="strong" className="text-base">
             {formatNumber(shown.steps)} steps
           </AppText>{' '}
-          today, your goal was {formatNumber(shown.goal)}.
+          today. Your goal was {formatNumber(shown.goal)}.
         </AppText>
         {shown.streak > 1 && (
           <View className="flex-row items-center mt-4 bg-accent-soft rounded-chip px-4 py-2">

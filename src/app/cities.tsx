@@ -101,7 +101,7 @@ export default function CitiesSheet() {
     setCreating(false);
     if (!res.ok) {
       haptic.warning();
-      toast.error('Couldn’t build a new city', { description: cityErrorMessage(res.reason) });
+      toast.error('Couldn’t build a new city', { description: cityErrorMessage('create', res.reason) });
       return;
     }
     haptic.success();
@@ -112,7 +112,7 @@ export default function CitiesSheet() {
   const rename = async (id: string, text: string) => {
     setEditing(null);
     const res = await useGameStore.getState().renameCity(id, text);
-    if (!res.ok) toast.error('Couldn’t rename the city', { description: cityErrorMessage(res.reason) });
+    if (!res.ok) toast.error('Couldn’t rename the city', { description: cityErrorMessage('rename', res.reason) });
   };
   // What's typed in the open name field; null until it changes. Done and
   // tapping away both save it (tapping away used to throw the new name away).
@@ -127,7 +127,7 @@ export default function CitiesSheet() {
   const remove = async (c: CitySummary, name: string) => {
     const res = await useGameStore.getState().deleteCity(c.id);
     if (!res.ok) {
-      toast.error('Couldn’t remove the city', { description: cityErrorMessage(res.reason) });
+      toast.error('Couldn’t remove the city', { description: cityErrorMessage('remove', res.reason) });
       return;
     }
     confirm(`${name} is gone`, 'Its buildings are back in your inventory.');
@@ -141,7 +141,7 @@ export default function CitiesSheet() {
     if (!res.ok) {
       // The dialog stays open: try again, or back out with "Keep it".
       haptic.warning();
-      toast.error('Couldn’t clear the city', { description: cityErrorMessage(res.reason) });
+      toast.error('Couldn’t clear the city', { description: cityErrorMessage('clear', res.reason) });
       return;
     }
     haptic.success();
