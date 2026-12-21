@@ -6,6 +6,7 @@ import {
   bannerSubtitle,
   cheapestListing,
   featuredListings,
+  isStarterListing,
   listingDiscount,
   setCountLabel,
 } from '.';
@@ -57,16 +58,35 @@ describe('playable sets', () => {
     expect(bannerSubtitle(tied[0], tied)).toBe('Cozy Downtown · 13 to collect');
   });
 
-  it('shows the cheaper starter set as a discount against the regular pack price', () => {
+  it('shows no discount without a real regular price (#151)', () => {
+    // Cozy Downtown is cheaper than the other sets, but it never cost 500.
+    for (const listing of SET_LISTINGS) expect(listingDiscount(listing)).toBeNull();
+  });
+
+  it('shows a discount only against the regular price of that same pack', () => {
+    const neon = SET_LISTINGS[1];
+    expect(listingDiscount({ ...neon, price: 400, regularPrice: 500 })).toEqual({ percent: 20, regular: 500 });
+    // At or below the price is no sale.
+    expect(listingDiscount({ ...neon, regularPrice: 500 })).toBeNull();
+    expect(listingDiscount({ ...neon, regularPrice: 450 })).toBeNull();
+    // A set that isn't out yet has no pack to discount.
+    expect(listingDiscount({ ...neon, price: 400, regularPrice: 500, set: undefined })).toBeNull();
+  });
+
+  it('marks only the cheapest live set as the starter set', () => {
     const [cozy, neon, blossom] = SET_LISTINGS;
-    expect(listingDiscount(cozy)).toEqual({ percent: 40, regular: 500 });
-    expect(listingDiscount(neon)).toBeNull();
-    expect(listingDiscount(blossom)).toBeNull();
-    // Same price everywhere: no deal to show.
+    expect(isStarterListing(cozy)).toBe(true);
+    expect(isStarterListing(neon)).toBe(false);
+    expect(isStarterListing(blossom)).toBe(false);
+    // A tie for the lowest price has no starter set.
     const flat = SET_LISTINGS.map((l) => ({ ...l, price: 500 }));
-    expect(listingDiscount(flat[0], flat)).toBeNull();
-    // A set that isn't out yet has no price to discount.
-    expect(listingDiscount({ ...cozy, set: undefined })).toBeNull();
+    expect(flat.some((l) => isStarterListing(l, flat))).toBe(false);
+    // A cheaper set that isn't out yet neither wears the chip nor takes it away.
+    const soon = { ...neon, id: 'next', price: 100, set: undefined };
+    expect(isStarterListing(soon, [...SET_LISTINGS, soon])).toBe(false);
+    expect(isStarterListing(cozy, [...SET_LISTINGS, soon])).toBe(true);
+    // One live set alone isn't a "starter" among others.
+    expect(isStarterListing(cozy, [cozy])).toBe(false);
   });
 
   it('finds the cheapest pack among live sets only', () => {
