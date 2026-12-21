@@ -39,10 +39,11 @@ appId: host.exp.exponent
           id: city-map
           retryTapIfNoChange: false
       # The first tap only shows a building where it would go; the map zooms in
-      # around the finger, so the same point builds it. A path is built already.
+      # around the finger, so the same point builds it. A path needs the same
+      # second tap too (one tile; no zoom).
       - runFlow:
           when:
-            visible: "Tap again to build"
+            visible: "Tap again (to build|for one tile.*)"
           commands:
             - tapOn:
                 id: city-map
