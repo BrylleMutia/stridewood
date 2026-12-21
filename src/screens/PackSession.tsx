@@ -37,7 +37,7 @@ import { MAX_TILT_DEG } from '../components/effects/tilt';
 import { BoosterPack } from '../components/pack/BoosterPack';
 import { PackPityMeter } from '../components/pity/PackPityMeter';
 import { flapTopY, makePackGeometry } from '../components/pack/packGeometry';
-import { RARITY_COLOR, RARITY_LABEL, rarityTier } from '../data/rarity';
+import { RARITY_COLOR, rarityTier } from '../data/rarity';
 import type { CardSet } from '../data/sets/types';
 import { AppText } from '../components/ui/AppText';
 import { GlowTag } from '../components/ui/GlowTag';
@@ -90,6 +90,11 @@ const LABEL_POP = new Keyframe({
   100: { opacity: 1, transform: [{ scale: 1 }], easing: Easing.inOut(Easing.quad) },
 }).duration(260);
 const LABEL_FADE = FadeIn.duration(180);
+
+/** What a screen reader says for the card on top: "Ferris Wheel, legendary, foil". */
+function revealA11yLabel(card: PackCard): string {
+  return [card.item.name, card.rarity, card.foil && 'foil'].filter(Boolean).join(', ');
+}
 
 /** The "Set complete!" confetti's run; the Legendary meter waits for it (#123). */
 const COMPLETE_MS = 1000;
@@ -465,6 +470,7 @@ export const PackSession = memo(function PackSession({
   const best = cards[cards.length - 1].rarity;
   const hasFoil = cards.some((c) => c.foil);
   const current = cards[Math.min(topIndex, cards.length - 1)];
+  const cardCount = `Card ${Math.min(topIndex + 1, cards.length)} of ${cards.length}`;
   // Where the top card of the revealed stack sits (CardStack centres cards on the screen).
   const fxLayout = {
     width,
@@ -588,17 +594,19 @@ export const PackSession = memo(function PackSession({
         )}
         {phase === 'reveal' && (
           <>
+            {/* The card itself shows its name, rarity and foil chips, so this line only counts, in the
+                rarity's colour. Those chips are artwork: the read-out carries them. */}
             <Animated.Text
               key={topIndex}
               entering={entrance(REVEAL_FX[current.rarity].pop && !reduceMotion ? LABEL_POP : LABEL_FADE)}
-              style={[styles.rarity, { color: RARITY_COLOR[current.rarity].dark }]}
+              style={[styles.cardCount, { color: RARITY_COLOR[current.rarity].dark }]}
+              accessibilityLabel={`${cardCount}: ${revealA11yLabel(current)}`}
+              testID="reveal-card-count"
             >
-              {RARITY_LABEL[current.rarity].toUpperCase()}
-              {current.foil ? '  ✦ FOIL' : ''}
+              {cardCount}
             </Animated.Text>
             <AppText tone="soft" className="text-sm text-center" style={styles.hintLines}>
-              Card {Math.min(topIndex + 1, cards.length)} of {cards.length} · drag to tilt · flick
-              or tap for next
+              Drag to tilt · flick or tap for next
             </AppText>
           </>
         )}
@@ -771,10 +779,10 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     ...cardShadow,
   },
-  rarity: {
+  cardCount: {
     fontFamily: fonts.heavy,
     fontSize: 16,
-    letterSpacing: 2,
+    textAlign: 'center',
     marginBottom: 4,
   },
   actions: {
