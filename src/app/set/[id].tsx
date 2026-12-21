@@ -15,7 +15,6 @@ import {
   IconButton,
   Meta,
   PillButton,
-  PriceTag,
   SquareButton,
   formatNumber,
 } from '../../components/ui/kit';
@@ -23,6 +22,7 @@ import { Popover } from '../../components/ui/Popover';
 import { ProgressBar } from '../../components/ui/ProgressBar';
 import { Tap } from '../../components/ui/Tap';
 import { toast } from '../../components/ui/toast';
+import { WoodIcon } from '../../components/ui/WoodIcon';
 import { RARITY_COLOR, RARITY_LABEL, RARITY_ORDER, RARITY_WEIGHTS, FOIL_CHANCE } from '../../data/rarity';
 import { getListing, type SetListing } from '../../data/sets';
 import { PITY, legendaryPackChance, pctLabel, pityOf, type Pity } from '../../logic/pity';
@@ -32,6 +32,7 @@ import {
   collectedCount,
   isSetComplete,
   ownedA11yLabel,
+  ownedFirst,
   ownedLabel,
   stepsForWood,
   type Owned,
@@ -113,19 +114,34 @@ export default function SetDetailScreen() {
           )}
         </View>
 
-        {/* name card overlapping the picture, price tag on the right */}
-        <View className="flex-row items-start px-6 -mt-14">
-          <Card className="flex-1 px-5 py-4 mr-3 rounded-tile">
+        {/* name card overlapping the picture. The price stays quiet here: the Buy pack button is the one
+            that stands out, and this line keeps the price in view while the button counts steps instead. */}
+        <View className="px-6 -mt-14">
+          <Card className="px-5 py-4 rounded-tile">
             <AppText weight="heavy" className="text-xl" accessibilityRole="header">
               {listing.name}
             </AppText>
             <View className="flex-row mt-1.5" style={{ gap: 14 }}>
               <Meta icon="layers" label={listing.tagline} />
             </View>
+            {live ? (
+              <View
+                className="flex-row items-center mt-1.5"
+                accessible
+                accessibilityLabel={`${formatNumber(listing.price)} Wood per pack`}
+                testID="set-price"
+              >
+                <WoodIcon size={14} />
+                <AppText tone="soft" className="text-xs ml-1">
+                  {formatNumber(listing.price)} per pack
+                </AppText>
+              </View>
+            ) : (
+              <AppText tone="soft" className="text-xs mt-1.5" accessible testID="set-price">
+                Coming soon
+              </AppText>
+            )}
           </Card>
-          <View className="pt-6">
-            <PriceTag label={live ? formatNumber(listing.price) : 'Soon'} wood={live} />
-          </View>
         </View>
 
         <View className="px-6 mt-6">
@@ -169,7 +185,7 @@ export default function SetDetailScreen() {
               showsHorizontalScrollIndicator={false}
               contentContainerStyle={{ paddingHorizontal: 24, paddingBottom: 16, gap: 12 }}
             >
-              {[...listing.set.items].reverse().map((item) => (
+              {ownedFirst(listing.set.items, collection).map((item) => (
                 <ItemTile
                   key={item.id}
                   item={item}
