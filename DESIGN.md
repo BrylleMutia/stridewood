@@ -81,6 +81,10 @@ can't grow (a ring, a badge over an icon) and a screen-reader label says the sam
 `AppText`s to share the baseline.
 
 Copy: sentence case on buttons ("Buy pack"), active verbs, one name per action, errors that say how to fix it.
+**Town or city:** *town* is the place the player dreams of and builds (the tagline, onboarding, default names like
+"Bry’s Town"); *city* is the thing they manage (the City tab, "New city", "Clear city", saving and signing in).
+A spot on the lawn is a *lot*, never a square. An error names what failed and the next step, and one about a
+purchase says whether the Wood was spent, or to check it when we can’t know.
 
 ## 4. Shape
 
