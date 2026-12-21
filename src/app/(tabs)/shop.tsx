@@ -16,6 +16,7 @@ import {
   SET_LISTINGS,
   bannerSubtitle,
   featuredListings,
+  isStarterListing,
   listingDiscount,
   setCountLabel,
   type SetListing,
@@ -211,10 +212,13 @@ function SetCard({
   const pityTag = live ? shopPityTag(pityOf(pity, listing.id)) : null;
   const total = listing.set?.items.length ?? 0;
   const deal = listingDiscount(listing);
+  // A real sale takes the top-left spot; otherwise the cheapest set says what it is.
+  const starter = !deal && isStarterListing(listing);
   const picH = width * 0.82;
   const label = live
     ? [
         listing.name,
+        starter && 'starter set',
         `${formatNumber(listing.price)} Wood`,
         deal && `${deal.percent}% off`,
         `${collected} of ${total} collected`,
@@ -246,6 +250,22 @@ function SetCard({
           >
             <AppText weight="heavy" tone="white" className="text-xs" maxFontSizeMultiplier={CHIP_MAX_SCALE}>
               -{deal.percent}%
+            </AppText>
+          </View>
+        )}
+        {starter && (
+          <View
+            className="absolute bg-primary-soft rounded-chip px-2 py-1"
+            style={{ top: 10, left: 10 }}
+            testID={`set-card-${listing.id}-starter`}
+          >
+            <AppText
+              weight="strong"
+              className="text-xs"
+              numberOfLines={1}
+              maxFontSizeMultiplier={CHIP_MAX_SCALE}
+            >
+              Starter
             </AppText>
           </View>
         )}
