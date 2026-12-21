@@ -186,6 +186,8 @@ interface GameStore extends G.GameData, Settings {
   buyPack: (setId: string) => Promise<PackResult>;
   /** Optimistic: updates the city at once, then confirms with the server. */
   placeItem: (itemId: ItemId, x: number, y: number) => boolean;
+  /** Optimistic, like `placeItem`, for a row of lots (a path line); returns the lots that took one. */
+  placeItems: (itemId: ItemId, lots: readonly { x: number; y: number }[]) => { x: number; y: number }[];
   removeAt: (x: number, y: number) => boolean;
   /** Optimistic: moves an object (or swaps two) at once, then confirms with the server. */
   moveItem: (fx: number, fy: number, tx: number, ty: number) => boolean;
@@ -881,6 +883,14 @@ export const useGameStore = create<GameStore>()(
           set(next);
           sendCityOp({ cityId: G.activeCityOf(next), op: 'place', itemId, x, y });
           return true;
+        },
+        placeItems: (itemId, lots) => {
+          const { next, placed } = G.placeItems(get(), itemId, lots);
+          if (placed.length === 0) return placed;
+          set(next);
+          const cityId = G.activeCityOf(next);
+          for (const { x, y } of placed) sendCityOp({ cityId, op: 'place', itemId, x, y });
+          return placed;
         },
         removeAt: (x, y) => {
           const next = G.removeAt(get(), x, y);

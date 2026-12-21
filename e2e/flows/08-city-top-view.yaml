@@ -57,6 +57,46 @@ tags:
     id: move-building
 - assertVisible: "[1-6] of 256 lots built"
 
+# A path line (when a path card is in hand): start at lot (3,7) ≈ 26%, 47%,
+# end at (5,7) ≈ 36%, 47%, then a tap on its middle builds it; Undo takes all
+# of it back, so the city is left as it was.
+- runFlow:
+    when:
+      visible:
+        id: "inventory-(cobblestone-street|brick-sidewalk|pocket-lawn|boardwalk-planks|quay-stones|sandy-strip|stepping-stones|raked-gravel|moss-lawn)"
+        enabled: true
+    commands:
+      # The exact count now: the line must change it, and Undo bring it back.
+      - copyTextFrom: "[0-9]+ of 256 lots built"
+      - evalScript: ${output.lotsBefore = maestro.copiedText}
+      - tapOn:
+          id: "inventory-(cobblestone-street|brick-sidewalk|pocket-lawn|boardwalk-planks|quay-stones|sandy-strip|stepping-stones|raked-gravel|moss-lawn)"
+          enabled: true
+          index: 0
+      - assertVisible: "Tap the lawn to build a path: its start, then its end"
+      - tapOn:
+          point: 26%, 47%
+          retryTapIfNoChange: false
+      - assertVisible: "Tap again for one tile, or tap where the path ends"
+      - tapOn:
+          point: 36%, 47%
+          retryTapIfNoChange: false
+      - assertVisible: "(Tap the path to build 3 tiles|. of 3 tiles on hand.*)"
+      - takeScreenshot: 08-path-line
+      - tapOn:
+          point: 31%, 47%
+          retryTapIfNoChange: false
+      - assertVisible: ".* built"
+      - assertNotVisible: ${output.lotsBefore}
+      - tapOn: "Undo"
+      - assertVisible: ${output.lotsBefore}
+      # Put the card down again (its chip), if it is still in hand.
+      - runFlow:
+          when:
+            visible: ".* tiles left to place"
+          commands:
+            - tapOn: ".* tiles left to place"
+
 # Back to the 3D view.
 - tapOn:
     id: city-view-toggle

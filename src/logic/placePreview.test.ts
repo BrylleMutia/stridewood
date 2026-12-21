@@ -1,36 +1,139 @@
-import { canUndoBuild, panToKeep, placeTap } from './placePreview';
+import { addCards, initialData, placeItem, type GameData } from '../state/gameLogic';
+import { ghostHint, lineLots, panToKeep, pathTap, placeTap, planBuilding, planLine, undoLots } from './placePreview';
 
-describe('placeTap', () => {
+const xs = (lots: { x: number; y: number }[]) => lots.map((l) => `${l.x},${l.y}`);
+
+/** A 16×16 city with `cards` path cards of Cobblestone Street (4 tiles each) and a lamp post at (3, 0). */
+function city(cards: number): GameData {
+  const s = addCards(initialData(), [
+    ...Array.from({ length: cards }, () => ({ item: { id: 'cobblestone-street' as const }, foil: false })),
+    { item: { id: 'lamp-post' as const }, foil: false },
+  ]);
+  return placeItem(s, 'lamp-post', 3, 0)!;
+}
+
+describe('placeTap (buildings)', () => {
   it('shows a building first and builds it on a second tap on the same lot', () => {
-    expect(placeTap('bakery', null, { x: 3, y: 4 })).toBe('show');
-    expect(placeTap('bakery', { x: 3, y: 4 }, { x: 3, y: 4 })).toBe('build');
+    expect(placeTap(null, { x: 3, y: 4 })).toBe('show');
+    expect(placeTap({ x: 3, y: 4 }, { x: 3, y: 4 })).toBe('build');
   });
 
   it('moves the ghost when another lot is tapped, one under its own footprint too', () => {
-    expect(placeTap('bakery', { x: 3, y: 4 }, { x: 4, y: 4 })).toBe('show');
+    expect(placeTap({ x: 3, y: 4 }, { x: 4, y: 4 })).toBe('show');
   });
 
   it('handles the negative lots of an expanded city', () => {
-    expect(placeTap('lamp-post', { x: -2, y: -5 }, { x: -2, y: -5 })).toBe('build');
-  });
-
-  it('builds paths at once', () => {
-    expect(placeTap('cobblestone-street', null, { x: 0, y: 0 })).toBe('build');
+    expect(placeTap({ x: -2, y: -5 }, { x: -2, y: -5 })).toBe('build');
   });
 });
 
-describe('canUndoBuild', () => {
-  const built = { cityId: 'a', itemId: 'bakery', x: 3, y: 4 } as const;
-  const s = { activeCityId: 'a', cities: [], city: [{ itemId: 'bakery', x: 3, y: 4 } as const] };
-
-  it('is true while the building stands where it was built', () => {
-    expect(canUndoBuild(s, built)).toBe(true);
+describe('lineLots', () => {
+  it('runs along a row or a column, from the start, either way', () => {
+    expect(xs(lineLots({ x: 1, y: 2 }, { x: 4, y: 2 }))).toEqual(['1,2', '2,2', '3,2', '4,2']);
+    expect(xs(lineLots({ x: 1, y: 2 }, { x: 1, y: 0 }))).toEqual(['1,2', '1,1', '1,0']);
+    expect(xs(lineLots({ x: -3, y: -1 }, { x: -5, y: -1 }))).toEqual(['-3,-1', '-4,-1', '-5,-1']);
   });
 
-  it('is false once it was put away, replaced, or another city is on screen', () => {
-    expect(canUndoBuild({ ...s, city: [] }, built)).toBe(false);
-    expect(canUndoBuild({ ...s, city: [{ itemId: 'lamp-post', x: 3, y: 4 }] }, built)).toBe(false);
-    expect(canUndoBuild({ ...s, activeCityId: 'b' }, built)).toBe(false);
+  it('snaps a diagonal end to the longer axis, along x on a tie', () => {
+    expect(xs(lineLots({ x: 0, y: 0 }, { x: 3, y: 1 }))).toEqual(['0,0', '1,0', '2,0', '3,0']);
+    expect(xs(lineLots({ x: 0, y: 0 }, { x: 1, y: -2 }))).toEqual(['0,0', '0,-1', '0,-2']);
+    expect(xs(lineLots({ x: 0, y: 0 }, { x: 2, y: 2 }))).toEqual(['0,0', '1,0', '2,0']);
+  });
+
+  it('is the start alone when both ends are the same lot', () => {
+    expect(xs(lineLots({ x: 5, y: 5 }, { x: 5, y: 5 }))).toEqual(['5,5']);
+  });
+});
+
+describe('pathTap', () => {
+  const start = { x: 0, y: 0 };
+  const line = { start, end: { x: 4, y: 0 } };
+
+  it('starts a line, then sets its end, or builds the start lot alone when tapped again', () => {
+    expect(pathTap(null, start)).toBe('start');
+    expect(pathTap({ start }, { x: 4, y: 1 })).toBe('end');
+    expect(pathTap({ start }, start)).toBe('build-one');
+  });
+
+  it('builds on a tap anywhere on the line, and begins anew off it', () => {
+    expect(pathTap(line, { x: 0, y: 0 })).toBe('build');
+    expect(pathTap(line, { x: 2, y: 0 })).toBe('build');
+    expect(pathTap(line, { x: 4, y: 0 })).toBe('build');
+    expect(pathTap(line, { x: 2, y: 1 })).toBe('start');
+    expect(pathTap(line, { x: 5, y: 0 })).toBe('start');
+  });
+});
+
+describe('planLine', () => {
+  it('skips taken lots and gives every free lot a tile when there are enough', () => {
+    const plan = planLine(city(2), 'cobblestone-street', { start: { x: 0, y: 0 }, end: { x: 5, y: 0 } });
+    expect(xs(plan.build)).toEqual(['0,0', '1,0', '2,0', '4,0', '5,0']);
+    expect(plan.missing).toEqual([]);
+  });
+
+  it('hands the tiles out from the start when short, the rest missing', () => {
+    const plan = planLine(city(1), 'cobblestone-street', { start: { x: 6, y: 0 }, end: { x: 0, y: 0 } });
+    expect(xs(plan.build)).toEqual(['6,0', '5,0', '4,0', '2,0']);
+    expect(xs(plan.missing)).toEqual(['1,0', '0,0']);
+  });
+
+  it('shows the start alone before an end is tapped, missing when none are left', () => {
+    expect(xs(planLine(city(1), 'cobblestone-street', { start: { x: 0, y: 5 } }).build)).toEqual(['0,5']);
+    const none = planLine(city(0), 'cobblestone-street', { start: { x: 0, y: 5 } });
+    expect(none.build).toEqual([]);
+    expect(xs(none.missing)).toEqual(['0,5']);
+  });
+});
+
+describe('planBuilding', () => {
+  it('is every lot of the footprint, green where it fits and red where it does not', () => {
+    const s = addCards(city(0), [{ item: { id: 'bakery' }, foil: false }]);
+    expect(xs(planBuilding(s, 'bakery', { x: 0, y: 0 }).build)).toEqual(['0,0', '1,0']);
+    const blocked = planBuilding(s, 'bakery', { x: 2, y: 0 }); // its right half is on the lamp post
+    expect(blocked.build).toEqual([]);
+    expect(xs(blocked.missing)).toEqual(['2,0', '3,0']);
+  });
+});
+
+describe('ghostHint', () => {
+  const lots = (n: number) => Array.from({ length: n }, (_, x) => ({ x, y: 0 }));
+  const plan = (build: number, missing: number) => ({ build: lots(build), missing: lots(missing) });
+
+  it('asks for a second tap on a building that fits, another lot otherwise', () => {
+    expect(ghostHint('building', plan(2, 0), false)).toBe('Tap again to build');
+    expect(ghostHint('building', plan(0, 2), false)).toBe('Doesn’t fit here. Tap another lot');
+  });
+
+  it('walks a path line through start, end and short of tiles', () => {
+    expect(ghostHint('path', plan(1, 0), false)).toBe('Tap again for one tile, or tap where the path ends');
+    expect(ghostHint('path', plan(1, 0), true)).toBe('Tap the path to build 1 tile');
+    expect(ghostHint('path', plan(6, 0), true)).toBe('Tap the path to build 6 tiles');
+    expect(ghostHint('path', plan(4, 3), true)).toBe('4 of 7 tiles on hand. Tap the path to build them');
+    expect(ghostHint('path', plan(0, 3), true)).toBe('No tiles left to lay');
+    expect(ghostHint('path', plan(0, 0), true)).toBe('Every lot on this line is taken. Tap another lot');
+  });
+});
+
+describe('undoLots', () => {
+  const built = { cityId: 'a', itemId: 'cobblestone-street', lots: [{ x: 0, y: 0 }, { x: 1, y: 0 }] } as const;
+  const s = {
+    activeCityId: 'a',
+    cities: [],
+    city: [
+      { itemId: 'cobblestone-street', x: 0, y: 0 },
+      { itemId: 'cobblestone-street', x: 1, y: 0 },
+    ] as GameData['city'],
+  };
+
+  it('is every built lot while it still holds what was built', () => {
+    expect(xs(undoLots(s, { ...built, lots: [...built.lots] }))).toEqual(['0,0', '1,0']);
+  });
+
+  it('drops lots that were cleared or rebuilt, and all of them in another city', () => {
+    const b = { ...built, lots: [...built.lots] };
+    expect(xs(undoLots({ ...s, city: [{ itemId: 'lamp-post', x: 1, y: 0 }] }, b))).toEqual([]);
+    expect(xs(undoLots({ ...s, city: s.city.slice(1) }, b))).toEqual(['1,0']);
+    expect(undoLots({ ...s, activeCityId: 'b' }, b)).toEqual([]);
   });
 });
 

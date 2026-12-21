@@ -106,13 +106,13 @@ export interface MapPoint {
   y: number;
 }
 
-/** An item shown where it would be built. */
+/**
+ * What a picked card would cover: `build` lots are drawn green, `missing` ones
+ * red (a building that doesn't fit, or a path line's lots past the tiles on hand).
+ */
 export interface PlaceGhost {
-  itemId: ItemId;
-  x: number;
-  y: number;
-  /** Green when it fits there, red when it doesn't. */
-  fits: boolean;
+  build: readonly { x: number; y: number }[];
+  missing: readonly { x: number; y: number }[];
 }
 
 interface Props {
@@ -128,7 +128,7 @@ interface Props {
    * a tap on the ground reports that lot. `at` is the finger, for `zoomToBuild`.
    */
   onTileTap: (lot: { x: number; y: number } | null, at: MapPoint) => void;
-  /** The picked card's footprint on the lot it would be built on. */
+  /** The picked card's footprint (or path line) where it would be built. */
   placing?: PlaceGhost | null;
   /** Top view: an object was dragged so its anchor moves from one lot to another (same shape there = swap). */
   onMove: (fx: number, fy: number, tx: number, ty: number) => void;
@@ -877,11 +877,15 @@ export const CityMap = memo(
     const selOutline = selCells.length > 0 ? outline(selCells) : null;
 
     const placingPaths = useMemo(() => {
-      if (!placing) return null;
-      const cells = cellsOf(placing.itemId).map(([dx, dy]) => [placing.x + dx, placing.y + dy] as Cell);
-      return { fill: cells.map(([x, y]) => diamond(x, y)).join(''), edge: outline(cells) };
+      if (!placing) return [];
+      const group = (lots: PlaceGhost['build'], color: string) => {
+        const cells = lots.map(({ x, y }) => [x, y] as Cell);
+        return { color, fill: cells.map(([x, y]) => diamond(x, y)).join(''), edge: outline(cells) };
+      };
+      return [group(placing.build, colors.primary.DEFAULT), group(placing.missing, colors.danger.DEFAULT)].filter(
+        (g) => g.fill !== '',
+      );
     }, [placing]);
-    const placingColor = placing?.fits ? colors.primary.DEFAULT : colors.danger.DEFAULT;
 
     // The lifted object follows the finger; the lot under it is outlined
     // green (free), blue (swap) or red (off the lawn).
@@ -984,12 +988,16 @@ export const CityMap = memo(
                     </Group>
 
                     {/* Above the buildings, so one in front (or the neighbour it hits) can't hide it. */}
-                    {placingPaths && (
+                    {placingPaths.length > 0 && (
                       <Group transform={groundMorph}>
-                        <Path path={placingPaths.fill} color={placingColor} opacity={pulse} />
-                        {/* The white edge keeps the green readable on grass. */}
-                        <Path path={placingPaths.edge} style="stroke" strokeWidth={1} strokeCap="round" color="#FFFFFF" />
-                        <Path path={placingPaths.edge} style="stroke" strokeWidth={0.45} strokeCap="round" color={placingColor} />
+                        {placingPaths.map((g) => (
+                          <Group key={g.color}>
+                            <Path path={g.fill} color={g.color} opacity={pulse} />
+                            {/* The white edge keeps the green readable on grass. */}
+                            <Path path={g.edge} style="stroke" strokeWidth={1} strokeCap="round" color="#FFFFFF" />
+                            <Path path={g.edge} style="stroke" strokeWidth={0.45} strokeCap="round" color={g.color} />
+                          </Group>
+                        ))}
                       </Group>
                     )}
 

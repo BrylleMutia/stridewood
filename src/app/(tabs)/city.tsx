@@ -20,14 +20,24 @@ import { RARITY_COLOR, RARITY_LABEL } from '../../data/rarity';
 import type { ItemDef, ItemId } from '../../data/sets/types';
 import { haptic } from '../../lib/haptics';
 import { sound } from '../../lib/sound';
-import { canUndoBuild, placeTap, type Built, type Lot } from '../../logic/placePreview';
+import {
+  ghostHint,
+  pathTap,
+  placeTap,
+  planBuilding,
+  planLine,
+  undoLots,
+  type Built,
+  type GhostPlan,
+  type Lot,
+  type PathLine,
+} from '../../logic/placePreview';
 import {
   activeCityOf,
   available,
   boundsOf,
   cityDisplayName,
   expandableSides,
-  fits,
   grownSizeLabel,
   inventoryA11yLabel,
   lotsCovered,
@@ -61,22 +71,39 @@ const noRoom = (itemId: ItemId) => {
 /** One toast, replaced by the next building: Undo is for the last one built. */
 const BUILT_TOAST = 'city-built';
 
-function builtToast(built: Built) {
-  toast.success(`${ITEMS[built.itemId].name} built`, {
+function builtToast(built: Built, title: string, description?: string) {
+  toast.success(title, {
     id: BUILT_TOAST,
+    description,
     action: {
       label: 'Undo',
       onPress: () => {
         const s = useGameStore.getState();
-        if (canUndoBuild(s, built) && s.removeAt(built.x, built.y)) haptic.light();
+        let undone = false;
+        for (const { x, y } of undoLots(s, built)) undone = s.removeAt(x, y) || undone;
+        if (undone) haptic.light();
       },
     },
   });
 }
 
+/** A path line was built: how many tiles, and how many it was short. */
+function lineToast(built: Built, short: number) {
+  const n = built.lots.length;
+  const name = ITEMS[built.itemId].name;
+  builtToast(
+    built,
+    n === 1 ? `${name} built` : `${n} ${name} tiles built`,
+    short > 0 ? `Out of tiles: ${short === 1 ? '1 lot' : `${short} lots`} left empty` : undefined,
+  );
+}
+
 type Selection =
-  /** A card picked to build. `at`: its ghost stands on this lot, and a second tap there builds it. */
-  | { kind: 'item'; itemId: ItemId; at?: Lot }
+  /**
+   * A card picked to build. `at`: its ghost stands on this lot, and a second
+   * tap there builds it. A path's `at` is where its line starts, `end` where it ends.
+   */
+  | { kind: 'item'; itemId: ItemId; at?: Lot; end?: Lot }
   | { kind: 'tile'; x: number; y: number }
   /** "Move" was tapped for the object on this lot: the next lot tap moves (or swaps) it. */
   | { kind: 'moving'; x: number; y: number }
@@ -85,8 +112,13 @@ type Selection =
 /** Takes the ghost off the lawn; the card stays picked. */
 const withoutGhost = (sel: Selection): Selection => (sel?.kind === 'item' && sel.at ? { kind: 'item', itemId: sel.itemId } : sel);
 
-const GHOST_HINT = 'Tap again to build';
-const GHOST_BLOCKED_HINT = 'Doesn’t fit here. Tap another lot';
+const isPath = (itemId: ItemId) => ITEMS[itemId].kind === 'path';
+
+/** The ghost a selection shows, from the store's current city and inventory. */
+const ghostOf = (s: Parameters<typeof planLine>[0], sel: Selection): GhostPlan | null => {
+  if (sel?.kind !== 'item' || !sel.at) return null;
+  return isPath(sel.itemId) ? planLine(s, sel.itemId, { start: sel.at, end: sel.end }) : planBuilding(s, sel.itemId, sel.at);
+};
 
 export default function CityScreen() {
   const insets = useSafeAreaInsets();
@@ -105,14 +137,12 @@ export default function CityScreen() {
   const markCityHintSeen = useGameStore((s) => s.markCityHintSeen);
   const [sel, setSel] = useState<Selection>(null);
   const [view, setView] = useState<'iso' | 'top'>('iso');
-  const ghostAt = sel?.kind === 'item' ? sel.at : undefined;
-  const ghostItem = sel?.kind === 'item' ? sel.itemId : undefined;
-  // Read live: another phone may build there while the ghost is up.
-  const ghostFits = useGameStore((s) => !!ghostAt && !!ghostItem && fits(s, ghostItem, ghostAt.x, ghostAt.y));
-  const placing = useMemo(
-    () => (ghostAt && ghostItem ? { itemId: ghostItem, ...ghostAt, fits: ghostFits } : null),
-    [ghostAt, ghostItem, ghostFits],
-  );
+  // Read live: another phone may build there, or tiles may arrive, while the
+  // ghost is up. As a string, so the selector's result compares by value.
+  const placingKey = useGameStore((s) => JSON.stringify(ghostOf(s, sel)));
+  const placing = useMemo(() => JSON.parse(placingKey) as GhostPlan | null, [placingKey]);
+  const hint =
+    placing && sel?.kind === 'item' ? ghostHint(isPath(sel.itemId) ? 'path' : 'building', placing, !!sel.end) : null;
   /**
    * Expand mode: buying a strip of land (`picked`: the side chosen so far). It
    * belongs to the lawn it was opened on: once that lawn changes (bought here,
@@ -198,6 +228,40 @@ export default function CityScreen() {
   const selectedTile = sel?.kind === 'tile' || sel?.kind === 'moving' ? { x: sel.x, y: sel.y } : null;
   const tileBuilding = selectedTile ? tileAt(state, selectedTile.x, selectedTile.y) : undefined;
 
+  /** A path card's tap on the lawn: start or end a line, or build what it shows. */
+  const layPath = useCallback(
+    (itemId: ItemId, shown: PathLine | null, step: ReturnType<typeof pathTap>, lot: Lot) => {
+      const s = useGameStore.getState();
+      if (step === 'start' || step === 'end') {
+        const line: PathLine = step === 'end' && shown ? { start: shown.start, end: lot } : { start: lot };
+        const plan = planLine(s, itemId, line);
+        if (plan.build.length > 0) haptic.tick();
+        else haptic.warning();
+        AccessibilityInfo.announceForAccessibility(ghostHint('path', plan, !!line.end));
+        setSel({ kind: 'item', itemId, at: line.start, end: line.end });
+        return;
+      }
+      if (!shown) return;
+      const plan = planLine(s, itemId, step === 'build-one' ? { start: shown.start } : shown);
+      const placed = s.placeItems(itemId, plan.build);
+      if (placed.length === 0) {
+        haptic.warning();
+        return;
+      }
+      if (!s.cityHintSeen) s.markCityHintSeen();
+      const built: Built = { cityId: activeCityOf(s), itemId, lots: placed };
+      // One tile is the quick stamp it always was: light, no toast.
+      if (step === 'build-one') haptic.light();
+      else {
+        haptic.medium();
+        lineToast(built, plan.missing.length + plan.build.length - placed.length);
+      }
+      // Keep the path picked while tiles remain, for the next stretch.
+      setSel(available(useGameStore.getState(), itemId) > 0 ? { kind: 'item', itemId } : null);
+    },
+    [],
+  );
+
   const onTileTap = useCallback(
     (lot: Lot | null, at: MapPoint) => {
       if (!lot) {
@@ -223,31 +287,37 @@ export default function CityScreen() {
         }
         return;
       }
-      // Any lot of a building selects the whole building (stored at its anchor).
       const occupant = objectAt(s, x, y);
+      if (sel?.kind === 'item' && isPath(sel.itemId)) {
+        const shown: PathLine | null = sel.at ? { start: sel.at, end: sel.end } : null;
+        const step = pathTap(shown, lot);
+        // The end of a line may be a taken lot (a street up to a building), and
+        // any lot on a shown line builds it; only a new start selects an object.
+        if (step !== 'start' || !occupant) {
+          layPath(sel.itemId, shown, step, lot);
+          return;
+        }
+      }
+      // Any lot of a building selects the whole building (stored at its anchor).
       if (occupant) {
         haptic.tick();
         setSel({ kind: 'tile', x: occupant.x, y: occupant.y });
         return;
       }
       if (sel?.kind === 'item') {
-        if (placeTap(sel.itemId, sel.at ?? null, lot) === 'show') {
-          const ok = fits(s, sel.itemId, x, y);
-          if (ok) haptic.tick();
+        if (placeTap(sel.at ?? null, lot) === 'show') {
+          const plan = planBuilding(s, sel.itemId, lot);
+          if (plan.missing.length === 0) haptic.tick();
           else haptic.warning();
-          AccessibilityInfo.announceForAccessibility(ok ? GHOST_HINT : GHOST_BLOCKED_HINT);
+          AccessibilityInfo.announceForAccessibility(ghostHint('building', plan, false));
           if (!sel.at) map.current?.zoomToBuild(at);
           setSel({ ...sel, at: lot });
           return;
         }
         if (s.placeItem(sel.itemId, x, y)) {
           if (!s.cityHintSeen) s.markCityHintSeen();
-          // Paths are stamped many times in a row: keep their feedback light.
-          if (ITEMS[sel.itemId].kind === 'path') haptic.light();
-          else {
-            haptic.medium();
-            builtToast({ cityId: activeCityOf(s), itemId: sel.itemId, x, y });
-          }
+          haptic.medium();
+          builtToast({ cityId: activeCityOf(s), itemId: sel.itemId, lots: [lot] }, `${ITEMS[sel.itemId].name} built`);
           // Keep the same building selected while copies remain, for quick stamping.
           setSel(available(useGameStore.getState(), sel.itemId) > 0 ? withoutGhost(sel) : null);
         } else {
@@ -258,7 +328,7 @@ export default function CityScreen() {
       }
       setSel(null);
     },
-    [sel],
+    [sel, layPath],
   );
 
   /** Drag-and-drop in the top view (a taken lot swaps the two objects). */
@@ -502,12 +572,12 @@ export default function CityScreen() {
             style={cardShadow}
           >
             <AppText weight="semi" className="text-xs">
-              {placing
-                ? placing.fits
-                  ? GHOST_HINT
-                  : GHOST_BLOCKED_HINT
+              {hint
+                ? hint
                 : sel?.kind === 'item'
-                  ? footprintLabel(sel.itemId)
+                  ? isPath(sel.itemId)
+                    ? 'Tap the lawn to build a path: its start, then its end'
+                    : footprintLabel(sel.itemId)
                     ? `Tap the lawn to build · needs ${footprintLabel(sel.itemId)} free squares`
                     : 'Tap an empty square to build'
                   : sel?.kind === 'moving'
