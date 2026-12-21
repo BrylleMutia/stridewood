@@ -193,6 +193,13 @@ export default function CityScreen() {
     );
   }, [focus, focusIndex]);
 
+  // A card picked (from the inventory or a pack): load the build sounds now, so
+  // the first one doesn't wait for its player on the JS thread.
+  const cardPicked = sel?.kind === 'item';
+  useEffect(() => {
+    if (cardPicked) sound.prepareBuild();
+  }, [cardPicked]);
+
   // Big buildings cover several lots each.
   const lotsBuilt = useMemo(() => lotsCovered(state.city), [state.city]);
 
@@ -249,6 +256,7 @@ export default function CityScreen() {
         return;
       }
       if (!s.cityHintSeen) s.markCityHintSeen();
+      sound.tiles(placed.length);
       const built: Built = { cityId: activeCityOf(s), itemId, lots: placed };
       // One tile is the quick stamp it always was: light, no toast.
       if (step === 'build-one') haptic.light();
@@ -317,6 +325,7 @@ export default function CityScreen() {
         if (s.placeItem(sel.itemId, x, y)) {
           if (!s.cityHintSeen) s.markCityHintSeen();
           haptic.medium();
+          sound.build();
           builtToast({ cityId: activeCityOf(s), itemId: sel.itemId, lots: [lot] }, `${ITEMS[sel.itemId].name} built`);
           // Keep the same building selected while copies remain, for quick stamping.
           setSel(available(useGameStore.getState(), sel.itemId) > 0 ? withoutGhost(sel) : null);
