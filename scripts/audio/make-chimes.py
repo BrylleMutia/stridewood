@@ -1,6 +1,7 @@
-"""Synthesise the pack sounds: the reveal chimes (assets/sounds/reveal-<rarity>.wav),
-the wrapper tear (tear-grain-1..3.wav, tear-open.wav) and the Legendary meter's
-pip tick in the pack summary (pity-tick.wav).
+"""Synthesise the game's sounds: the reveal chimes (assets/sounds/reveal-<rarity>.wav),
+the wrapper tear (tear-grain-1..3.wav, tear-open.wav), the Legendary meter's
+pip tick in the pack summary (pity-tick.wav) and the City's build sounds
+(build-place.wav, build-tile-1..3.wav).
 
 Original sounds made from sine partials with simple envelopes (no samples, no
 third-party audio). Each rarity is one step richer than the last:
@@ -13,6 +14,12 @@ third-party audio). Each rarity is one step richer than the last:
 The tear is granular: the app plays one short rip grain each time the tear line
 moves on under the finger (three variants, rotated), so the sound follows the
 drag's speed, and tear-open when the wrapper comes free.
+
+Building in the City sounds physical, not musical: build-place is a wooden frame
+landing (thud, knock, a small bounce, dust) with a quiet pluck under it as the
+'done'; build-tile-1..3 are paving stones set into sand (a gritty slide, then a
+hard tock) at rising pitches, played once for one path tile and as a quick ripple
+for a line.
 
 Run: python scripts/audio/make-chimes.py   (stdlib only; keep this file ASCII)
 """
@@ -172,8 +179,106 @@ def pity_tick():
     return b
 
 
+# The build sounds are physical, not musical: an object landing is a contact
+# transient (band-passed noise), the body's inharmonic modes each dying at its own
+# rate, a low thump whose pitch drops as the weight lands, then grit settling.
+
+
+def band_pass(xs, f, q):
+    """RBJ band-pass biquad (constant peak gain)."""
+    w = 2 * math.pi * f / RATE
+    a = math.sin(w) / (2 * q)
+    a0, a1, a2 = 1 + a, -2 * math.cos(w), 1 - a
+    y1 = y2 = x1 = x2 = 0.0
+    out = []
+    for x in xs:
+        y = (a * x - a * x2 - a1 * y1 - a2 * y2) / a0
+        x2, x1, y2, y1 = x1, x, y1, y
+        out.append(y)
+    return out
+
+
+def add_click(buf, start, amp, length, centre, q, seed):
+    """Contact: a few ms of band-passed noise, the 'tk' of two surfaces meeting."""
+    rnd = random.Random(seed)
+    n = int(RATE * length)
+    noise = [(rnd.random() * 2 - 1) * math.exp(-i / (n / 4)) for i in range(n)]
+    s0 = int(start * RATE)
+    for i, v in enumerate(band_pass(noise, centre, q)):
+        if s0 + i < len(buf):
+            buf[s0 + i] += amp * v * 3
+
+
+def add_modes(buf, start, f0, amp, modes):
+    """A struck body: inharmonic modes (ratio, gain, decay). Higher modes die
+    faster, which is what makes wood or stone sound like a material, not a note."""
+    s0 = int(start * RATE)
+    longest = max(d for _, _, d in modes)
+    for n in range(int(min(len(buf) - s0, RATE * longest * 6))):
+        t = n / RATE
+        v = 0.0
+        for ratio, gain, decay in modes:
+            v += gain * math.exp(-t / decay) * math.sin(2 * math.pi * f0 * ratio * t)
+        buf[s0 + n] += amp * min(1.0, t / 0.0008) * v
+
+
+def add_thump(buf, start, f_hi, f_lo, amp, decay):
+    """Weight: a low knock whose pitch drops fast as it lands. f_lo stays at 150 Hz
+    or above: phone speakers barely play anything lower."""
+    s0 = int(start * RATE)
+    phase = 0.0
+    for n in range(int(min(len(buf) - s0, RATE * decay * 6))):
+        t = n / RATE
+        phase += 2 * math.pi * (f_lo + (f_hi - f_lo) * math.exp(-t / 0.012)) / RATE
+        buf[s0 + n] += amp * min(1.0, t / 0.001) * math.exp(-t / decay) * math.sin(phase)
+
+
+def add_grit(buf, start, length, count, amp, centre, seed):
+    """Sparse grains, fading out: dust, sand or gravel shifting as something settles."""
+    rnd = random.Random(seed)
+    for k in range(count):
+        at = start + rnd.random() * length
+        fade = 1 - (at - start) / length
+        add_click(buf, at, amp * fade * (0.4 + rnd.random() * 0.6), 0.004,
+                  centre * (0.7 + rnd.random() * 0.6), 2.0, seed * 100 + k)
+
+
+WOOD_MODES = ((1.0, 1.0, 0.055), (2.57, 0.5, 0.032), (4.18, 0.28, 0.018), (6.35, 0.12, 0.01))
+STONE_MODES = ((1.0, 1.0, 0.016), (1.83, 0.6, 0.011), (2.97, 0.35, 0.007), (4.4, 0.15, 0.004))
+
+
+def build_place():
+    """A building set down: a wooden frame lands (contact, thud, knock), bounces
+    once, dust settles; a quiet two-note pluck under it says 'done'."""
+    b = buffer(0.42)
+    add_click(b, 0.0, 0.5, 0.006, 2600, 0.9, seed=51)
+    add_thump(b, 0.0, 240, 150, 0.9, 0.07)
+    add_modes(b, 0.0, 300, 0.55, WOOD_MODES)
+    add_click(b, 0.078, 0.22, 0.004, 3000, 1.0, seed=52)
+    add_modes(b, 0.078, 318, 0.2, WOOD_MODES)
+    add_thump(b, 0.078, 220, 150, 0.25, 0.04)
+    add_grit(b, 0.03, 0.22, 14, 0.09, 3800, seed=53)
+    add_tone(b, 0.11, G5, 0.07, 0.07, PLUCK)
+    add_tone(b, 0.16, C6, 0.07, 0.09, PLUCK)
+    return b
+
+
+def build_tile(f0, seed):
+    """One paving stone set into sand: a short gritty slide, then a hard 'tock'.
+    The variants rise in pitch so a laid line ripples upwards."""
+    def make():
+        b = buffer(0.1)
+        add_grit(b, 0.0, 0.022, 5, 0.12, 2400, seed)
+        add_click(b, 0.022, 0.45, 0.003, 3200, 1.2, seed + 1)
+        add_modes(b, 0.022, f0, 0.5, STONE_MODES)
+        add_thump(b, 0.022, 380, 260, 0.35, 0.015)
+        return b
+    return make
+
+
 # Peak level per file: commons stay quiet, the legendary is the loudest; the tear
-# stays under the chimes so a fast rip never drowns out a reveal.
+# stays under the chimes so a fast rip never drowns out a reveal, and building
+# stays under the reveals so a placement never sounds bigger than a pull.
 SOUNDS = {
     "reveal-common": (common, 0.35),
     "reveal-uncommon": (uncommon, 0.55),
@@ -185,6 +290,10 @@ SOUNDS = {
     "tear-grain-3": (tear_grain(13, 0.06, 0.45), 0.4),
     "tear-open": (tear_open, 0.6),
     "pity-tick": (pity_tick, 0.28),
+    "build-place": (build_place, 0.5),
+    "build-tile-1": (build_tile(1350.0, 61), 0.32),
+    "build-tile-2": (build_tile(1510.0, 63), 0.32),
+    "build-tile-3": (build_tile(1700.0, 65), 0.32),
 }
 
 
