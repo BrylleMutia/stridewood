@@ -697,6 +697,19 @@ export function ownedLabel(owned: Owned | undefined): string | null {
   return n > 0 ? `×${n}` : null;
 }
 
+/**
+ * The set page's "In this set" order: owned items first, then missing ones, each rarest first.
+ * A set lists its items common → legendary, so rarest first is that list reversed.
+ */
+export function ownedFirst<T extends Pick<ItemDef, 'id'>>(
+  items: readonly T[],
+  collection: GameData['collection'],
+): T[] {
+  const rarestFirst = [...items].reverse();
+  const owned = (i: T) => (collection[i.id]?.count ?? 0) > 0;
+  return [...rarestFirst.filter(owned), ...rarestFirst.filter((i) => !owned(i))];
+}
+
 /** What a screen reader says for a set page tile: "Ferris Wheel, legendary, owned, 1 foil". */
 export function ownedA11yLabel(
   item: Pick<ItemDef, 'name' | 'rarity' | 'kind'>,
