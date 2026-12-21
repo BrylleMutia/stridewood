@@ -71,7 +71,9 @@ export default function NotificationSettings() {
           </View>
         </Card>
 
-        {/* The choices stay visible while off (so the player sees what they'd get), just inactive. */}
+        {/* The choices stay visible while off (so the player sees what they'd get), just inactive. They
+            read as off then, since nothing is sent, but the saved choice is kept and comes back with the
+            master switch. */}
         <View style={{ opacity: on ? 1 : 0.45 }} pointerEvents={on ? 'auto' : 'none'} accessibilityState={{ disabled: !on }}>
           <Card className="px-4">
             {KINDS.map((k, i) => (
@@ -86,7 +88,7 @@ export default function NotificationSettings() {
                   </AppText>
                 </View>
                 <Switch
-                  value={notify[k.key]}
+                  value={on && notify[k.key]}
                   disabled={!on}
                   onValueChange={(v) => set({ [k.key]: v })}
                   trackColor={{ true: colors.primary.DEFAULT, false: colors.line }}
