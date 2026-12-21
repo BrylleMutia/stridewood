@@ -65,10 +65,12 @@ import {
   lotXY,
   occupancy,
   ownedA11yLabel,
+  ownedFirst,
   ownedLabel,
   type CitySide,
 } from './gameLogic';
 import { getItem } from '../data/items';
+import type { ItemId } from '../data/sets/types';
 
 type TestId =
   | 'bakery'
@@ -305,6 +307,36 @@ describe('collection and city', () => {
       expect(ownedA11yLabel(bakery, { count: 1, foil: 1 })).toBe('Bakery, uncommon, owned, 1 foil');
       expect(ownedA11yLabel(bakery, owned.collection.bakery)).toBe('Bakery, uncommon, owned, 2 cards, 1 foil');
       expect(ownedA11yLabel(street, { count: 8, foil: 2 })).toBe('Cobblestone Street, common, owned, 8 tiles, 2 foils');
+    });
+  });
+
+  describe('owned items first on the set page', () => {
+    // A set lists its items common → legendary, like the real ones.
+    const items: { id: ItemId }[] = [
+      { id: 'lamp-post' },
+      { id: 'park-bench' },
+      { id: 'bakery' },
+      { id: 'bookshop' },
+      { id: 'clock-tower' },
+    ];
+    const ids = (list: { id: ItemId }[]) => list.map((i) => i.id);
+
+    it('puts owned items before missing ones, each rarest first', () => {
+      const collection = { 'park-bench': { count: 1, foil: 0 }, bookshop: { count: 2, foil: 1 } };
+      expect(ids(ownedFirst(items, collection))).toEqual(['bookshop', 'park-bench', 'clock-tower', 'bakery', 'lamp-post']);
+    });
+
+    it('keeps rarest first when nothing or everything is owned', () => {
+      const rarestFirst = ['clock-tower', 'bookshop', 'bakery', 'park-bench', 'lamp-post'];
+      expect(ids(ownedFirst(items, {}))).toEqual(rarestFirst);
+      const all = Object.fromEntries(items.map((i) => [i.id, { count: 1, foil: 0 }]));
+      expect(ids(ownedFirst(items, all))).toEqual(rarestFirst);
+    });
+
+    it('treats an entry left at 0 as missing, and leaves the input alone', () => {
+      const before = ids(items);
+      expect(ids(ownedFirst(items, { 'clock-tower': { count: 0, foil: 0 }, bakery: { count: 1, foil: 0 } }))[0]).toBe('bakery');
+      expect(ids(items)).toEqual(before);
     });
   });
 

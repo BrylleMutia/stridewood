@@ -399,7 +399,7 @@ export default function CityScreen() {
             onPress={toggleView}
             testID="city-view-toggle"
             accessibilityLabel={view === 'iso' ? 'Top-down view' : '3D view'}
-            className="w-11 h-11 items-center justify-center"
+            className="w-12 h-12 items-center justify-center"
           >
             <MaterialCommunityIcons
               name={view === 'iso' ? 'view-grid-outline' : 'cube-outline'}
@@ -413,7 +413,7 @@ export default function CityScreen() {
             testID="city-zoom-in"
             accessibilityLabel="Zoom in"
             haptics="tick"
-            className="w-11 h-11 items-center justify-center"
+            className="w-12 h-12 items-center justify-center"
           >
             <Feather name="plus" size={20} color={colors.ink.DEFAULT} />
           </Tap>
@@ -423,7 +423,7 @@ export default function CityScreen() {
             testID="city-zoom-out"
             accessibilityLabel="Zoom out"
             haptics="tick"
-            className="w-11 h-11 items-center justify-center"
+            className="w-12 h-12 items-center justify-center"
           >
             <Feather name="minus" size={20} color={colors.ink.DEFAULT} />
           </Tap>
@@ -435,9 +435,9 @@ export default function CityScreen() {
           testID="city-recenter"
           accessibilityLabel="Recenter the city"
           haptics="tick"
-          // Below the control column: 12 inset + 3 buttons × 44 + 2 dividers, then a 10 gap.
-          style={{ position: 'absolute', right: 12, top: 12 + 3 * 44 + 2 + 10 }}
-          className="bg-card rounded-full w-11 h-11 items-center justify-center"
+          // Below the control column: 12 inset + 3 buttons × 48 + 2 dividers, then a 10 gap.
+          style={{ position: 'absolute', right: 12, top: 12 + 3 * 48 + 2 + 10 }}
+          className="bg-card rounded-full w-12 h-12 items-center justify-center"
           surfaceStyle={cardShadow}
         >
           <Feather name="crosshair" size={20} color={colors.primary.dark} />
@@ -451,8 +451,8 @@ export default function CityScreen() {
             accessibilityLabel="Expand the city"
             haptics="medium"
             // Under Recenter, with the same gap.
-            style={{ position: 'absolute', right: 12, top: 12 + 3 * 44 + 2 + 10 + 44 + 10 }}
-            className="bg-card rounded-full w-11 h-11 items-center justify-center"
+            style={{ position: 'absolute', right: 12, top: 12 + 3 * 48 + 2 + 10 + 48 + 10 }}
+            className="bg-card rounded-full w-12 h-12 items-center justify-center"
             surfaceStyle={cardShadow}
           >
             <MaterialCommunityIcons name="arrow-expand-all" size={20} color={colors.primary.dark} />
