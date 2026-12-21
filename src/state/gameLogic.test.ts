@@ -30,6 +30,7 @@ import {
   moveItem,
   pathMask,
   placeItem,
+  placeItems,
   raiseStepsToday,
   recentDays,
   weekSummary,
@@ -362,6 +363,16 @@ describe('collection and city', () => {
     expect(placeItem(owned, 'bakery', START_GRID, 0)).toBeNull();
     expect(placeItem(owned, 'bakery', -1, 0)).toBeNull();
     expect(placeItem(initialData(), 'bakery', 0, 0)).toBeNull();
+  });
+
+  it('places a row of tiles, skipping taken lots and stopping when none are left', () => {
+    let s = addCards(initialData(), [card('cobblestone-street'), card('lamp-post')]); // 4 tiles
+    s = placeItem(s, 'lamp-post', 2, 0)!;
+    const lots = [0, 1, 2, 3, 4, 5, 6].map((x) => ({ x, y: 0 }));
+    const { next, placed } = placeItems(s, 'cobblestone-street', lots);
+    expect(placed).toEqual([0, 1, 3, 4].map((x) => ({ x, y: 0 })));
+    expect(available(next, 'cobblestone-street')).toBe(0);
+    expect(placeItems(next, 'cobblestone-street', lots).placed).toEqual([]);
   });
 
   it('returns a removed building to the inventory', () => {

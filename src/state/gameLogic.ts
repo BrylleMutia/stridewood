@@ -525,6 +525,26 @@ export function placeItem<T extends GameData>(
   return { ...s, city: [...s.city, { itemId, x, y }] };
 }
 
+/**
+ * Places `itemId` on each lot in order, skipping the ones `placeItem` refuses
+ * (taken, off the lawn, or none left). `placed` lists the lots that took one.
+ */
+export function placeItems<T extends GameData>(
+  s: T,
+  itemId: ItemId,
+  lots: readonly { x: number; y: number }[],
+): { next: T; placed: { x: number; y: number }[] } {
+  let next = s;
+  const placed: { x: number; y: number }[] = [];
+  for (const { x, y } of lots) {
+    const after = placeItem(next, itemId, x, y);
+    if (!after) continue;
+    next = after;
+    placed.push({ x, y });
+  }
+  return { next, placed };
+}
+
 /** Removes the object anchored at (x, y). */
 export function removeAt<T extends GameData>(s: T, x: number, y: number): T | null {
   if (!tileAt(s, x, y)) return null;
