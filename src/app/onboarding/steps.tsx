@@ -68,7 +68,11 @@ export default function OnboardingSteps() {
             ? 'No problem. You can allow step counting later in your phone’s settings.'
             : s.sensor === 'checking'
               ? 'Looking for your step counter…'
-              : 'We couldn’t read steps on this phone yet. You can still look around, and your steps will count once step tracking is on.'
+              : // The count below came from earlier (a sync or an earlier session),
+                // so "couldn't read steps" right above it would contradict it.
+                s.stepsToday > 0
+                ? 'Counting from earlier today. Turn on step tracking to keep counting.'
+                : 'We couldn’t read steps on this phone yet. You can still look around, and your steps will count once step tracking is on.'
       }
       testID="onboarding-steps"
       footer={
