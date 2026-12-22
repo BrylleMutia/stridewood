@@ -1,13 +1,17 @@
 import { Feather } from '@expo/vector-icons';
+import { Canvas, Group, Path, Skia } from '@shopify/react-native-skia';
 import React, { useEffect, useRef } from 'react';
-import { Modal, View } from 'react-native';
+import { Modal, StyleSheet, View } from 'react-native';
 import Animated, {
   Easing,
+  useAnimatedReaction,
   useAnimatedStyle,
   useReducedMotion,
   useSharedValue,
+  withDelay,
   withSpring,
   withTiming,
+  type SharedValue,
 } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
 import { useShallow } from 'zustand/react/shallow';
@@ -17,25 +21,31 @@ import { haptic } from '../../lib/haptics';
 import { sound } from '../../lib/sound';
 import { goalCelebrationDue, streak } from '../../state/gameLogic';
 import { useGameStore } from '../../state/useGameStore';
-import { SPRING } from '../../theme/motion';
+import { REDUCE_MOTION, SPRING } from '../../theme/motion';
 import { colors } from '../../theme/tokens';
 import { ChipBurst, type ChipPiece } from '../effects/ChipBurst';
 import { AppText } from '../ui/AppText';
 import { Card, PillButton, formatNumber } from '../ui/kit';
-import { ProgressRing } from '../ui/ProgressRing';
+import { GoalRing } from './GoalRing';
 
 const BURST_W = 240;
 const BURST_H = 150;
 
-// The ring opens just short of full and closes once the card has settled
+// Counted from the card's entrance, which waits for the ring to be on screen: on
+// Android its canvas can draw after the whole fill has run (#115), leaving a ring
+// that is simply full. The fill starts once the card has all but settled
 // (SPRING.settle, ~420 ms). Everything that celebrates keys off RING_CLOSES_AT,
 // so the check, haptic, sound and burst can't drift apart again.
-const RING_FROM = 0.9;
-const RING_CLOSE_DELAY = 300;
-const RING_CLOSE_MS = 420;
-const RING_CLOSES_AT = RING_CLOSE_DELAY + RING_CLOSE_MS;
+const RING_FILL_DELAY = 300;
+const RING_FILL_MS = 900;
+const RING_CLOSES_AT = RING_FILL_DELAY + RING_FILL_MS;
 // Speeds up into the close, so the ring snaps shut on the beat instead of crawling the last few degrees.
 const RING_EASE = Easing.in(Easing.quad);
+
+const CHECK_SIZE = 40;
+const CHECK_DRAW_MS = 280;
+/** Feather's check on its 24-unit grid, as a line so it can be drawn: short leg first. */
+const CHECK_PATH = Skia.PathBuilder.Make().moveTo(4, 12).lineTo(9, 17).lineTo(20, 6).build();
 
 /** What the player earned, bursting out of the ring: wood, leaves and the odd orange chip. */
 const PIECES: readonly ChipPiece[] = [
@@ -61,27 +71,41 @@ export function GoalReachedModal() {
     })),
   );
   const visible = due && !haulUp;
+  // Dims the screen together with the card, so a slow start doesn't leave it dark and empty.
+  const scrim = useSharedValue(REDUCE_MOTION ? 1 : 0);
+  const scrimStyle = useAnimatedStyle(() => ({ opacity: scrim.value }));
   return (
     <Modal visible={visible} transparent animationType="fade" statusBarTranslucent onRequestClose={markGoalCelebrated}>
-      <View className="flex-1 items-center justify-center px-6" style={{ backgroundColor: colors.scrim }}>
-        {visible && <GoalCard onClose={markGoalCelebrated} />}
+      <Animated.View style={[StyleSheet.absoluteFill, { backgroundColor: colors.scrim }, scrimStyle]} />
+      <View className="flex-1 items-center justify-center px-6">
+        {visible && <GoalCard scrim={scrim} onClose={markGoalCelebrated} />}
       </View>
     </Modal>
   );
 }
 
-function GoalCard({ onClose }: { onClose: () => void }) {
+function GoalCard({ scrim, onClose }: { scrim: SharedValue<number>; onClose: () => void }) {
   // Frozen when it opens, like the Wood popup: the numbers don't tick under the player's eyes.
   const [shown] = React.useState(() => {
     const s = useGameStore.getState();
-    return { steps: s.stepsToday, goal: s.goal, streak: streak(s, new Date()) };
+    return { steps: s.stepsToday, streak: streak(s, new Date()) };
   });
   const [cheer] = React.useState(() => pickCheer());
   const reduceMotion = useReducedMotion();
   const closing = useRef(false);
   const card = useSharedValue(reduceMotion ? 1 : 0);
   const check = useSharedValue(reduceMotion ? 1 : 0);
+  const checkDrawn = useSharedValue(reduceMotion ? 1 : 0);
   const burst = useSharedValue(0);
+  const ringDrawn = useSharedValue(0);
+  const [entered, setEntered] = React.useState(reduceMotion);
+
+  useAnimatedReaction(
+    () => ringDrawn.value,
+    (now, before) => {
+      if (now === 1 && before !== 1) scheduleOnRN(setEntered, true);
+    },
+  );
 
   useEffect(() => {
     if (reduceMotion) {
@@ -90,18 +114,29 @@ function GoalCard({ onClose }: { onClose: () => void }) {
       sound.celebrate();
       return;
     }
+    if (!entered) {
+      // Still 1 from an earlier day's popup when the app stayed open.
+      scrim.set(0);
+      return;
+    }
+    if (closing.current) return;
+    scrim.set(withTiming(1, { duration: 200 }));
     card.set(withSpring(1, SPRING.settle));
     haptic.light();
+    // On the UI thread like the ring itself: a JS timer slips behind it while the app is busy.
+    check.set(withDelay(RING_CLOSES_AT, withSpring(1, SPRING.pop)));
+    checkDrawn.set(
+      withDelay(RING_CLOSES_AT, withTiming(1, { duration: CHECK_DRAW_MS, easing: Easing.inOut(Easing.quad) })),
+    );
+    burst.set(withDelay(RING_CLOSES_AT, withTiming(1, { duration: 900, easing: Easing.linear })));
     const closes = setTimeout(() => {
       // Tapped away before the ring closed: nothing may play after the card is gone.
       if (closing.current) return;
-      check.set(withSpring(1, SPRING.pop));
-      burst.set(withTiming(1, { duration: 900, easing: Easing.linear }));
       haptic.success();
       sound.celebrate();
     }, RING_CLOSES_AT);
     return () => clearTimeout(closes);
-  }, [card, check, burst, reduceMotion]);
+  }, [scrim, card, check, checkDrawn, burst, entered, reduceMotion]);
 
   const close = () => {
     if (closing.current) return;
@@ -123,38 +158,45 @@ function GoalCard({ onClose }: { onClose: () => void }) {
   );
   // From 60% size, never from zero (theme/motion.ts).
   const checkStyle = useAnimatedStyle(() => ({
-    opacity: Math.min(1, check.value * 2),
     transform: [{ scale: 0.6 + 0.4 * check.value }],
   }));
 
   return (
-    <Animated.View style={[{ width: '100%', maxWidth: 360 }, cardStyle]}>
+    // Android still taps a view at opacity 0: a stray tap would close the popup before it was seen.
+    <Animated.View
+      pointerEvents={entered ? 'auto' : 'none'}
+      style={[{ width: '100%', maxWidth: 360 }, cardStyle]}
+    >
       <Card className="items-center px-6 pt-4 pb-6" testID="goal-reached">
         <View style={{ width: BURST_W, height: BURST_H }} className="items-center justify-center">
           {!reduceMotion && <ChipBurst t={burst} width={BURST_W} height={BURST_H} palette={PIECES} count={20} />}
-          <ProgressRing
+          <GoalRing
             size={96}
-            stroke={10}
-            progress={1}
-            from={reduceMotion ? 1 : RING_FROM}
-            delay={RING_CLOSE_DELAY}
-            duration={reduceMotion ? 0 : RING_CLOSE_MS}
+            stroke={12}
+            progress={entered ? 1 : 0}
+            from={reduceMotion ? 1 : 0}
+            delay={reduceMotion ? 0 : RING_FILL_DELAY}
+            duration={reduceMotion ? 0 : RING_FILL_MS}
             easing={RING_EASE}
+            drawn={ringDrawn}
           >
             <Animated.View style={checkStyle}>
-              <Feather name="check" size={40} color={colors.primary.DEFAULT} />
+              <DrawnCheck drawn={checkDrawn} />
             </Animated.View>
-          </ProgressRing>
+          </GoalRing>
         </View>
 
         <AppText weight="heavy" className="text-2xl text-center" accessibilityRole="header">
           Daily goal reached!
         </AppText>
-        <AppText tone="soft" className="text-base text-center mt-2">
+        <AppText tone="soft" className="text-base text-center mt-1">
           <AppText weight="strong" className="text-base">
             {formatNumber(shown.steps)} steps
           </AppText>{' '}
-          today. Your goal was {formatNumber(shown.goal)}.
+          today.
+        </AppText>
+        <AppText tone="soft" className="text-sm text-center mt-4">
+          The beavers got enough wood for building!
         </AppText>
         {shown.streak > 1 && (
           <View className="flex-row items-center mt-4 bg-accent-soft rounded-chip px-4 py-2">
@@ -168,5 +210,25 @@ function GoalCard({ onClose }: { onClose: () => void }) {
         <PillButton label={cheer} onPress={close} testID="goal-reached-close" style={{ alignSelf: 'stretch', marginTop: 20 }} />
       </Card>
     </Animated.View>
+  );
+}
+
+/** A check drawn like a pen stroke, from its short leg to its long one (`drawn` 0..1). */
+function DrawnCheck({ drawn }: { drawn: SharedValue<number> }) {
+  return (
+    <Canvas style={{ width: CHECK_SIZE, height: CHECK_SIZE }}>
+      <Group transform={[{ scale: CHECK_SIZE / 24 }]}>
+        <Path
+          path={CHECK_PATH}
+          style="stroke"
+          strokeWidth={2}
+          strokeCap="round"
+          strokeJoin="round"
+          color={colors.primary.dark}
+          start={0}
+          end={drawn}
+        />
+      </Group>
+    </Canvas>
   );
 }
