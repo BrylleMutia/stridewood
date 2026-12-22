@@ -46,6 +46,7 @@ const BACK_TOP = 18;
 const BACK_PINNED_TOP = 8;
 /** Screen width, per unit of font scale, below which the price goes under the set's name instead of beside it. */
 const MIN_WIDTH_FOR_PRICE_BESIDE = 325;
+const FOIL_PCT = pctLabel(FOIL_CHANCE);
 
 /** Opened straight from a link there is no screen to go back to, so Back leads to the Shop. */
 const goBack = () => (router.canGoBack() ? router.back() : router.replace('/shop'));
@@ -166,7 +167,7 @@ export default function SetDetailScreen() {
           <AppText tone="soft" className="text-sm mt-2 leading-6" numberOfLines={expanded ? undefined : 3}>
             {listing.blurb}{' '}
             {live
-              ? 'Each pack holds 5 cards. Every card is a street, prop or building for your city, and any card has a 10% chance to be foil.'
+              ? `Each pack holds 5 cards. Every card is a street, prop or building for your city, and any card has a ${FOIL_PCT} chance to be foil.`
               : 'This set is still being built. Keep walking and save up Wood for it.'}
           </AppText>
           <Tap onPress={() => setExpanded((v) => !v)} haptics="tick" style={{ alignSelf: 'flex-start' }}>
@@ -314,7 +315,7 @@ function OddsTable({ pity }: { pity: Pity }) {
       <View className="flex-row items-center pt-2 mt-1 border-t border-line">
         <AppText className="text-sm flex-1">Foil (any card)</AppText>
         <AppText weight="strong" className="text-sm">
-          {Math.round(FOIL_CHANCE * 100)}%
+          {FOIL_PCT}
         </AppText>
       </View>
       {/* This player's odds and the rules behind them, before and after they kick in. */}

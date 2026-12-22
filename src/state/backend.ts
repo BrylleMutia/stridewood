@@ -1,6 +1,6 @@
 import { backendConfigured, supabase } from '../lib/supabase';
 import type { CitySide } from './gameLogic';
-import type { ServerBuyPity, ServerCard, ServerCity, ServerState } from './serverState';
+import type { ServerBuyFoil, ServerBuyPity, ServerCard, ServerCity, ServerState } from './serverState';
 import { toPullPage, type PullPage } from './pullsState';
 import { toPlayerStats, type PlayerStats } from './statsState';
 
@@ -234,8 +234,16 @@ export function syncSteps(day: string, steps: number) {
 }
 
 export function buyPack(setId: string, forceLegendary: boolean, forceFoil: boolean) {
-  // `pity` came with `pack_pity` (an older server doesn't send it): read it through toBuyPity.
-  return rpc<{ opening_id: string; set_id: string; balance: number; cards: ServerCard[]; pity?: ServerBuyPity }>(
+  // `pity` came with `pack_pity` and `foil` with `foil_rewards` (older servers don't send
+  // them): read them through toBuyPity and toBuyFoil.
+  return rpc<{
+    opening_id: string;
+    set_id: string;
+    balance: number;
+    cards: ServerCard[];
+    pity?: ServerBuyPity;
+    foil?: ServerBuyFoil;
+  }>(
     supabase.rpc('buy_pack', {
       p_set_id: setId,
       p_force_legendary: forceLegendary,

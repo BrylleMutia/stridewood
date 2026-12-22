@@ -1,4 +1,4 @@
-import { cellsOf, footprintLabel, getItem, isWalkable, sameFootprint, tilesPerCard } from '../data/items';
+import { cellsOf, footprintLabel, getItem, isFoilReward, isWalkable, sameFootprint, tilesPerCard } from '../data/items';
 import { DEFAULT_AVATAR, type AvatarId } from '../data/avatars';
 import type { CardSet, ItemDef, ItemId } from '../data/sets/types';
 import type { PackPity, PityBySet } from '../logic/pity';
@@ -698,8 +698,11 @@ export function streak(s: DayData, today: Date): number {
   return n;
 }
 
+/** Different items owned, out of what packs hold: foil rewards don't count ("39/39 collected", never 40). */
 export function uniqueOwned(s: Pick<GameData, 'collection'>): number {
-  return Object.values(s.collection).filter((o) => o && o.count > 0).length;
+  return (Object.entries(s.collection) as [ItemId, Owned | undefined][]).filter(
+    ([id, o]) => o && o.count > 0 && !isFoilReward(id),
+  ).length;
 }
 
 /** Distinct items of `set` the player owns at least one card of ("8 of 13 collected"). */
@@ -757,6 +760,19 @@ export function isSetComplete(s: Pick<GameData, 'collection'>, set: Pick<CardSet
   return set.items.length > 0 && collectedCount(s, set) === set.items.length;
 }
 
+/** Different foils of `set` the player owns ("Foils 4 of 13"). */
+export function foilCount(s: Pick<GameData, 'collection'>, set: Pick<CardSet, 'items'>): number {
+  return set.items.filter((i) => (s.collection[i.id]?.foil ?? 0) > 0).length;
+}
+
+/**
+ * The foil set is finished: the player owns its reward building. The server grants that with the
+ * last missing foil, so owning it is the proof; a count of 13 alone isn't.
+ */
+export function isFoilComplete(s: Pick<GameData, 'collection'>, set: Pick<CardSet, 'reward'>): boolean {
+  return (s.collection[set.reward.id]?.count ?? 0) > 0;
+}
+
 /**
  * Buildings and props the player owns but hasn't put in any city yet: the
  * City tab's badge. Paths are left out (2–4 tiles per card would pin the badge
@@ -772,6 +788,14 @@ export function notInTown(s: Pick<GameData, 'collection' | 'city' | 'placedElsew
   return n;
 }
 
+/** What a pack's foils earned, from `buy_pack` (`toBuyFoil`). Already in the server's balance. */
+export interface FoilPayout {
+  /** Wood the pack's foils paid, without the reward's. */
+  wood: number;
+  /** The prize when this pack finished the foil set, else null. */
+  reward: { itemId: ItemId; wood: number } | null;
+}
+
 /** What a just-opened pack changed in its set, for the summary ("NEW", "9/13 +2", "Set complete!"). */
 export interface PackNews {
   /** Items the player had no copy of before this pack. */
@@ -783,13 +807,16 @@ export interface PackNews {
   completed: boolean;
   /** The set's Legendary meter before and after this pack (the summary's meter, #123). */
   pity: PackPity;
+  /** Different foils of the set owned before and after this pack, and what its foils earned. */
+  foil: FoilPayout & { before: number; after: number };
 }
 
 export function packNews(
   collectionBefore: GameData['collection'],
-  cards: readonly { item: { id: ItemId } }[],
+  cards: readonly { item: { id: ItemId }; foil: boolean }[],
   set: Pick<CardSet, 'items'>,
   pity: PackPity,
+  payout: FoilPayout,
 ): PackNews {
   const newIds = new Set<ItemId>();
   for (const c of cards) {
@@ -798,7 +825,19 @@ export function packNews(
   const before = collectedCount({ collection: collectionBefore }, set);
   const after = before + set.items.filter((i) => newIds.has(i.id)).length;
   const total = set.items.length;
-  return { newIds, before, after, total, completed: total > 0 && before < total && after === total, pity };
+  const foilsBefore = foilCount({ collection: collectionBefore }, set);
+  const newFoils = set.items.filter(
+    (i) => (collectionBefore[i.id]?.foil ?? 0) <= 0 && cards.some((c) => c.foil && c.item.id === i.id),
+  ).length;
+  return {
+    newIds,
+    before,
+    after,
+    total,
+    completed: total > 0 && before < total && after === total,
+    pity,
+    foil: { ...payout, before: foilsBefore, after: foilsBefore + newFoils },
+  };
 }
 
 /** Today's steps reached the goal and today's celebration hasn't played yet. */

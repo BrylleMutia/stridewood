@@ -1,4 +1,4 @@
-import { CARDS_PER_PACK, FOIL_CHANCE, RARITY_ORDER, RARITY_WEIGHTS, rarityTier } from '../data/rarity';
+import { CARDS_PER_PACK, FOIL_CHANCE, FOIL_SET_WOOD, FOIL_WOOD, RARITY_ORDER, RARITY_WEIGHTS, rarityTier } from '../data/rarity';
 import { cozyDowntown } from '../data/sets/cozyDowntown';
 import { rarityFlags, rollPack } from './openPack';
 
@@ -27,7 +27,12 @@ describe('set data', () => {
     expect(w.reduce((a, b) => a + b, 0)).toBeCloseTo(1, 10);
     for (let i = 1; i < w.length; i++) expect(w[i]).toBeLessThan(w[i - 1]);
     expect(RARITY_WEIGHTS.legendary).toBe(0.02);
-    expect(FOIL_CHANCE).toBe(0.1);
+  });
+
+  it('pins the foil rules (must match the server: migration foil_rewards)', () => {
+    expect(FOIL_CHANCE).toBe(0.2);
+    expect(FOIL_WOOD).toEqual({ common: 10, uncommon: 20, rare: 40, epic: 100, legendary: 250 });
+    expect(FOIL_SET_WOOD).toBe(1000);
   });
 });
 
@@ -61,6 +66,15 @@ describe('rollPack', () => {
       expect(Math.abs(counts[r] / total - RARITY_WEIGHTS[r])).toBeLessThan(0.005);
     }
     expect(Math.abs(foils / total - FOIL_CHANCE)).toBeLessThan(0.005);
+  });
+
+  it("gives each foil its rarity's Wood, and a plain card none", () => {
+    const rng = mulberry32(3);
+    for (let n = 0; n < 200; n++) {
+      for (const c of rollPack(cozyDowntown, rng, { forceLegendary: n % 2 === 0 })) {
+        expect(c.foilWood).toBe(c.foil ? FOIL_WOOD[c.rarity] : 0);
+      }
+    }
   });
 
   it('honours the testing overrides', () => {

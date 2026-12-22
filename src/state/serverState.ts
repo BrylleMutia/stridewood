@@ -1,10 +1,10 @@
 import { DEFAULT_AVATAR, isAvatarId } from '../data/avatars';
-import { getItem } from '../data/items';
+import { getItem, isFoilReward } from '../data/items';
 import type { Rarity } from '../data/rarity';
 import type { ItemId } from '../data/sets/types';
 import type { PackCard } from '../logic/openPack';
 import { cleanPity, pityBySet, type Pity, type PityBySet, type PityGuarantee } from '../logic/pity';
-import { boundsFrom, sameBounds, type CitySummary, type GameData, type Owned, type Placed } from './gameLogic';
+import { boundsFrom, sameBounds, type CitySummary, type FoilPayout, type GameData, type Owned, type Placed } from './gameLogic';
 import type { ServerNotice } from './notifications';
 
 /** Shape of `get_my_state()` from the database. */
@@ -48,6 +48,12 @@ export interface ServerBuyPity extends ServerPity {
   guaranteed: 'legendary' | 'epic' | null;
 }
 
+/** `buy_pack`'s `foil`: Wood the pack's foils paid, and the prize if it finished the foil set. */
+export interface ServerBuyFoil {
+  wood: number;
+  set_reward: { item_id: string; wood: number } | null;
+}
+
 /** One city as `get_my_state` and `create_city` send it. The lawn fields came with `city_expansion`. */
 export interface ServerCity {
   id: string;
@@ -67,6 +73,8 @@ export interface ServerCard {
   item_id: string;
   rarity: string;
   foil: boolean;
+  /** Servers from before `foil_rewards` don't send it (their foils paid nothing). */
+  foil_wood?: number;
 }
 
 /**
@@ -173,6 +181,10 @@ export function toPlaced(tiles: ServerState['city']): Placed[] {
     .map((t) => ({ itemId: t.item_id as ItemId, x: t.x, y: t.y }));
 }
 
+/** A Wood amount from the server, or null when it isn't one. */
+const woodAmount = (raw: unknown): number | null =>
+  typeof raw === 'number' && Number.isInteger(raw) && raw >= 0 ? raw : null;
+
 /** Turns server-rolled cards into the app's PackCard objects (already sorted). */
 export function toPackCards(cards: ServerCard[]): PackCard[] {
   return [...cards]
@@ -180,7 +192,15 @@ export function toPackCards(cards: ServerCard[]): PackCard[] {
     .flatMap((c) => {
       const item = getItem(c.item_id as ItemId);
       if (!item) return [];
-      return [{ uid: `${c.position}-${c.item_id}`, item, rarity: c.rarity as Rarity, foil: c.foil }];
+      return [
+        {
+          uid: `${c.position}-${c.item_id}`,
+          item,
+          rarity: c.rarity as Rarity,
+          foil: c.foil,
+          foilWood: c.foil ? (woodAmount(c.foil_wood) ?? 0) : 0,
+        },
+      ];
     });
 }
 
@@ -196,4 +216,23 @@ export function toBuyPity(raw: unknown): { after: Pity; guaranteed: PityGuarante
     after: cleanPity(p.since_legendary, p.since_epic),
     guaranteed: g === 'legendary' || g === 'epic' ? g : null,
   };
+}
+
+/**
+ * `buy_pack`'s `foil`. Missing or broken parts (an older server, a building this build doesn't
+ * ship) read as no Wood and no reward: the balance is the server's either way, and the next
+ * `get_my_state` brings in a building this answer didn't name properly.
+ */
+export function toBuyFoil(raw: unknown): FoilPayout {
+  if (typeof raw !== 'object' || raw === null) return { wood: 0, reward: null };
+  const f = raw as Record<string, unknown>;
+  return { wood: woodAmount(f.wood) ?? 0, reward: toFoilReward(f.set_reward) };
+}
+
+function toFoilReward(raw: unknown): FoilPayout['reward'] {
+  if (typeof raw !== 'object' || raw === null) return null;
+  const r = raw as Record<string, unknown>;
+  const itemId = r.item_id as ItemId;
+  const wood = woodAmount(r.wood);
+  return wood !== null && isFoilReward(itemId) ? { itemId, wood } : null;
 }

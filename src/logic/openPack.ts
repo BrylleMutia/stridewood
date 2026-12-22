@@ -1,6 +1,7 @@
 import {
   CARDS_PER_PACK,
   FOIL_CHANCE,
+  FOIL_WOOD,
   RARITY_ORDER,
   RARITY_WEIGHTS,
   rarityTier,
@@ -14,6 +15,8 @@ export interface PackCard {
   item: ItemDef;
   rarity: Rarity;
   foil: boolean;
+  /** Wood this foil paid (0 when it isn't one). Already in the server's balance: show it, never add it. */
+  foilWood: number;
 }
 
 export interface RollOptions {
@@ -36,7 +39,7 @@ export function rollRarity(rng: Rng = Math.random): Rarity {
   return RARITY_ORDER[0];
 }
 
-export function rollCard(set: CardSet, rng: Rng = Math.random): Omit<PackCard, 'uid'> {
+export function rollCard(set: CardSet, rng: Rng = Math.random): Omit<PackCard, 'uid' | 'foilWood'> {
   let rarity = rollRarity(rng);
   let pool = set.items.filter((i) => i.rarity === rarity);
   // A set might not have an item of every rarity; fall down to the next one.
@@ -71,7 +74,7 @@ export function rollPack(
   return cards
     .map((c, i) => ({ c, i }))
     .sort((a, b) => rarityTier(a.c.rarity) - rarityTier(b.c.rarity) || a.i - b.i)
-    .map(({ c }, i) => ({ ...c, uid: `${i}-${c.item.id}` }));
+    .map(({ c }, i) => ({ ...c, uid: `${i}-${c.item.id}`, foilWood: c.foil ? FOIL_WOOD[c.rarity] : 0 }));
 }
 
 /** Which rarities are present in a pack, as flags indexed by rarity tier. */
