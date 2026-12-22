@@ -1,16 +1,14 @@
 import React from 'react';
 import { View, useWindowDimensions } from 'react-native';
 
-import { colors } from '../../theme/tokens';
 import { AnimatedCounter } from '../ui/AnimatedCounter';
 import { AppText } from '../ui/AppText';
 import { Card, formatNumber } from '../ui/kit';
-import { ProgressRing } from '../ui/ProgressRing';
+import { GoalRing } from './GoalRing';
 import { GoalRingCenter } from './GoalRingCenter';
 
 /** Screen width, per unit of font scale, below which ring, steps and "to goal" don't fit side by side. */
 const MIN_WIDTH_FOR_THREE = 325;
-const RING_COLORS = [colors.primary.dark, colors.primary.light] as const;
 
 interface Props {
   steps: number;
@@ -36,9 +34,9 @@ export function StepsCard({ steps, goal, className = '' }: Props) {
       accessibilityLabel={`${formatNumber(steps)} steps today, ${spoken}`}
       className={`rounded-tile flex-row items-center px-4 py-[11px] ${className}`}
     >
-      <ProgressRing size={68} stroke={9} progress={pct} track={colors.primary.soft} laps={RING_COLORS}>
+      <GoalRing size={68} stroke={9} progress={pct}>
         <GoalRingCenter pct={pct} done={done} />
-      </ProgressRing>
+      </GoalRing>
       <View className="flex-1 items-center">
         <AnimatedCounter value={steps} size={26} accessible={false} testID="steps-today" />
         <AppText tone="soft" className="text-xs text-center">

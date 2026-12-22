@@ -132,7 +132,7 @@ Reuse the kit (`src/components/ui/`) before making anything new; new shared UI g
 | Section title + right side | `SectionHeader` | `action` for a link, or `right` for a status chip (e.g. Home's streak) |
 | Stats side by side | `StatTile` | Soft tint, white icon chip, number + unit on one line, `soft` label |
 | Wood balance | `WoodPill` | Tappable with `onPress`; `canBuy` adds the shopping-bag cue |
-| Progress to a goal | `ProgressRing` | Track `primary.soft`, arc `primary` (`primary.dark` when met). Home's steps ring alone uses `laps`: a `primary.dark` to `primary.light` gradient whose second lap overlaps past the goal |
+| Progress to a goal | `ProgressRing` | Track `primary.soft`, arc `primary` (`primary.dark` when met). The daily goal's ring (`GoalRing`: Home's steps card and the goal popup) alone uses `laps`: a `primary.dark` to `primary.light` gradient whose second lap overlaps past the goal |
 | Animated numbers | `AnimatedCounter` | Odometer for balances and totals |
 | Destructive confirm | `DeleteButton` | Confirms in place |
 | Feedback | `toast()` | `<Toaster />` is mounted once in the root layout |
