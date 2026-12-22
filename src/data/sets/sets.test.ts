@@ -1,5 +1,6 @@
 import { RARITY_ORDER } from '../rarity';
-import { getItem, setOf } from '../items';
+import { rollPack } from '../../logic/openPack';
+import { ALL_ITEMS, getItem, setOf } from '../items';
 import {
   PLAYABLE_SETS,
   SET_LISTINGS,
@@ -24,7 +25,7 @@ describe('playable sets', () => {
   });
 
   it('item ids are unique across sets and know their set', () => {
-    const ids = PLAYABLE_SETS.flatMap((s) => s.items.map((i) => i.id));
+    const ids = PLAYABLE_SETS.flatMap((s) => [...s.items, s.reward].map((i) => i.id));
     expect(new Set(ids).size).toBe(ids.length);
     expect(setOf('ferris-wheel')?.id).toBe('neon-harbor');
     expect(getItem('boardwalk-planks')?.walkable).toBe(true);
@@ -39,6 +40,41 @@ describe('playable sets', () => {
       for (const i of set.items.filter((it) => it.rarity !== 'common')) expect(i.kind).toBe('building');
       // every shape's anchor (row 0, col 0) is covered
       for (const i of set.items) expect(i.shape[0][0]).toBe('#');
+    }
+  });
+
+  it('every set has an exclusive foil reward: a legendary building outside its items', () => {
+    const inPacks = new Set(PLAYABLE_SETS.flatMap((s) => s.items.map((i) => i.id)));
+    for (const set of PLAYABLE_SETS) {
+      const { reward } = set;
+      expect(reward).toMatchObject({ rarity: 'legendary', kind: 'building' });
+      expect(reward.name).toBeTruthy();
+      expect(reward.flavor).toBeTruthy();
+      expect(reward.shape[0][0]).toBe('#');
+      expect(inPacks.has(reward.id)).toBe(false);
+      // The set still counts to 13, but the lookups know the reward.
+      expect(set.items).toHaveLength(13);
+      expect(getItem(reward.id)).toBe(reward);
+      expect(setOf(reward.id)).toBe(set);
+      expect(ALL_ITEMS).toContain(reward);
+    }
+    expect(PLAYABLE_SETS.map((s) => s.reward.id)).toEqual(['golden-carousel', 'starlight-steamer', 'lantern-lake']);
+  });
+
+  it('packs never hold a foil reward, whatever the dice say', () => {
+    // Each card draws rarity, item, foil: a grid over the first two reaches every item of a set.
+    const steps = 100;
+    for (const set of PLAYABLE_SETS) {
+      const seen = new Set<string>();
+      for (let rarity = 0; rarity < steps; rarity++) {
+        for (let item = 0; item < steps; item++) {
+          const rolls = [rarity / steps, item / steps, 0.5];
+          let n = 0;
+          for (const card of rollPack(set, () => rolls[n++ % 3])) seen.add(card.item.id);
+        }
+      }
+      for (const card of rollPack(set, () => 0, { forceLegendary: true })) seen.add(card.item.id);
+      expect([...seen].sort()).toEqual(set.items.map((i) => i.id).sort());
     }
   });
 

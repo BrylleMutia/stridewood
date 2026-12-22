@@ -12,6 +12,7 @@ import {
   floor,
   gable,
   ground,
+  project,
   pyramid,
   shade,
   slab,
@@ -405,6 +406,125 @@ const grandTheater = (): Shape[] => {
   return s;
 };
 
+/** A flat polygon drawn in screen units around a projected 3D point (y grows downward). */
+const sticker = (x: number, y: number, z: number, pts: readonly (readonly [number, number])[], color: string): Shape[] => {
+  const [sx, sy] = project(x, y, z);
+  const at = (v: number) => Math.round(v * 1000) / 1000;
+  return [{ d: `M${pts.map(([dx, dy]) => `${at(sx + dx)} ${at(sy + dy)}`).join(' L')} Z`, color }];
+};
+
+/** A round striped tent roof: `n` wedges from radius r0 at z0 up to r1 at z1, back ones first. */
+const stripedCone = (cx: number, cy: number, z0: number, r0: number, z1: number, r1: number, n: number, stripes: [string, string]): Shape[] =>
+  Array.from({ length: n }, (_, i) => {
+    const mid = ((i + 0.5) / n) * Math.PI * 2;
+    return { i, mid, depth: Math.cos(mid) + Math.sin(mid) };
+  })
+    .sort((a, b) => a.depth - b.depth)
+    .flatMap(({ i, mid }) => {
+      const at = (k: number, r: number, z: number): [number, number, number] => {
+        const t = (k / n) * Math.PI * 2;
+        return [cx + r * Math.cos(t), cy + r * Math.sin(t), z];
+      };
+      // The +x side is in shade, like the right-hand face of every box.
+      const lit = 0.06 - 0.24 * Math.max(0, Math.cos(mid));
+      return flat([at(i, r0, z0), at(i + 1, r0, z0), at(i + 1, r1, z1), at(i, r1, z1)], shade(stripes[i % 2], lit));
+    });
+
+// 2×2, the foil reward: a carousel with eight galloping horses under a striped tent.
+const goldenCarousel = (): Shape[] => {
+  const C = 4;
+  const GOLD = '#F5B82E';
+  const CREAM = '#FFF3D6';
+  const RED = '#D9434F';
+  const s: Shape[] = [
+    ...slab(0, 0, 8, 8, PAVEMENT),
+    ...floor(0.25, 0.25, 0.001, 7.5, 7.5, '#E6E1D5'),
+    ...disc(C, C, 0.002, 3.75, '#CFC7B6'),
+    ...disc(C, C, 0.003, 3.55, '#E6E1D5'),
+  ];
+  const planter = (x: number, y: number, flower: string) =>
+    s.push(
+      ...cylinder(x, y, 0, 0.42, 0.35, '#B9B4A8'),
+      ...ball(x - 0.12, y + 0.1, 0.62, 0.36, LEAF),
+      ...ball(x + 0.14, y - 0.1, 0.72, 0.34, '#62B86B'),
+      ...ball(x + 0.1, y + 0.12, 0.92, 0.11, flower),
+      ...ball(x - 0.18, y + 0.16, 0.74, 0.1, flower),
+    );
+  planter(0.85, 0.85, '#FF7A9C');
+  planter(7.15, 0.85, '#FFD166');
+  planter(0.85, 7.15, '#FFD166');
+  s.push(
+    ...cylinder(C, C, 0, 3.2, 0.2, '#A8323D'),
+    ...cylinder(C, C, 0.2, 3.05, 0.25, GOLD),
+    ...disc(C, C, 0.451, 2.85, CREAM),
+    ...disc(C, C, 0.452, 1.55, '#F3DDAE'),
+  );
+
+  const coats = ['#FFFFFF', '#8C5A3C', '#F2D3A0', '#5B6478'];
+  const saddles = [RED, '#2F8F86', '#7A5BC7', '#F28C38'];
+  const horse = (x: number, y: number, z: number, k: number, i: number) => {
+    const coat = coats[i % 4];
+    const dark = shade(coat, -0.28);
+    const mane = i % 4 === 0 ? GOLD : '#3A2A22';
+    const part = (pts: [number, number][], color: string) => s.push(...sticker(x, y, z, pts.map(([px, py]) => [px * k, py] as const), color));
+    s.push(...box(x - 0.045, y - 0.045, 0.45, 0.09, 0.09, 3.8, GOLD));
+    // far legs, tail, near legs
+    part([[0.3, 0.08], [0.46, 0.04], [0.74, 0.3], [0.64, 0.38]], dark);
+    part([[-0.4, 0.04], [-0.24, 0.12], [-0.5, 0.52], [-0.62, 0.46]], dark);
+    part([[-0.42, -0.14], [-0.44, 0.02], [-0.78, 0.26], [-0.7, -0.06]], mane);
+    part([[0.18, 0.1], [0.36, 0.1], [0.5, 0.34], [0.36, 0.54], [0.28, 0.48], [0.36, 0.34]], coat);
+    part([[-0.42, 0.02], [-0.2, 0.14], [-0.3, 0.36], [-0.2, 0.56], [-0.32, 0.6], [-0.46, 0.36]], coat);
+    s.push(...spot(x, y, z, 0.48 * Math.abs(k), 0.23, coat));
+    // neck and head, with a pricked ear
+    part([[0.14, -0.1], [0.44, 0.08], [0.62, -0.38], [0.86, -0.3], [0.9, -0.42], [0.62, -0.64], [0.58, -0.78], [0.5, -0.64], [0.36, -0.54]], coat);
+    part([[0.08, -0.16], [0.24, -0.08], [0.42, -0.48], [0.56, -0.68], [0.46, -0.68], [0.28, -0.5]], mane);
+    part([[-0.2, -0.22], [0.12, -0.22], [0.16, 0.08], [-0.16, 0.1]], saddles[i % 4]);
+    part([[-0.2, -0.22], [0.12, -0.22], [0.1, -0.31], [-0.22, -0.31]], GOLD);
+  };
+  const herd = Array.from({ length: 8 }, (_, i) => {
+    const t = (i / 8) * Math.PI * 2 + 0.2;
+    // Tangent on screen: which way the horse faces, and how much of its length shows.
+    const along = (-(Math.sin(t) + Math.cos(t)) * 0.866) / 1.225;
+    const k = Math.sign(along) * Math.max(0.55, Math.abs(along)) * 1.12;
+    return { x: C + 2.25 * Math.cos(t), y: C + 2.25 * Math.sin(t), z: i % 2 ? 1.5 : 1.15, k, i };
+  }).sort((a, b) => a.x + a.y - (b.x + b.y));
+  for (const h of herd.filter((p) => p.x + p.y < C * 2)) horse(h.x, h.y, h.z, h.k, h.i);
+  // the drum in the middle, with mirrors
+  s.push(...cylinder(C, C, 0.45, 1.05, 3.7, CREAM));
+  for (const [dx, dy] of [[-0.55, 0.9], [0.02, 1.04], [0.55, 0.9], [0.9, 0.55]]) {
+    s.push(
+      ...spot(C + dx, C + dy, 2.1, 0.22, 0.75, GOLD),
+      ...spot(C + dx, C + dy, 2.1, 0.14, 0.63, GLASS_COOL),
+    );
+  }
+  for (const h of herd.filter((p) => p.x + p.y >= C * 2)) horse(h.x, h.y, h.z, h.k, h.i);
+
+  // the tent: a gold rim with bulbs and a scalloped edge, then two striped cones
+  const rim = 3.15;
+  const front = Array.from({ length: 36 }, (_, i) => (i / 36) * Math.PI * 2).filter((t) => Math.cos(t) + Math.sin(t) > -0.3);
+  front.forEach((t, i) =>
+    s.push(...spot(C + rim * Math.cos(t), C + rim * Math.sin(t), 4.15, 0.26, 0.25, i % 2 ? CREAM : RED)),
+  );
+  s.push(...cylinder(C, C, 4.15, rim, 0.36, GOLD));
+  for (const t of front) s.push(...spot(C + rim * Math.cos(t), C + rim * Math.sin(t), 4.33, 0.08, 0.08, '#FFF8DC'));
+  s.push(
+    ...stripedCone(C, C, 4.51, rim + 0.12, 6.0, 1.0, 24, [RED, CREAM]),
+    ...cylinder(C, C, 5.9, 0.95, 0.8, CREAM),
+  );
+  for (const [dx, dy] of [[-0.3, 0.9], [0.32, 0.88], [0.88, 0.32], [0.9, -0.3]]) {
+    s.push(...spot(C + dx, C + dy, 6.25, 0.13, 0.24, GLASS_WARM));
+  }
+  s.push(
+    ...cylinder(C, C, 6.7, 1.15, 0.14, GOLD),
+    ...stripedCone(C, C, 6.84, 1.25, 8.2, 0.08, 12, [RED, CREAM]),
+    ...box(C - 0.04, C - 0.04, 8.1, 0.08, 0.08, 1.35, '#B8860B'),
+    ...sticker(C, C, 9.45, [[0.05, 0], [1.05, 0.26], [0.05, 0.56]], RED),
+    ...ball(C, C, 9.5, 0.14, GOLD),
+  );
+  planter(7.15, 7.15, '#FF7A9C');
+  return s;
+};
+
 const BUILDERS: Record<
   Exclude<ItemId, PathId>,
   { build: () => Shape[] | ArtPiece[]; height: number }
@@ -419,6 +539,7 @@ const BUILDERS: Record<
   bookshop: { build: bookshop, height: 4.2 },
   'clock-tower': { build: clockTower, height: 9.0 },
   'grand-theater': { build: grandTheater, height: 6.1 },
+  'golden-carousel': { build: goldenCarousel, height: 5.7 },
   // Series 2
   ...NEON_BUILDERS,
   // Series 3

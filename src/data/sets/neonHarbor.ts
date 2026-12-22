@@ -13,7 +13,9 @@ export type NeonHarborId =
   | 'retro-arcade'
   | 'cargo-crane'
   | 'harbor-lighthouse'
-  | 'ferris-wheel';
+  | 'ferris-wheel'
+  // The foil reward (see `reward` below)
+  | 'starlight-steamer';
 
 export const neonHarbor: CardSet = {
   id: 'neon-harbor',
@@ -141,4 +143,12 @@ export const neonHarbor: CardSet = {
       shape: ['##', '##', '##'],
     },
   ],
+  reward: {
+    id: 'starlight-steamer',
+    name: 'Starlight Steamer',
+    rarity: 'legendary',
+    kind: 'building',
+    flavor: 'Sails at dusk and is back before the noodles get cold.',
+    shape: ['###', '###'],
+  },
 };

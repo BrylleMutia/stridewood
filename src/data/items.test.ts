@@ -36,3 +36,13 @@ describe('Neon Harbor (Series 2)', () => {
     expect(footprintLabel('ferris-wheel')).toBe('2×3');
   });
 });
+
+describe('foil rewards', () => {
+  it('pins their footprints (must match the server)', () => {
+    expect(cellsOf('golden-carousel')).toEqual([[0, 0], [1, 0], [0, 1], [1, 1]]);
+    for (const id of ['starlight-steamer', 'lantern-lake'] as const) {
+      expect(cellsOf(id)).toEqual([[0, 0], [1, 0], [2, 0], [0, 1], [1, 1], [2, 1]]);
+      expect(footprintLabel(id)).toBe('3×2');
+    }
+  });
+});

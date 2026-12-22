@@ -1,4 +1,4 @@
-import { PLAYABLE_SETS } from '../../data/sets';
+import { ALL_ITEMS } from '../../data/items';
 import { getItemArt } from './itemShapes';
 
 /**
@@ -19,9 +19,7 @@ function top(d: string): number {
 }
 
 describe('item art', () => {
-  const items = PLAYABLE_SETS.flatMap((s) => s.items);
-
-  it.each(items.map((i) => [i.id]))('%s: declared height covers the drawing', (id) => {
+  it.each(ALL_ITEMS.map((i) => [i.id]))('%s: declared height covers the drawing', (id) => {
     const art = getItemArt(id);
     const highest = Math.min(...art.pieces.flatMap((p) => p.shapes.map((s) => top(s.d))));
     // ItemArt reserves `height` above the footprint's back corner; allow a hair of rounding
@@ -29,7 +27,7 @@ describe('item art', () => {
   });
 
   it('every item has a drawing whose pieces cover its footprint', () => {
-    for (const item of items) {
+    for (const item of ALL_ITEMS) {
       const art = getItemArt(item.id);
       const cells = art.pieces.reduce((n, p) => n + p.rect[2] * p.rect[3], 0);
       const lots = item.shape.join('').split('').filter((c) => c === '#').length;

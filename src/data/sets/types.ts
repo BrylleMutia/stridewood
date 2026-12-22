@@ -46,5 +46,11 @@ export interface CardSet {
     ink: string;
     sun: string;
   };
+  /** What packs roll from, and what "N of 13 collected" counts. */
   items: ItemDef[];
+  /**
+   * The exclusive building for collecting every foil of the set. Kept out of `items`
+   * so packs, odds and set completion never see it.
+   */
+  reward: ItemDef;
 }
