@@ -773,6 +773,25 @@ export function isFoilComplete(s: Pick<GameData, 'collection'>, set: Pick<CardSe
   return (s.collection[set.reward.id]?.count ?? 0) > 0;
 }
 
+/** The one badge a set wears (a `GlowTag` variant): every foil outranks every item. */
+export function setBadge(
+  s: Pick<GameData, 'collection'>,
+  set: Pick<CardSet, 'items' | 'reward'>,
+): 'foil-complete' | 'completed' | null {
+  if (isFoilComplete(s, set)) return 'foil-complete';
+  return isSetComplete(s, set) ? 'completed' : null;
+}
+
+/** What a screen reader says for the set page's foil card. The building stays unnamed until it's won. */
+export function foilSetA11yLabel(
+  s: Pick<GameData, 'collection'>,
+  set: Pick<CardSet, 'items' | 'reward'>,
+): string {
+  const foils = `${foilCount(s, set)} of ${set.items.length} foils`;
+  if (!isFoilComplete(s, set)) return `Mystery building, locked, ${foils}`;
+  return `${set.reward.name}, unlocked, ${foils}. ${set.reward.flavor}`;
+}
+
 /**
  * Buildings and props the player owns but hasn't put in any city yet: the
  * City tab's badge. Paths are left out (2–4 tiles per card would pin the badge

@@ -136,6 +136,16 @@ describe('collectionStats', () => {
     expect(c.sets.filter((p) => p.complete)).toHaveLength(1);
     expect(c.foils).toBe(2);
     expect(c.packsOpened).toBe(7);
+    // Two foil bakeries are one of the set's 13 foils.
+    expect(cozy).toMatchObject({ foils: 1, badge: 'completed' });
+  });
+
+  it('gives a finished foil set its own badge', () => {
+    const s = initialData('2026-11-20');
+    s.collection = Object.fromEntries(cozyDowntown.items.map((i) => [i.id, { count: 1, foil: 1 }]));
+    s.collection[cozyDowntown.reward.id] = { count: 1, foil: 0 };
+    const cozy = collectionStats(s, PLAYABLE_SETS).sets.find((p) => p.id === 'cozy-downtown')!;
+    expect(cozy).toMatchObject({ collected: 13, total: 13, foils: 13, badge: 'foil-complete' });
   });
 
   it('counts the active city live and the others from the server', () => {
