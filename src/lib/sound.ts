@@ -6,7 +6,7 @@ import { FOIL_FX, REVEAL_FX } from '../logic/revealFx';
 
 /**
  * Short UI sounds: the pack opening's wrapper tear, reveal chimes, foil shimmer
- * and Legendary meter tick, and the City's build sounds.
+ * and payout, Legendary meter tick, and the City's build sounds.
  * Like `haptics.ts`: one switch kept outside React (the player's setting), every
  * call fire-and-forget, and any failure is silent. A missing sound must never
  * break the pack opening or the City.
@@ -26,6 +26,11 @@ const SOURCES = {
   'tear-grain-3': require('../../assets/sounds/tear-grain-3.wav'),
   'tear-open': require('../../assets/sounds/tear-open.wav'),
   'pity-tick': require('../../assets/sounds/pity-tick.wav'),
+  'payout-common': require('../../assets/sounds/payout-common.wav'),
+  'payout-uncommon': require('../../assets/sounds/payout-uncommon.wav'),
+  'payout-rare': require('../../assets/sounds/payout-rare.wav'),
+  'payout-epic': require('../../assets/sounds/payout-epic.wav'),
+  'payout-legendary': require('../../assets/sounds/payout-legendary.wav'),
   'build-place': require('../../assets/sounds/build-place.wav'),
   'build-tile-1': require('../../assets/sounds/build-tile-1.wav'),
   'build-tile-2': require('../../assets/sounds/build-tile-2.wav'),
@@ -46,6 +51,8 @@ let nextGrain = 0;
 let lastGrainAt = 0;
 let nextTile = 0;
 let ripple: ReturnType<typeof setTimeout>[] = [];
+/** The payout started last, until it's stopped. */
+let payout: SoundId | null = null;
 
 type ExpoAudio = typeof import('expo-audio');
 let audioModule: ExpoAudio | null | undefined;
@@ -95,14 +102,14 @@ function player(id: SoundId): AudioPlayer | null {
   }
 }
 
-/** From the start, at `volume`; restarts it if it's still playing. */
-function play(id: SoundId, volume: number) {
+/** From `fromMs`, at `volume`; restarts it if it's still playing. */
+function play(id: SoundId, volume: number, fromMs = 0) {
   if (!enabled) return;
   const p = player(id);
   if (!p) return;
   try {
     p.volume = volume;
-    p.seekTo(0).catch(() => {});
+    p.seekTo(fromMs / 1000).catch(() => {});
     p.play();
   } catch {
     // A sound is a bonus: never let it break the pack opening or the City.
@@ -110,9 +117,9 @@ function play(id: SoundId, volume: number) {
 }
 
 export const sound = {
-  /** Loads every sound so the first tear and reveal play without a delay. */
+  /** Loads the sounds so the first tear and reveal play without a delay; payouts wait for `preparePayout`. */
   preload: () => {
-    for (const id of Object.keys(SOURCES) as SoundId[]) player(id);
+    for (const id of Object.keys(SOURCES) as SoundId[]) if (!id.startsWith('payout-')) player(id);
   },
 
   /** The rarity's reveal chime. */
@@ -120,6 +127,35 @@ export const sound = {
 
   /** A foil card's own beat, over its rarity's chime. A next foil restarts it, so two never overlap. */
   foilShimmer: () => play('foil-shimmer', FOIL_FX.volume),
+
+  /**
+   * A foil's Wood pays out: the coin ticks and their ending are one track per rarity,
+   * timed like the logs (`logic/foilPayout.ts`), because each play call holds the JS
+   * thread and a call per tick fell behind the picture. `fromMs` skips the ticks.
+   */
+  payout: (rarity: Rarity, fromMs = 0) => {
+    payout = `payout-${rarity}`;
+    play(payout, 1, fromMs);
+  },
+
+  /**
+   * Loads the payouts of a pack's foils, once the pack is on screen: loading holds the
+   * JS thread, and all five with `preload` kept the pack away ~0.4 s longer.
+   */
+  preparePayout: (rarities: Iterable<Rarity>) => {
+    for (const r of rarities) player(`payout-${r}`);
+  },
+
+  /** The player moved on: cut it, so it can't run into the next card's chime. */
+  stopPayout: () => {
+    if (!payout) return;
+    try {
+      players[payout]?.pause();
+    } catch {
+      // already gone
+    }
+    payout = null;
+  },
 
   /**
    * One rip grain, called each time the tear line moves on under the finger, so the

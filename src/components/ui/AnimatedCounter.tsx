@@ -1,4 +1,4 @@
-import React, { memo, useEffect, useState } from "react";
+import React, { memo, useLayoutEffect, useMemo, useState } from "react";
 import { StyleSheet, Text, useWindowDimensions, View } from "react-native";
 import Animated, {
   FadeIn,
@@ -88,13 +88,19 @@ export const AnimatedCounter = memo(function AnimatedCounter({
   testID,
 }: AnimatedCounterProps) {
   const lineHeight = Math.round(size * 1.3);
-  const textStyle = {
-    fontFamily: WEIGHT[weight],
-    fontSize: size,
-    lineHeight,
-    color: color ?? TONE[tone],
-    includeFontPadding: false,
-  };
+  const ink = color ?? TONE[tone];
+  // Kept between renders so `Face` can skip: re-rendering every face of every wheel took
+  // ~300 ms per change on the emulator, too slow for a number that climbs in ticks (#186).
+  const textStyle = useMemo(
+    () => ({
+      fontFamily: WEIGHT[weight],
+      fontSize: size,
+      lineHeight,
+      color: ink,
+      includeFontPadding: false,
+    }),
+    [weight, size, lineHeight, ink],
+  );
   // The widest digit sets every column's width, so wheels don't wobble as faces change.
   // Both start from the player's font scale and are then measured: newer Android versions
   // scale big text less than small text, so the multiplier alone would cut the digits off.
@@ -196,7 +202,9 @@ function DigitWheel({
 }) {
   const pos = useSharedValue(target);
 
-  useEffect(() => {
+  // In the same commit that shows a gained place: a later effect left the old wheels
+  // standing next to it, so 988 → 1,005 read "1,988" while the JS thread was busy.
+  useLayoutEffect(() => {
     const from = pos.get();
     const diff = target - from;
     if (Math.abs(diff) > MAX_SPIN) {
@@ -226,7 +234,7 @@ function DigitWheel({
 
 const FACES = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9];
 
-function Face({
+const Face = memo(function Face({
   digit,
   pos,
   height,
@@ -251,7 +259,7 @@ function Face({
       <Text style={[textStyle, styles.center]}>{digit}</Text>
     </Animated.View>
   );
-}
+});
 
 const styles = StyleSheet.create({
   measure: { position: "absolute", opacity: 0 },
