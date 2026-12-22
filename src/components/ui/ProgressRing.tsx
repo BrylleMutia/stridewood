@@ -1,17 +1,26 @@
-import { Canvas, Path, Skia } from '@shopify/react-native-skia';
+import { BlurMask, Canvas, Circle, Group, Path, Skia, SweepGradient, vec, type SkPath } from '@shopify/react-native-skia';
 import React, { useEffect, useMemo } from 'react';
 import { View } from 'react-native';
-import { Easing, useSharedValue, withDelay, withTiming, type EasingFunction } from 'react-native-reanimated';
+import {
+  Easing,
+  useDerivedValue,
+  useSharedValue,
+  withDelay,
+  withTiming,
+  type EasingFunction,
+  type SharedValue,
+} from 'react-native-reanimated';
 
+import { ringLap } from '../../logic/ringLap';
 import { colors } from '../../theme/tokens';
 
-const clamp01 = (n: number) => Math.min(1, Math.max(0, n));
+const clamp = (n: number, max: number) => Math.min(max, Math.max(0, n));
 const EASE_OUT = Easing.out(Easing.cubic);
 
 interface Props {
   size: number;
   stroke?: number;
-  /** 0..1; values above 1 are shown as a full ring. */
+  /** 0..1; values above 1 are shown as a full ring, or as a second lap with `laps`. */
   progress: number;
   /** Where the ring stands on mount (default 0, so it fills from empty). */
   from?: number;
@@ -22,6 +31,11 @@ interface Props {
   easing?: EasingFunction;
   color?: string;
   track?: string;
+  /**
+   * [start, leading end] colours: a gradient ring whose second lap runs over the
+   * first once `progress` passes 1. Replaces `color`.
+   */
+  laps?: readonly [string, string];
   children?: React.ReactNode;
 }
 
@@ -36,6 +50,7 @@ export function ProgressRing({
   easing = EASE_OUT,
   color = colors.primary.DEFAULT,
   track = colors.line,
+  laps,
   children,
 }: Props) {
   const path = useMemo(() => {
@@ -46,19 +61,82 @@ export function ProgressRing({
     return p.build();
   }, [size, stroke]);
 
-  const end = useSharedValue(clamp01(from));
+  const max = laps ? 2 : 1;
+  const end = useSharedValue(clamp(from, max));
   useEffect(() => {
-    const ease = withTiming(clamp01(progress), { duration, easing });
+    const ease = withTiming(clamp(progress, max), { duration, easing });
     end.set(delay > 0 ? withDelay(delay, ease) : ease);
-  }, [progress, end, delay, duration, easing]);
+  }, [progress, max, end, delay, duration, easing]);
 
   return (
     <View style={{ width: size, height: size }} className="items-center justify-center">
       <Canvas style={{ position: 'absolute', width: size, height: size }}>
         <Path path={path} style="stroke" strokeWidth={stroke} color={track} />
-        <Path path={path} style="stroke" strokeWidth={stroke} strokeCap="round" color={color} start={0} end={end} />
+        {laps ? (
+          <Laps path={path} size={size} stroke={stroke} progress={end} colors={laps} />
+        ) : (
+          <Path path={path} style="stroke" strokeWidth={stroke} strokeCap="round" color={color} start={0} end={end} />
+        )}
       </Canvas>
       {children}
     </View>
+  );
+}
+
+/**
+ * One gradient for both laps: it stretches with the leading end until the ring
+ * is full, then turns with it, so nothing jumps at 100%.
+ */
+function Laps({
+  path,
+  size,
+  stroke,
+  progress,
+  colors: [tail, lead],
+}: {
+  path: SkPath;
+  size: number;
+  stroke: number;
+  progress: SharedValue<number>;
+  colors: readonly [string, string];
+}) {
+  const mid = size / 2;
+  const center = vec(mid, mid);
+  const inner = useMemo(
+    () => Skia.PathBuilder.Make().addCircle(mid, mid, mid - stroke).build(),
+    [mid, stroke],
+  );
+  const outer = useMemo(() => Skia.PathBuilder.Make().addCircle(mid, mid, mid).build(), [mid]);
+
+  const lap = useDerivedValue(() => ringLap(progress.value));
+  const fill = useDerivedValue(() => lap.value.fill);
+  const sweep = useDerivedValue(() => Math.max(1, lap.value.fill * 360));
+  const turn = useDerivedValue(() => [{ rotate: ((lap.value.turn - 90) * Math.PI) / 180 }]);
+  const head = useDerivedValue(() => [{ rotate: (lap.value.head * Math.PI) / 180 }]);
+  const shadow = useDerivedValue(() => lap.value.shadow);
+  const started = useDerivedValue(() => (progress.value > 0 ? 1 : 0));
+  // The gradient ends at the leading end, so the start's round cap would take that end's colour.
+  const startCap = useDerivedValue(() => (progress.value > 0 && progress.value < 1 ? 1 : 0));
+
+  return (
+    <>
+      <Path path={path} style="stroke" strokeWidth={stroke} strokeCap="round" start={0} end={fill}>
+        <SweepGradient c={center} colors={[tail, lead]} start={0} end={sweep} origin={center} transform={turn} />
+      </Path>
+      <Circle cx={mid} cy={stroke / 2} r={stroke / 2} color={tail} opacity={startCap} />
+      {/* The shadow falls ahead of the leading end, on the ring only. */}
+      <Group clip={outer}>
+        <Group clip={inner} invertClip>
+          <Group origin={center} transform={head} opacity={shadow}>
+            <Circle cx={mid + stroke * 0.4} cy={stroke / 2} r={stroke / 2} color="rgba(11,70,50,0.45)">
+              <BlurMask blur={stroke * 0.25} style="normal" />
+            </Circle>
+          </Group>
+        </Group>
+      </Group>
+      <Group origin={center} transform={head} opacity={started}>
+        <Circle cx={mid} cy={stroke / 2} r={stroke / 2} color={lead} />
+      </Group>
+    </>
   );
 }
