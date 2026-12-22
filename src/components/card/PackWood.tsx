@@ -27,7 +27,7 @@ import { WoodPill } from '../ui/kit';
 export interface Payout {
   rarity: Rarity;
   wood: number;
-  /** The card's Wood chip, in screen coordinates. */
+  /** Where the logs leave from (the card's Wood chip), in the same coordinates as `origin`. */
   from: Point;
   index: number;
   /** The card on top right now: once it isn't `index`, the player has moved on. */
@@ -42,6 +42,8 @@ const GROW_MS = 260;
 const SHRINK_MS = 300;
 /** Back to size this fast when the player moves on. */
 const CUT_MS = 120;
+/** A prize's pill fading in with its first Wood. */
+const SEEN_MS = 120;
 const EASE_OUT = Easing.out(Easing.cubic);
 /** Short enough for the digits to keep up with the ticks. */
 const ROLL_MS = 260;
@@ -53,9 +55,9 @@ const JACKPOT: readonly ChipPiece[] = [
 ];
 
 /**
- * The pack screen's Wood pill, which plays a foil's payout: it grows, logs
- * fly in from the card's chip, each landing ticks the number up, and an ending
- * sized to the prize closes it (`logic/foilPayout.ts`).
+ * The pack screen's Wood pill, which plays a foil's payout (and a finished foil set's,
+ * in `FoilSetUnlockedModal`): it grows, logs fly in from the card's chip, each landing
+ * ticks the number up, and an ending sized to the prize closes it (`logic/foilPayout.ts`).
  *
  * The UI thread's clock decides when a log has landed; the haptic and the number
  * follow from that, and the sound is one track with the same timing. The count
@@ -68,6 +70,7 @@ const JACKPOT: readonly ChipPiece[] = [
  */
 export const PackWood = memo(function PackWood({
   balance,
+  prize,
   payout,
   hasFoil,
   origin,
@@ -76,12 +79,17 @@ export const PackWood = memo(function PackWood({
 }: {
   /** The number without what `payout` is still paying. */
   balance: number;
+  /**
+   * The number is what was won, not the balance: "+1,000". The pill is laid out from the
+   * start (the logs aim at it) but unseen until the first one lands, so it never says "+0".
+   */
+  prize?: boolean;
   payout: Payout | null;
   /** The pack can pay out: its canvases are mounted ahead. */
   hasFoil: boolean;
-  /** Top-left of the row this pill sits in, on the screen. */
+  /** Top-left of the row this pill sits in, in the box the logs fly in (the screen, or the modal's). */
   origin: Point;
-  /** The screen's size. */
+  /** That box's size, from its top-left; the logs stay in it. */
   width: number;
   height: number;
 }) {
@@ -93,7 +101,11 @@ export const PackWood = memo(function PackWood({
   /** 0..1: how far the pill has grown. */
   const grow = useSharedValue(0);
   const burst = useSharedValue(0);
-  const grown = useAnimatedStyle(() => ({ transform: [{ scale: 1 + grow.value * (GROW - 1) }] }));
+  const seen = useSharedValue(prize && !balance ? 0 : 1);
+  const grown = useAnimatedStyle(() => ({
+    opacity: seen.value,
+    transform: [{ scale: 1 + grow.value * (GROW - 1) }],
+  }));
   /** The payout being played; a landing scheduled for an earlier one is ignored. */
   const playing = useRef<Payout | null>(null);
 
@@ -188,6 +200,11 @@ export const PackWood = memo(function PackWood({
   }, []);
 
   const arrived = payout && landed?.payout === payout ? landed.wood : 0;
+  const empty = !!prize && balance + arrived === 0;
+  useEffect(() => {
+    seen.set(withTiming(empty ? 0 : 1, { duration: SEEN_MS }));
+  }, [empty, seen]);
+
   return (
     <View onLayout={onLayout}>
       {/* Under the pill, so the logs slip in behind it. */}
@@ -196,7 +213,7 @@ export const PackWood = memo(function PackWood({
           <WoodFlight
             flight={flight}
             clock={clock}
-            style={[styles.over, { left: -left, top: -top, width, height: height / 2 }]}
+            style={[styles.over, { left: -left, top: -top, width, height }]}
           />
           <View
             style={[styles.over, { left: box.w / 2 - BURST / 2, top: box.h / 2 - BURST / 2, width: BURST, height: BURST }]}
@@ -206,8 +223,13 @@ export const PackWood = memo(function PackWood({
           </View>
         </>
       )}
-      <Animated.View style={grown}>
-        <WoodPill balance={balance + arrived} compact rollMs={payout && !reduceMotion ? ROLL_MS : undefined} />
+      <Animated.View style={grown} importantForAccessibility={empty ? 'no-hide-descendants' : 'auto'}>
+        <WoodPill
+          balance={balance + arrived}
+          prefix={prize ? '+' : undefined}
+          compact
+          rollMs={payout && !reduceMotion ? ROLL_MS : undefined}
+        />
       </Animated.View>
     </View>
   );

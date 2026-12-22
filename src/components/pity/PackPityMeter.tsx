@@ -15,6 +15,9 @@ import { DRAIN_END, PityMeter } from './PityMeter';
 const PIP_MS = 160;
 /** The gold sweep's trip across the meter. */
 const SWEEP_MS = 650;
+/** The line fades in, then is left alone long enough to read before `onDone`. */
+const LINE_MS = 220;
+const READ_MS = 600;
 const BAND_W = 34;
 const GOLD = RARITY_COLOR.legendary;
 
@@ -22,6 +25,8 @@ export interface PackPityMeterProps {
   pity: PackPity;
   /** When to start, from mount: the summary's deal (and a "Set complete!" confetti) go first. */
   delayMs: number;
+  /** The meter's story is told: nothing else in the summary moves after it. Keep it stable. */
+  onDone?: () => void;
   testID?: string;
 }
 
@@ -32,7 +37,7 @@ export interface PackPityMeterProps {
  * A line says what happened. Under reduced motion the meter and its line show their end
  * state at once; the ticks still play.
  */
-export const PackPityMeter = memo(function PackPityMeter({ pity, delayMs, testID }: PackPityMeterProps) {
+export const PackPityMeter = memo(function PackPityMeter({ pity, delayMs, onDone, testID }: PackPityMeterProps) {
   const story = useMemo(() => summaryPity(pity), [pity]);
   const [shown, setShown] = useState(REDUCE_MOTION ? story.end : pity.before.sinceLegendary);
   const drain = useSharedValue(0);
@@ -51,21 +56,23 @@ export const PackPityMeter = memo(function PackPityMeter({ pity, delayMs, testID
     });
     // The last pip's spring has mostly landed before the meter moves on.
     const stepped = delayMs + Math.max(0, story.steps.length - 1) * PIP_MS + (story.steps.length ? 320 : 0);
+    const told = stepped + (story.drains && !REDUCE_MOTION ? SWEEP_MS : 0);
     if (story.drains) {
       at(stepped, () => {
         haptic.medium();
         if (REDUCE_MOTION) return;
         drain.set(withTiming(DRAIN_END, { duration: SWEEP_MS, easing: Easing.inOut(Easing.quad) }));
       });
-      at(stepped + (REDUCE_MOTION ? 0 : SWEEP_MS), () => {
+      at(told, () => {
         if (!REDUCE_MOTION) setShown(0);
-        line.set(withTiming(1, { duration: 220 }));
+        line.set(withTiming(1, { duration: LINE_MS }));
       });
     } else {
-      at(stepped, () => line.set(withTiming(1, { duration: 220 })));
+      at(told, () => line.set(withTiming(1, { duration: LINE_MS })));
     }
+    if (onDone) at(told + LINE_MS + READ_MS, onDone);
     return () => timers.forEach(clearTimeout);
-  }, [story, delayMs, drain, line]);
+  }, [story, delayMs, onDone, drain, line]);
 
   const meterPity = useMemo(() => ({ sinceLegendary: shown, sinceEpic: pity.after.sinceEpic }), [shown, pity]);
   const bandStyle = useAnimatedStyle(() => {
