@@ -20,6 +20,17 @@ tags:
 - assertVisible:
     id: pity-meter
 - takeScreenshot: 03-set-detail
+# Drop rates popover: opens above the % button, Back closes it (#196). Dragging inside
+# it scrolls only when it's taller than the screen (large text): checked by hand.
+- tapOn:
+    id: toggle-odds
+    retryTapIfNoChange: false
+- assertVisible:
+    id: odds-next-pack
+- takeScreenshot: 03-drop-rates
+- back
+- assertNotVisible:
+    id: odds-next-pack
 - tapOn:
     id: buy-pack
     retryTapIfNoChange: false
