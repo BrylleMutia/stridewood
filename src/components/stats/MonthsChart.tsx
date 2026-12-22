@@ -115,11 +115,11 @@ export function MonthsChart({ months }: Props) {
         accessible
         accessibilityLabel={`${sel ? monthTitle(sel) : `Last ${bars.length} months`}, ${formatNumber(sel ? sel.steps : total)} steps`}
       >
-        <AppText tone="soft" className="text-xs" numberOfLines={1} testID="stats-months-label">
+        <AppText tone="soft" className="text-xs" testID="stats-months-label">
           {sel ? monthTitle(sel) : `Last ${bars.length} months`}
         </AppText>
         <AnimatedCounter value={sel ? sel.steps : total} size={24} accessible={false} testID="stats-months-value" />
-        <AppText tone="soft" className="text-xs" numberOfLines={1}>
+        <AppText tone="soft" className="text-xs">
           {sel ? (sel.current ? 'Steps so far this month' : 'Steps that month') : 'Tap a month to see its steps'}
         </AppText>
       </View>
