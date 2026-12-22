@@ -4,11 +4,13 @@ import React, { useState } from 'react';
 import { View } from 'react-native';
 
 import { CityMap } from '../../components/city/CityMap';
+import { FoilSetCard } from '../../components/foil/FoilSetCard';
 import { ItemArt } from '../../components/items/ItemArt';
 import { PityMeter } from '../../components/pity/PityMeter';
 import { AnimatedCounter } from '../../components/ui/AnimatedCounter';
 import { AppText } from '../../components/ui/AppText';
 import { DeleteButton } from '../../components/ui/DeleteButton';
+import { GlowTag } from '../../components/ui/GlowTag';
 import { Card, IconButton, SectionHeader } from '../../components/ui/kit';
 import { NotificationBell } from '../../components/ui/NotificationBell';
 import { PasswordInput } from '../../components/ui/PasswordInput';
@@ -17,7 +19,7 @@ import { Tap } from '../../components/ui/Tap';
 import { toast } from '../../components/ui/toast';
 import { footprintLabel } from '../../data/items';
 import { PLAYABLE_SETS } from '../../data/sets';
-import type { Placed } from '../../state/gameLogic';
+import type { GameData, Placed } from '../../state/gameLogic';
 import { colors } from '../../theme/tokens';
 
 /** The Legendary meter's states, drawn from fixed counts so none of them needs real packs. */
@@ -29,7 +31,7 @@ const PITY_STATES = [
   { label: 'Legendary due', sinceLegendary: 11, sinceEpic: 4 },
 ] as const;
 
-/** The sets' foil rewards: nothing can earn them yet, so this page is where they can be seen. */
+/** The sets' foil rewards: earning one takes about 46 packs, so this page is where to check them. */
 const REWARDS = PLAYABLE_SETS.map((set) => set.reward);
 const REWARD_ART = 140;
 /** A made-up lawn with all three on it, next to a lamp post for scale. */
@@ -39,6 +41,15 @@ const REWARD_CITY: Placed[] = [
   { itemId: 'starlight-steamer', x: 4, y: 1 },
   { itemId: 'lantern-lake', x: 3, y: 5 },
   { itemId: 'lamp-post', x: 1, y: 5 },
+];
+/** The set page's foil card, from made-up collections: a real one takes dozens of packs to fill. */
+const FOIL_SET = PLAYABLE_SETS[0];
+const withFoils = (n: number): GameData['collection'] =>
+  Object.fromEntries(FOIL_SET.items.slice(0, n).map((i) => [i.id, { count: 1, foil: 1 }]));
+const FOIL_CARDS: { key: string; collection: GameData['collection'] }[] = [
+  { key: 'locked', collection: withFoils(4) },
+  { key: 'nearly', collection: withFoils(12) },
+  { key: 'earned', collection: { ...withFoils(13), [FOIL_SET.reward.id]: { count: 1, foil: 0 } } },
 ];
 const ignore = () => {};
 
@@ -146,6 +157,19 @@ export default function ComponentGallery() {
           </View>
         ))}
       </Card>
+
+      <View className="mt-7">
+        <SectionHeader title="Foil set card" />
+      </View>
+      <View style={{ gap: 12 }} testID="gallery-foil-sets">
+        {FOIL_CARDS.map((c) => (
+          <FoilSetCard key={c.key} set={FOIL_SET} collection={c.collection} testID={`gallery-foil-${c.key}`} />
+        ))}
+        <View className="flex-row" style={{ gap: 10 }}>
+          <GlowTag variant="completed" />
+          <GlowTag variant="foil-complete" />
+        </View>
+      </View>
 
       <View className="mt-7">
         <SectionHeader title="Foil rewards" />
