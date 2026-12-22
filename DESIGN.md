@@ -135,6 +135,7 @@ Reuse the kit (`src/components/ui/`) before making anything new; new shared UI g
 | Progress to a goal | `ProgressRing` | Track `primary.soft`, arc `primary` (`primary.dark` when met). The daily goal's ring (`GoalRing`: Home's steps card and the goal popup) alone uses `laps`: a `primary.dark` to `primary.light` gradient whose second lap overlaps past the goal |
 | Animated numbers | `AnimatedCounter` | Odometer for balances and totals |
 | Destructive confirm | `DeleteButton` | Confirms in place |
+| A label on artwork | `GlowTag` | `new` orange, `completed` green, `foil-complete` `sky` with ink text and the four-point star (foil's mark everywhere), Legendary meter tags gold. One badge per set: `foil-complete` replaces `completed` |
 | Feedback | `toast()` | `<Toaster />` is mounted once in the root layout |
 | Tooltip / menu | `Popover` | Above its trigger, caret on the trigger's centre |
 

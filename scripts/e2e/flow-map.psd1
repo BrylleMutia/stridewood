@@ -36,6 +36,7 @@
     @{ Glob = 'src/data/**'; Tags = 'shop,pack,city' }
     @{ Glob = 'src/components/ui/{Carousel,GlowTag}.tsx'; Tags = 'shop' }
     @{ Glob = 'src/components/pity/**'; Tags = 'shop,pack' }
+    @{ Glob = 'src/components/foil/**'; Tags = 'shop,components' }
 
     # City.
     @{ Glob = 'src/app/(tabs)/city.tsx'; Tags = 'city' }

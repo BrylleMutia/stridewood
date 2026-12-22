@@ -191,7 +191,7 @@ export default function StatsScreen() {
               key={set.id}
               className={`py-3.5 ${i < coll.sets.length - 1 ? 'border-b border-line' : ''}`}
               accessible
-              accessibilityLabel={`${set.name}, ${set.collected} of ${set.total}${set.complete ? ', completed' : ''}`}
+              accessibilityLabel={`${set.name}, ${set.collected} of ${set.total}${set.complete ? ', completed' : ''}, ${set.foils} of ${set.total} foils`}
               testID={`stats-set-${set.id}`}
             >
               <View className="flex-row items-center justify-between">
@@ -200,9 +200,9 @@ export default function StatsScreen() {
                 </AppText>
                 <View className="flex-row items-center ml-2" style={{ gap: 8 }}>
                   {/* The row's label already says "completed"; the tag is its own stop otherwise. */}
-                  {set.complete && (
+                  {set.badge && (
                     <View importantForAccessibility="no-hide-descendants">
-                      <GlowTag variant="completed" testID={`stats-set-complete-${set.id}`} />
+                      <GlowTag variant={set.badge} testID={`stats-set-${set.badge}-${set.id}`} />
                     </View>
                   )}
                   <AppText tone="soft" className="text-xs">
@@ -211,6 +211,9 @@ export default function StatsScreen() {
                 </View>
               </View>
               <ProgressBar pct={set.total ? set.collected / set.total : 0} className="mt-2" />
+              <AppText tone="soft" className="text-xs mt-1.5" testID={`stats-set-foils-${set.id}`}>
+                Foils {set.foils} of {set.total}
+              </AppText>
             </View>
           ))}
         </Card>

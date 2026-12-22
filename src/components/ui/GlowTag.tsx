@@ -1,4 +1,4 @@
-import { Feather } from '@expo/vector-icons';
+import { Feather, MaterialCommunityIcons } from '@expo/vector-icons';
 import React, { useEffect, useState } from 'react';
 import { View } from 'react-native';
 import Animated, {
@@ -17,10 +17,17 @@ import { RARITY_COLOR } from '../../data/rarity';
 import { colors } from '../../theme/tokens';
 import { AppText } from './AppText';
 
-// Gold takes ink text: white on legendary gold is too faint at this size.
+// Gold and sky take ink text: white on them is too faint at this size.
 const VARIANTS = {
   new: { label: 'NEW', a11y: 'New', color: colors.accent.DEFAULT, ink: false, icon: null },
   completed: { label: 'COMPLETED', a11y: 'Completed', color: colors.primary.DEFAULT, ink: false, icon: 'check' as const },
+  'foil-complete': {
+    label: 'ALL FOILS',
+    a11y: 'Foil set complete',
+    color: colors.sky.DEFAULT,
+    ink: true,
+    icon: 'foil' as const,
+  },
   soon: { label: 'LEGENDARY SOON', a11y: 'Legendary soon', color: RARITY_COLOR.legendary.main, ink: true, icon: null },
   guaranteed: {
     label: 'GUARANTEED',
@@ -65,7 +72,7 @@ export interface GlowTagProps {
 /**
  * A small label chip that catches the eye on artwork: a halo in its own colour breathes out
  * of it and a light sheen sweeps across every few seconds. `new` is orange, `completed` green
- * with a tick, `soon` and `guaranteed` (the Legendary meter) gold, and the sealed pack's
+ * with a tick, `foil-complete` sky with the foil mark's star, `soon` and `guaranteed` (the Legendary meter) gold, and the sealed pack's
  * `guaranteed-legendary` (gold) / `guaranteed-epic` (purple). Reduced motion keeps a still halo and drops the sheen.
  */
 export function GlowTag({ variant, testID }: GlowTagProps) {
@@ -124,7 +131,11 @@ export function GlowTag({ variant, testID }: GlowTagProps) {
         style={{ minHeight: MIN_H, backgroundColor: v.color, gap: 3 }}
         onLayout={(e) => setW(e.nativeEvent.layout.width)}
       >
-        {v.icon && <Feather name={v.icon} size={11} color={v.ink ? colors.ink.DEFAULT : colors.card} />}
+        {v.icon === 'foil' ? (
+          <MaterialCommunityIcons name="star-four-points" size={11} color={colors.ink.DEFAULT} />
+        ) : (
+          v.icon && <Feather name={v.icon} size={11} color={v.ink ? colors.ink.DEFAULT : colors.card} />
+        )}
         <AppText
           weight="heavy"
           tone={v.ink ? 'ink' : 'white'}

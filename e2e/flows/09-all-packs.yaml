@@ -44,6 +44,19 @@ tags:
     id: set-collected-count
     text: "([1-9]|1[0-3]) of 13 collected"
 - takeScreenshot: 09-set-owned
+# Under it, the foil card: the count, and the building still a mystery. A test
+# player never has all 13 foils (~46 packs); the gallery (06) shows that state.
+- scrollUntilVisible:
+    element:
+      id: foil-set
+    direction: DOWN
+    centerElement: true
+- assertVisible:
+    id: foil-set-count
+    text: "Foils ([0-9]|1[0-2]) of 13"
+- assertVisible: "\\?\\?\\?"
+- assertNotVisible: "Lantern Lake"
+- takeScreenshot: 09-foil-set
 # The back button stays on screen when the page is scrolled down (#179). The
 # count is already in view on a tall phone, so scroll to the end explicitly.
 - swipe:

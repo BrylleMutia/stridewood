@@ -22,7 +22,7 @@ import {
   type SetListing,
 } from '../../data/sets';
 import { pityOf, shopPityTag, type PityBySet } from '../../logic/pity';
-import { collectedCount, isSetComplete } from '../../state/gameLogic';
+import { collectedCount, setBadge } from '../../state/gameLogic';
 import { useGameStore } from '../../state/useGameStore';
 import { cardShadow, colors } from '../../theme/tokens';
 
@@ -137,7 +137,7 @@ function FeaturedCarousel({ estimatedWidth }: { estimatedWidth: number }) {
           <FeaturedSlide
             listing={FEATURED[i]}
             height={height}
-            complete={!!FEATURED[i].set && isSetComplete({ collection }, FEATURED[i].set)}
+            badge={FEATURED[i].set ? setBadge({ collection }, FEATURED[i].set) : null}
             // "New" to this player: nothing pulled from the set yet. A tag on every
             // slide forever stopped meaning anything.
             fresh={!!FEATURED[i].set && collectedCount({ collection }, FEATURED[i].set) === 0}
@@ -151,14 +151,15 @@ function FeaturedCarousel({ estimatedWidth }: { estimatedWidth: number }) {
 function FeaturedSlide({
   listing,
   height,
-  complete,
+  badge,
   fresh,
 }: {
   listing: SetListing;
   height: number;
-  complete: boolean;
+  badge: ReturnType<typeof setBadge>;
   fresh: boolean;
 }) {
+  const tag = badge ?? (fresh ? 'new' : null);
   return (
     <Tap
       onPress={() => router.push(`/set/${listing.id}`)}
@@ -168,9 +169,9 @@ function FeaturedSlide({
     >
       {/* Explicit height: a required image otherwise renders at its file's pixel size. */}
       <Image source={listing.shopBanner} resizeMode="cover" style={{ width: '100%', height }} accessibilityIgnoresInvertColors />
-      {(complete || fresh) && (
+      {tag && (
         <View className="absolute" style={{ top: 10, left: 10 }}>
-          <GlowTag variant={complete ? 'completed' : 'new'} testID={`featured-${listing.id}-${complete ? 'completed' : 'new'}`} />
+          <GlowTag variant={tag} testID={`featured-${listing.id}-${tag}`} />
         </View>
       )}
       {/* A slim, see-through bar over the plain ground at the bottom of each scene. */}

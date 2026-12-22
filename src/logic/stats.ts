@@ -3,10 +3,12 @@ import type { CardSet } from '../data/sets/types';
 import {
   activeCityOf,
   collectedCount,
+  foilCount,
   foilsOwned,
   isSetComplete,
   lotsCovered,
   recentDays,
+  setBadge,
   weekSummary,
   type DayData,
   type DayStat,
@@ -147,6 +149,9 @@ export interface SetProgress {
   collected: number;
   total: number;
   complete: boolean;
+  /** Different foils of the set, out of `total`. */
+  foils: number;
+  badge: ReturnType<typeof setBadge>;
 }
 
 export interface CollectionStats {
@@ -164,7 +169,7 @@ export interface CollectionStats {
 
 export function collectionStats(
   s: Pick<GameData, 'collection' | 'packsOpened' | 'city' | 'cities' | 'activeCityId'>,
-  sets: readonly Pick<CardSet, 'id' | 'name' | 'items'>[],
+  sets: readonly Pick<CardSet, 'id' | 'name' | 'items' | 'reward'>[],
 ): CollectionStats {
   const progress = sets.map((set) => ({
     id: set.id,
@@ -172,6 +177,8 @@ export function collectionStats(
     collected: collectedCount(s, set),
     total: set.items.length,
     complete: isSetComplete(s, set),
+    foils: foilCount(s, set),
+    badge: setBadge(s, set),
   }));
   // The active city is counted from its live objects (an offline placement shows at
   // once); the others from the server's last count.

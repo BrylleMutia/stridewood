@@ -41,6 +41,7 @@ import {
   streak,
   uniqueOwned,
   foilCount,
+  foilSetA11yLabel,
   isFoilComplete,
   walkGraph,
   goalCelebrationDue,
@@ -71,6 +72,7 @@ import {
   ownedFirst,
   ownedLabel,
   type CitySide,
+  setBadge,
 } from './gameLogic';
 import { getItem } from '../data/items';
 import { cozyDowntown } from '../data/sets/cozyDowntown';
@@ -298,6 +300,24 @@ describe('collection and city', () => {
       expect(isFoilComplete({ collection: { [reward.id]: { count: 1, foil: 0 } } }, cozyDowntown)).toBe(true);
       expect(isFoilComplete({ collection: { [reward.id]: { count: 0, foil: 0 } } }, cozyDowntown)).toBe(false);
       expect(isFoilComplete({ collection: { 'lantern-lake': { count: 1, foil: 0 } } }, cozyDowntown)).toBe(false);
+    });
+
+    it('wears one badge: every foil outranks every item', () => {
+      const noFoils = Object.fromEntries(items.map((i) => [i.id, { count: 1, foil: 0 }]));
+      expect(setBadge(initialData(), cozyDowntown)).toBeNull();
+      expect(setBadge({ collection: noFoils }, cozyDowntown)).toBe('completed');
+      expect(setBadge({ collection: everyFoil }, cozyDowntown)).toBe('completed');
+      const won = { ...everyFoil, [reward.id]: { count: 1, foil: 0 } };
+      expect(setBadge({ collection: won }, cozyDowntown)).toBe('foil-complete');
+    });
+
+    it('never names the building before it is won', () => {
+      expect(foilSetA11yLabel(owned, cozyDowntown)).toBe('Mystery building, locked, 1 of 13 foils');
+      expect(foilSetA11yLabel({ collection: everyFoil }, cozyDowntown)).not.toContain(reward.name);
+      const won = { ...everyFoil, [reward.id]: { count: 1, foil: 0 } };
+      expect(foilSetA11yLabel({ collection: won }, cozyDowntown)).toBe(
+        `Golden Carousel, unlocked, 13 of 13 foils. ${reward.flavor}`,
+      );
     });
 
     it('leaves the building out of "N collected"', () => {

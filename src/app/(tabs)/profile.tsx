@@ -1,4 +1,4 @@
-import { Feather } from '@expo/vector-icons';
+import { Feather, MaterialCommunityIcons } from '@expo/vector-icons';
 import { Canvas } from '@shopify/react-native-skia';
 import { router } from 'expo-router';
 import React, { useMemo } from 'react';
@@ -19,7 +19,7 @@ import { RARITY_COLOR } from '../../data/rarity';
 import { PLAYABLE_SETS } from '../../data/sets';
 import { formatReminderTime } from '../../logic/reminders';
 import { levelProgress } from '../../logic/stats';
-import { foilsOwned, streak, uniqueOwned } from '../../state/gameLogic';
+import { foilCount, foilsOwned, isFoilComplete, streak, uniqueOwned } from '../../state/gameLogic';
 import { useGameStore } from '../../state/useGameStore';
 import { cardShadow, colors } from '../../theme/tokens';
 
@@ -168,15 +168,42 @@ export default function ProfileScreen() {
       {PLAYABLE_SETS.map((set, setIndex) => (
         <Card key={set.id} className={`p-3 ${setIndex > 0 ? 'mt-3' : ''}`}>
           {/* One grid per set, rarest first */}
-          <View className="flex-row items-center justify-between px-1 mb-2.5">
+          {/* Wraps: with large text the counts go under the name instead of breaking it mid-word. */}
+          <View className="flex-row flex-wrap items-center justify-between px-1 mb-2.5" style={{ columnGap: 8 }}>
             <AppText weight="strong" className="text-sm">
               {set.name}
             </AppText>
-            <AppText tone="soft" className="text-xs" testID={`collection-count-${set.id}`}>
-              {set.items.filter((i) => (s.collection[i.id]?.count ?? 0) > 0).length}/{set.items.length}
-            </AppText>
+            <View className="flex-row items-center" style={{ gap: 10 }}>
+              <View
+                className="flex-row items-center"
+                accessible
+                accessibilityLabel={`${foilCount(s, set)} of ${set.items.length} foils`}
+              >
+                <MaterialCommunityIcons name="star-four-points" size={11} color={colors.sky.dark} />
+                <AppText tone="soft" className="text-xs ml-1" testID={`collection-foils-${set.id}`}>
+                  {foilCount(s, set)}/{set.items.length} foils
+                </AppText>
+              </View>
+              <AppText tone="soft" className="text-xs" testID={`collection-count-${set.id}`}>
+                {set.items.filter((i) => (s.collection[i.id]?.count ?? 0) > 0).length}/{set.items.length}
+              </AppText>
+            </View>
           </View>
           <View className="flex-row flex-wrap justify-center" style={{ gap: GRID_GAP }}>
+            {/* The foil reward shows only once it's won: the set page is where it's a mystery to chase. */}
+            {isFoilComplete(s, set) && (
+              <View
+                className="rounded-chip items-center justify-center"
+                style={{ width: tile, height: tile, backgroundColor: colors.sky.soft }}
+                accessible
+                accessibilityLabel={`${set.reward.name}, foil set reward`}
+                testID={`collection-reward-${set.id}`}
+              >
+                <Canvas style={{ width: tile, height: tile }}>
+                  <ItemArt id={set.reward.id} x={4} y={4} width={tile - 8} height={tile - 8} />
+                </Canvas>
+              </View>
+            )}
             {[...set.items].reverse().map((item) => {
               const have = s.collection[item.id]?.count ?? 0;
               return (

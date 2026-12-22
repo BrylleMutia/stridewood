@@ -1,6 +1,6 @@
 # UI component gallery (Profile -> Testing -> UI components): counter,
-# toasts, notification bell, delete button, Legendary meter, foil rewards and
-# password input.
+# toasts, notification bell, delete button, Legendary meter, foil set card,
+# foil rewards and password input.
 appId: host.exp.exponent
 tags:
   - components
@@ -92,6 +92,15 @@ tags:
     centerElement: true
 - takeScreenshot: 06-pity
 
+# The set page's foil card: locked, nearly done, earned.
+- scrollUntilVisible:
+    element:
+      id: gallery-foil-earned
+    centerElement: true
+- assertVisible: "Foils 12 of 13"
+- assertVisible: "Golden Carousel"
+- takeScreenshot: 06-foil-sets
+
 # Foil rewards: in colour and as silhouettes, then standing in a city (3D and top view).
 - scrollUntilVisible:
     element:
@@ -113,18 +122,22 @@ tags:
     id: gallery-password
 - inputText: "WalkingCity7!"
 - hideKeyboard
-- assertVisible: "Strong"
+# The meter sits under the field, which can stop at the bottom edge.
+- scrollUntilVisible:
+    element: "Strong"
 - tapOn:
     id: gallery-password-eye
     retryTapIfNoChange: false
 - assertVisible: "WalkingCity7!"
 - takeScreenshot: 06-password
 
-# The back button scrolls with the page: bring it back into view first.
+# The back button scrolls with the page: bring it back into view first. The page
+# is long: the default 20 s ends just as its top arrives.
 - scrollUntilVisible:
     element:
       id: gallery-back
     direction: UP
+    timeout: 60000
 - tapOn:
     id: gallery-back
 - assertVisible:
