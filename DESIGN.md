@@ -26,7 +26,7 @@ in a component; add a token instead.
 | `canvas` | `#F4FBF8` | Screen background |
 | `card` | `#FFFFFF` | Cards, pills, inputs, the tab bar |
 | `mint` / `mint.soft` / `mint.deep` | `#C9F2E3` / `#E6F8F0` / `#A5E6CF` | Brand mint panels, empty ring tracks, bars |
-| `primary` / `.dark` / `.soft` | `#2EC38F` / `#1FA676` / `#D7F5E9` | Filled buttons, progress, success. `.dark` for green text/icons and thin strokes on white (≥3:1); `.soft` for tinted tiles and chips |
+| `primary` / `.dark` / `.light` / `.soft` | `#2EC38F` / `#1FA676` / `#4FDCAA` / `#D7F5E9` | Filled buttons, progress, success. `.dark` for green text/icons and thin strokes on white (≥3:1); `.light` only as the leading end of Home's ring gradient; `.soft` for tinted tiles and chips |
 | `accent` / `.dark` / `.soft` | `#FF8A3C` / `#F0711F` / `#FFE9D9` | The one action to take (arrow, price tag), unread dots, streak flame |
 | `ink` / `ink.soft` | `#2B2E4A` / `#5B6078` | Headings and numbers / secondary text |
 | `muted` | `#9AA0B4` | Hints, placeholders, disabled |
@@ -132,7 +132,7 @@ Reuse the kit (`src/components/ui/`) before making anything new; new shared UI g
 | Section title + right side | `SectionHeader` | `action` for a link, or `right` for a status chip (e.g. Home's streak) |
 | Stats side by side | `StatTile` | Soft tint, white icon chip, number + unit on one line, `soft` label |
 | Wood balance | `WoodPill` | Tappable with `onPress`; `canBuy` adds the shopping-bag cue |
-| Progress to a goal | `ProgressRing` | Track `primary.soft`, arc `primary` (`primary.dark` when met) |
+| Progress to a goal | `ProgressRing` | Track `primary.soft`, arc `primary` (`primary.dark` when met). Home's steps ring alone uses `laps`: a `primary.dark` to `primary.light` gradient whose second lap overlaps past the goal |
 | Animated numbers | `AnimatedCounter` | Odometer for balances and totals |
 | Destructive confirm | `DeleteButton` | Confirms in place |
 | Feedback | `toast()` | `<Toaster />` is mounted once in the root layout |

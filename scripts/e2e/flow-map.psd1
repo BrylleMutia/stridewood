@@ -48,7 +48,7 @@
     @{ Glob = 'src/app/(tabs)/index.tsx'; Tags = 'home' }
     @{ Glob = 'src/components/{home,wood,mascot}/**'; Tags = 'home' }
     @{ Glob = 'src/state/{useStepTracker,stepResync}.ts'; Tags = 'home' }
-    @{ Glob = 'src/logic/{dailySteps,pullRefresh}.ts'; Tags = 'home' }
+    @{ Glob = 'src/logic/{dailySteps,pullRefresh,ringLap}.ts'; Tags = 'home' }
     @{ Glob = 'src/lib/healthSteps.ts'; Tags = 'home' }
     @{ Glob = 'src/components/ui/{PullToRefresh,AnimatedCounter,ProgressRing}.tsx'; Tags = 'home' }
 
