@@ -1,5 +1,16 @@
-import { BlurMask, Canvas, Circle, Group, Path, Skia, SweepGradient, vec, type SkPath } from '@shopify/react-native-skia';
-import React, { useEffect, useMemo } from 'react';
+import {
+  BlurMask,
+  Canvas,
+  Circle,
+  Group,
+  Path,
+  Skia,
+  SweepGradient,
+  vec,
+  type CanvasRef,
+  type SkPath,
+} from '@shopify/react-native-skia';
+import React, { useEffect, useMemo, useRef, type RefObject } from 'react';
 import { View } from 'react-native';
 import {
   Easing,
@@ -13,6 +24,7 @@ import {
 
 import { ringLap } from '../../logic/ringLap';
 import { colors } from '../../theme/tokens';
+import { CanvasRecorded, useCanvasReady } from '../effects/useCanvasReady';
 
 const clamp = (n: number, max: number) => Math.min(max, Math.max(0, n));
 const EASE_OUT = Easing.out(Easing.cubic);
@@ -36,6 +48,8 @@ interface Props {
    * first once `progress` passes 1. Replaces `color`.
    */
   laps?: readonly [string, string];
+  /** Set to 1 once the ring is really on screen (see useCanvasReady), for a fill that must be seen from its start. */
+  drawn?: SharedValue<number>;
   children?: React.ReactNode;
 }
 
@@ -51,8 +65,10 @@ export function ProgressRing({
   color = colors.primary.DEFAULT,
   track = colors.line,
   laps,
+  drawn,
   children,
 }: Props) {
+  const canvas = useRef<CanvasRef>(null);
   const path = useMemo(() => {
     const r = (size - stroke) / 2;
     const p = Skia.PathBuilder.Make();
@@ -70,17 +86,24 @@ export function ProgressRing({
 
   return (
     <View style={{ width: size, height: size }} className="items-center justify-center">
-      <Canvas style={{ position: 'absolute', width: size, height: size }}>
+      <Canvas ref={canvas} style={{ position: 'absolute', width: size, height: size }}>
         <Path path={path} style="stroke" strokeWidth={stroke} color={track} />
         {laps ? (
           <Laps path={path} size={size} stroke={stroke} progress={end} colors={laps} />
         ) : (
           <Path path={path} style="stroke" strokeWidth={stroke} strokeCap="round" color={color} start={0} end={end} />
         )}
+        {drawn && <ReportDrawn canvas={canvas} drawn={drawn} />}
       </Canvas>
       {children}
     </View>
   );
+}
+
+/** Draws nothing. Its own component, so rings nobody waits for don't run the per-frame check. */
+function ReportDrawn({ canvas, drawn }: { canvas: RefObject<CanvasRef | null>; drawn: SharedValue<number> }) {
+  const recorded = useCanvasReady(canvas, drawn);
+  return <CanvasRecorded recorded={recorded} />;
 }
 
 /**
