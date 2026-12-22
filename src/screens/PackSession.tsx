@@ -1,5 +1,5 @@
 import { Feather } from '@expo/vector-icons';
-import React, { memo, useCallback, useEffect, useMemo, useState } from 'react';
+import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import Animated, {
   Easing,
@@ -44,9 +44,10 @@ import { GlowTag } from '../components/ui/GlowTag';
 import { PillButton, formatNumber } from '../components/ui/kit';
 import { haptic } from '../lib/haptics';
 import { sound } from '../lib/sound';
+import { foilSummary, revealA11yLabel, type FoilsShown } from '../logic/foilReveal';
 import { rarityFlags, type PackCard } from '../logic/openPack';
 import { nextPackGuarantee } from '../logic/pity';
-import { REVEAL_FX, teaseFor, trembleAt } from '../logic/revealFx';
+import { FOIL_FX, REVEAL_FX, foilBeatAt, teaseFor, trembleAt } from '../logic/revealFx';
 import type { PackNews } from '../state/gameLogic';
 import { entrance, fadeIn, popIn } from '../theme/motion';
 import { cardShadow, colors, fonts } from '../theme/tokens';
@@ -71,6 +72,8 @@ interface Props {
   news?: PackNews;
   /** Every phase change, so the screen knows whether closing skips the reveal. */
   onPhase?: (phase: Phase) => void;
+  /** More of the pack's foil Wood may show (the header hides the rest, see `hiddenFoilWood`). */
+  onFoilsShown?: (shown: FoilsShown) => void;
 }
 
 export type Phase = 'sealed' | 'opened' | 'reveal' | 'done';
@@ -91,11 +94,6 @@ const LABEL_POP = new Keyframe({
 }).duration(260);
 const LABEL_FADE = FadeIn.duration(180);
 
-/** What a screen reader says for the card on top: "Ferris Wheel, legendary, foil". */
-function revealA11yLabel(card: PackCard): string {
-  return [card.item.name, card.rarity, card.foil && 'foil'].filter(Boolean).join(', ');
-}
-
 /** The "Set complete!" confetti's run; the Legendary meter waits for it (#123). */
 const COMPLETE_MS = 1000;
 
@@ -105,7 +103,11 @@ const HUD_SPACE = 110;
 const TEAR_HINT_DELAY_MS = 5000;
 const CONFETTI = [colors.primary.DEFAULT, colors.accent.DEFAULT, colors.sky.DEFAULT, colors.butter.deep, colors.petal.deep];
 
-function useLayout(width: number, height: number, count: number) {
+/** Height of the summary's text and buttons above the safe area, and of its foil line. */
+const SUMMARY_SPACE = 260;
+const FOIL_LINE_SPACE = 20;
+
+function useLayout(width: number, height: number, count: number, summaryTop: number, topInset: number) {
   return useMemo(() => {
     const cy = height / 2;
     // Big pack (~70% of the width), centred while sealed. Room for the torn flap
@@ -125,14 +127,17 @@ function useLayout(width: number, height: number, count: number) {
     const mh = cardH * miniScale;
     const gap = 10;
     const perRow = 3;
+    const rows = Math.ceil(count / perRow);
+    const gridH = rows * mh + (rows - 1) * gap;
+    // A little above the middle; on a short phone, up as far as the text under it needs.
+    const gridDy = Math.max(topInset + 8 + gridH / 2 - cy, Math.min(-height * 0.03, summaryTop - 12 - gridH / 2 - cy));
     const slots = Array.from({ length: count }, (_, i) => {
       const row = Math.floor(i / perRow);
       const inRow = Math.min(perRow, count - row * perRow);
       const col = i - row * perRow;
-      const rows = Math.ceil(count / perRow);
       return {
         x: (col - (inRow - 1) / 2) * (mw + gap),
-        y: (row - (rows - 1) / 2) * (mh + gap) - height * 0.03,
+        y: (row - (rows - 1) / 2) * (mh + gap) + gridDy,
       };
     });
 
@@ -148,7 +153,7 @@ function useLayout(width: number, height: number, count: number) {
       slots,
     };
     return { geo, packTop, stack };
-  }, [width, height, count]);
+  }, [width, height, count, summaryTop, topInset]);
 }
 
 /**
@@ -168,8 +173,11 @@ export const PackSession = memo(function PackSession({
   nextPackSteps,
   news,
   onPhase,
+  onFoilsShown,
 }: Props) {
-  const { geo, packTop, stack } = useLayout(width, height, cards.length);
+  const foilLine = news ? foilSummary(cards, news.foil, news.total) : null;
+  const summaryTop = height - bottomInset - SUMMARY_SPACE - (foilLine ? FOIL_LINE_SPACE : 0);
+  const { geo, packTop, stack } = useLayout(width, height, cards.length, summaryTop, topInset);
   const [phase, setPhase] = useState<Phase>('sealed');
   const [topIndex, setTopIndex] = useState(0);
   useEffect(() => onPhase?.(phase), [phase, onPhase]);
@@ -216,15 +224,21 @@ export const PackSession = memo(function PackSession({
   const trembleAmt = useSharedValue(0);
   const tremble = useSharedValue(0);
   const fxClock = useSharedValue(0);
+  // A foil's own layer: one timer fires all of it (haptic, shimmer, band, sparkles,
+  // chip, header Wood), so it lands as one beat and a flick can call it off whole.
+  const foil = useSharedValue(0);
+  const foilBeat = useSharedValue(-1);
+  const foilTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => () => clearTimeout(foilTimer.current), []);
 
   const packTilt = useMemo(() => ({ x: tiltX, y: tiltY }), [tiltX, tiltY]);
   const values: StackValues = useMemo(
-    () => ({ progress, reveal, summary, phase: phaseSV, top, topAnim, packTilt, reduceMotion, burst, tremble }),
-    [progress, reveal, summary, phaseSV, top, topAnim, packTilt, reduceMotion, burst, tremble],
+    () => ({ progress, reveal, summary, phase: phaseSV, top, topAnim, packTilt, reduceMotion, burst, foil, foilBeat, tremble }),
+    [progress, reveal, summary, phaseSV, top, topAnim, packTilt, reduceMotion, burst, foil, foilBeat, tremble],
   );
   const fxValues: RevealFxValues = useMemo(
-    () => ({ burst, tier: burstTier, persist, tease, teaseTier, clock: fxClock }),
-    [burst, burstTier, persist, tease, teaseTier, fxClock],
+    () => ({ burst, tier: burstTier, persist, foil, tease, teaseTier, clock: fxClock }),
+    [burst, burstTier, persist, foil, tease, teaseTier, fxClock],
   );
 
   // The chimes load with the pack screen, so the first reveal plays on time.
@@ -248,7 +262,8 @@ export const PackSession = memo(function PackSession({
   /**
    * Card `index` just came to the top: play its rarity's moment (REVEAL_FX:
    * haptic rhythm, chime, glow/rays/sparkles) and tease the next card if it's
-   * an epic or legendary.
+   * an epic or legendary. A foil adds its own beat (FOIL_FX) once that rhythm
+   * is over.
    */
   const celebrate = useCallback(
     (index: number) => {
@@ -260,6 +275,21 @@ export const PackSession = memo(function PackSession({
       persist.set(withTiming(fx.persistGlow > 0 || fx.persistRays ? 1 : 0, { duration: 400 }));
       haptic.reveal(rarity);
       sound.reveal(rarity);
+
+      // Every card before this one counts, even a foil flicked away before its beat.
+      clearTimeout(foilTimer.current);
+      foil.set(0);
+      onFoilsShown?.(index);
+      if (cards[index].foil) {
+        foilTimer.current = setTimeout(() => {
+          // The picture first: the sound and the header's digits hold the JS thread for a moment.
+          foilBeat.set(index);
+          if (!reduceMotion) foil.set(withTiming(1, { duration: FOIL_FX.burstMs, easing: Easing.linear }));
+          haptic[FOIL_FX.haptic]();
+          sound.foilShimmer();
+          onFoilsShown?.(index + 1);
+        }, foilBeatAt(rarity));
+      }
 
       const next = teaseFor(rarity, cards[index + 1]?.rarity);
       if (next) teaseTier.set(rarityTier(next));
@@ -273,7 +303,7 @@ export const PackSession = memo(function PackSession({
           : withTiming(0, { duration: 120 }),
       );
     },
-    [cards, burst, burstTier, persist, tease, teaseTier, trembleAmt, reduceMotion],
+    [cards, burst, burstTier, persist, foil, foilBeat, tease, teaseTier, trembleAmt, reduceMotion, onFoilsShown],
   );
 
   // The wrapper art is a Skia canvas whose drawing can reach the screen a second or
@@ -347,6 +377,9 @@ export const PackSession = memo(function PackSession({
             if (!reduceMotion) completeClock.set(withTiming(1, { duration: COMPLETE_MS, easing: Easing.linear }));
           }, DEAL_DELAY_MS + (reduceMotion ? 0 : dealMs));
         }
+        clearTimeout(foilTimer.current);
+        foil.set(0);
+        onFoilsShown?.('all');
         persist.set(withTiming(0, { duration: 250 }));
         tease.set(0);
         trembleAmt.set(0);
@@ -354,7 +387,7 @@ export const PackSession = memo(function PackSession({
         celebrate(next);
       }
     },
-    [cards, phaseSV, summary, reduceMotion, dealMs, celebrate, persist, tease, trembleAmt, news, completeClock],
+    [cards, phaseSV, summary, reduceMotion, dealMs, celebrate, persist, foil, tease, trembleAmt, news, completeClock, onFoilsShown],
   );
 
   /** A soft tick per card landing in the grid; the best (last) one gets its rarity's haptic. */
@@ -630,6 +663,11 @@ export const PackSession = memo(function PackSession({
                   {news.after}/{news.total} collected
                   {news.after > news.before ? ` · +${news.after - news.before} new` : ''}
                 </AppText>
+                {foilLine && (
+                  <AppText weight="strong" className="text-sm text-center" testID="pack-foil-bonus">
+                    {foilLine}
+                  </AppText>
+                )}
               </View>
             )}
             {news && <PackPityMeter pity={news.pity} delayMs={pityDelayMs} testID="pack-pity-meter" />}

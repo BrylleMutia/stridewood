@@ -8,6 +8,7 @@ import { IconButton, PillButton, WoodPill } from '../components/ui/kit';
 import { toast } from '../components/ui/toast';
 import { getItem } from '../data/items';
 import { getListing } from '../data/sets';
+import { hiddenFoilWood, type FoilsShown } from '../logic/foilReveal';
 import type { PackCard } from '../logic/openPack';
 import { PackSession, type Phase } from '../screens/PackSession';
 import { stepsForWood } from '../state/gameLogic';
@@ -48,6 +49,11 @@ export default function OpenPackScreen() {
   const onPhase = useCallback((p: Phase) => {
     phase.current = p;
   }, []);
+  // Whose foil Wood the header may show, for one purchase: "Open another" brings a new
+  // pack and its balance in one render, and that one starts with every foil hidden.
+  const nonce = pending?.nonce;
+  const [foils, setFoils] = useState<{ nonce?: number; shown: FoilsShown }>({ shown: 0 });
+  const onFoilsShown = useCallback((shown: FoilsShown) => setFoils({ nonce, shown }), [nonce]);
   const close = useCallback(() => {
     if (phase.current !== 'done') {
       toast.success('Your cards are safe', {
@@ -61,6 +67,29 @@ export default function OpenPackScreen() {
     else router.replace('/');
   }, []);
 
+  // Stable props for PackSession, so its memo holds: a foil's Wood arriving in the header
+  // must not re-render the whole pack scene, or the number and the chip trail their beat.
+  const cards = pending?.cards;
+  const goToCity = useCallback(() => {
+    // Close the pack screen (and the set page under it) first, then switch
+    // tabs. Navigating straight to /city would stack a second copy of the
+    // tabs on top of this modal. The City selects the pack's best building
+    // or prop, so the player can place it straight away.
+    if (router.canDismiss()) router.dismissAll();
+    const focus = cards && bestToPlace(cards);
+    router.navigate(focus ? { pathname: '/city', params: { focus } } : '/city');
+  }, [cards]);
+  const listingId = listing?.id;
+  const openAnother = useCallback(async () => {
+    if (!listingId) return;
+    const result = await buyPack(listingId);
+    if (!result.ok && result.reason === 'delivered_late') {
+      toast.success('Pack bought', { id: 'buy-error', description: buyErrorMessage(result.reason) });
+    } else if (!result.ok) {
+      toast.error('Couldn’t open another', { id: 'buy-error', description: buyErrorMessage(result.reason) });
+    }
+  }, [buyPack, listingId]);
+
   if (!pending || !listing?.set) {
     return (
       <View className="flex-1 bg-mint-soft items-center justify-center px-10">
@@ -73,6 +102,7 @@ export default function OpenPackScreen() {
   }
 
   const canAfford = balance >= listing.price;
+  const hidden = hiddenFoilWood(pending.cards, pending.news.foil.reward, foils.nonce === nonce ? foils.shown : 0);
 
   return (
     <View className="flex-1 bg-mint-soft" onLayout={onLayout}>
@@ -86,33 +116,12 @@ export default function OpenPackScreen() {
           height={size.height}
           bottomInset={insets.bottom}
           topInset={insets.top + HEADER_HEIGHT}
-          onDone={() => {
-            // Close the pack screen (and the set page under it) first, then switch
-            // tabs. Navigating straight to /city would stack a second copy of the
-            // tabs on top of this modal. The City selects the pack's best building
-            // or prop, so the player can place it straight away.
-            if (router.canDismiss()) router.dismissAll();
-            const focus = bestToPlace(pending.cards);
-            router.navigate(focus ? { pathname: '/city', params: { focus } } : '/city');
-          }}
+          onDone={goToCity}
           news={pending.news}
           onPhase={onPhase}
+          onFoilsShown={onFoilsShown}
           nextPackSteps={canAfford ? undefined : stepsForWood(listing.price - balance)}
-          onOpenAnother={
-            canAfford
-              ? async () => {
-                  const result = await buyPack(listing.id);
-                  if (!result.ok && result.reason === 'delivered_late') {
-                    toast.success('Pack bought', { id: 'buy-error', description: buyErrorMessage(result.reason) });
-                  } else if (!result.ok) {
-                    toast.error('Couldn’t open another', {
-                      id: 'buy-error',
-                      description: buyErrorMessage(result.reason),
-                    });
-                  }
-                }
-              : undefined
-          }
+          onOpenAnother={canAfford ? openAnother : undefined}
           anotherPrice={listing.price}
         />
       )}
@@ -131,7 +140,7 @@ export default function OpenPackScreen() {
             {listing.name}
           </AppText>
         </View>
-        <WoodPill balance={balance} compact />
+        <WoodPill balance={balance - hidden} compact />
       </View>
     </View>
   );

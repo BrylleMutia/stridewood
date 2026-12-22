@@ -13,6 +13,7 @@ import { useDerivedValue, type SharedValue } from 'react-native-reanimated';
 
 import { RARITY_COLOR, RARITY_LABEL } from '../../data/rarity';
 import type { PackCard } from '../../logic/openPack';
+import { FOIL_HUES } from '../effects/foilColors';
 import { GlareOverlay } from '../effects/GlareOverlay';
 import { ItemArt } from '../items/ItemArt';
 import { fonts } from '../../theme/tokens';
@@ -30,6 +31,8 @@ interface Props {
    * Outside 0..1 nothing is drawn.
    */
   sweep?: SharedValue<number>;
+  /** The same for a foil's own, rainbow band, which follows the white one. */
+  foilSweep?: SharedValue<number>;
 }
 
 const PAPER = '#FFF8EC';
@@ -40,7 +43,7 @@ const INK = '#2B2118';
  * scale and 3D rotation are applied by the parent; this only needs the tilt to
  * place the light reflection.
  */
-export const Card = memo(function Card({ card, width, tiltX, tiltY, sweep }: Props) {
+export const Card = memo(function Card({ card, width, tiltX, tiltY, sweep, foilSweep }: Props) {
   const height = width * CARD_ASPECT;
   const colors = RARITY_COLOR[card.rarity];
   const radius = width * 0.065;
@@ -143,16 +146,33 @@ export const Card = memo(function Card({ card, width, tiltX, tiltY, sweep }: Pro
         rest={0.06}
       />
       {sweep && <Sweep width={width} height={height} sweep={sweep} />}
+      {foilSweep && <Sweep width={width} height={height} sweep={foilSweep} colors={FOIL_SWEEP_COLORS} band={0.55} />}
     </View>
   );
 });
 
 const SWEEP_COLORS = ['rgba(255,255,255,0)', 'rgba(255,255,255,0.55)', 'rgba(255,255,255,0)'];
 
-/** The reveal's light band: a soft white stripe sliding diagonally across the card once. */
-function Sweep({ width, height, sweep }: { width: number; height: number; sweep: SharedValue<number> }) {
+/** See-through at both ends, so the rainbow melts into the card; `A6` = 65% opacity. */
+const FOIL_SWEEP_COLORS = [`${FOIL_HUES[0]}00`, ...FOIL_HUES.map((c) => `${c}A6`), `${FOIL_HUES[FOIL_HUES.length - 1]}00`];
+
+/** The reveal's light band: a soft white stripe (or a foil's rainbow) sliding diagonally across the card once. */
+function Sweep({
+  width,
+  height,
+  sweep,
+  colors = SWEEP_COLORS,
+  band: bandShare = 0.35,
+}: {
+  width: number;
+  height: number;
+  sweep: SharedValue<number>;
+  colors?: string[];
+  /** Half the band's length, as a share of the card's width. */
+  band?: number;
+}) {
   // The band travels along the diagonal, from before the top-left corner to past the bottom-right.
-  const band = width * 0.35;
+  const band = width * bandShare;
   const start = useDerivedValue(() => {
     const d = -band + sweep.value * (width + height * 0.6 + band * 2);
     return vec(d - band, d * 0.6 - band * 0.6);
@@ -165,7 +185,7 @@ function Sweep({ width, height, sweep }: { width: number; height: number; sweep:
   return (
     <Canvas style={StyleSheet.absoluteFill} pointerEvents="none">
       <Rect x={0} y={0} width={width} height={height} opacity={opacity}>
-        <LinearGradient start={start} end={end} colors={SWEEP_COLORS} />
+        <LinearGradient start={start} end={end} colors={colors} />
       </Rect>
     </Canvas>
   );

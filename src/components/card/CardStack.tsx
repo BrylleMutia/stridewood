@@ -30,6 +30,7 @@ import {
   type Tilt,
 } from '../effects/tilt';
 import { CARD_ASPECT, Card } from './Card';
+import { FoilWoodChip } from './FoilWoodChip';
 import {
   DEAL_LANDED,
   DEAL_LEAN,
@@ -74,6 +75,10 @@ export interface StackValues {
   reduceMotion: boolean;
   /** 0 → 1 over the top card's reveal burst (see RevealFx). */
   burst: SharedValue<number>;
+  /** 0 → 1 over the top card's foil layer; stays 0 for a plain card and under reduced motion. */
+  foil: SharedValue<number>;
+  /** Index of the last card whose foil beat landed (its Wood chip pops), -1 before the first. */
+  foilBeat: SharedValue<number>;
   /** Degrees the whole stack wobbles while a legendary waits underneath (0 otherwise). */
   tremble: SharedValue<number>;
 }
@@ -81,6 +86,8 @@ export interface StackValues {
 /** Part of the burst during which the light band crosses a rare+ card. */
 const SWEEP_FROM = 0.12;
 const SWEEP_SPAN = 0.5;
+/** Part of the foil layer its rainbow band takes; the last sparkles outlive it. */
+const FOIL_SWEEP_SPAN = 0.65;
 
 interface StackCardProps {
   card: PackCard;
@@ -127,6 +134,11 @@ const StackCard = memo(function StackCard({
     sweeps && V.top.value === index && V.phase.value === PHASE_REVEAL
       ? (V.burst.value - SWEEP_FROM) / SWEEP_SPAN
       : -1,
+  );
+
+  // A foil of any rarity: a rainbow band on its own beat, after the white one.
+  const foilSweep = useDerivedValue(() =>
+    V.top.value === index && V.phase.value === PHASE_REVEAL ? V.foil.value / FOIL_SWEEP_SPAN : -1,
   );
 
   // While in the pack, the card's reflection follows the pack's tilt.
@@ -282,7 +294,17 @@ const StackCard = memo(function StackCard({
           style,
         ]}
       >
-        <Card card={card} width={L.cardW} tiltX={glareX} tiltY={glareY} sweep={sweeps ? sweep : undefined} />
+        <Card
+          card={card}
+          width={L.cardW}
+          tiltX={glareX}
+          tiltY={glareY}
+          sweep={sweeps ? sweep : undefined}
+          foilSweep={card.foil && !V.reduceMotion ? foilSweep : undefined}
+        />
+        {card.foilWood > 0 && (
+          <FoilWoodChip wood={card.foilWood} index={index} foilBeat={V.foilBeat} summary={V.summary} />
+        )}
       </Animated.View>
     </GestureDetector>
   );
