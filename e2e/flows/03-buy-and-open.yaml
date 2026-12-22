@@ -6,14 +6,12 @@ tags:
   - motion
 ---
 # A Cozy Downtown pack costs 300 Wood. In the suite the player has 300 + what
-# 02 walked; alone, it tops up when needed. The balance before buying decides
-# whether the summary offers "Open another" (checked at the end).
+# 02 walked; alone, it tops up when needed.
 - runFlow: shared/ensure-open.yaml
 - runFlow:
     file: shared/ensure-wood.yaml
     env:
       MIN: "300"
-- evalScript: ${output.woodBeforePack = output.wood}
 - runFlow:
     file: shared/open-set.yaml
     env:
@@ -122,17 +120,23 @@ tags:
 - assertVisible:
     id: pack-pity-meter
 - takeScreenshot: 03-summary
-# "Open another" is offered only while the player can afford one more pack.
-# In the suite (300 + ~50 Wood) it isn't.
+# "Open another" is offered only while the player can afford one more pack. The
+# header's balance decides: foils pay Wood, so it isn't always 300 less than before.
+- copyTextFrom:
+    id: wood-balance
+- evalScript: ${output.woodAfterPack = parseInt(maestro.copiedText.replace(/[^0-9]/g, ''), 10)}
+- assertTrue:
+    condition: ${output.woodAfterPack >= output.wood - 300}
+    label: The summary shows the balance after the pack
 - runFlow:
     when:
-      true: ${output.woodBeforePack - 300 >= 300}
+      true: ${output.woodAfterPack >= 300}
     commands:
       - assertVisible:
           id: open-another
 - runFlow:
     when:
-      true: ${output.woodBeforePack - 300 < 300}
+      true: ${output.woodAfterPack < 300}
     commands:
       - assertNotVisible:
           id: open-another
