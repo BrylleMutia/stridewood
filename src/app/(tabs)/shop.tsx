@@ -310,8 +310,10 @@ function SetCard({
         <AppText weight="strong" className="text-base" numberOfLines={2}>
           {listing.name}
         </AppText>
-        <View className="flex-row items-center justify-between mt-1">
-          <Meta icon="layers" label={listing.tagline.split(' · ')[0]} />
+        {/* Wraps: with large text the count goes under the series name. */}
+        <View className="flex-row flex-wrap items-center justify-between mt-1" style={{ columnGap: 8 }}>
+          {/* "Series 1 · Main Street" → "Main Street"; the set page shows both. */}
+          <Meta icon="layers" label={listing.tagline.replace(/^Series \d+ · /, '')} />
           {/* Distinct items owned, the same count as the set page and the Completed tag. */}
           {live && <Meta icon="grid" label={`${collected}/${total}`} color={colors.muted} />}
         </View>
