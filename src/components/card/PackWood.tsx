@@ -1,15 +1,14 @@
 import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { StyleSheet, View, type LayoutChangeEvent } from 'react-native';
-import {
+import Animated, {
   Easing,
-  ReduceMotion,
   cancelAnimation,
   useAnimatedReaction,
+  useAnimatedStyle,
   useReducedMotion,
   useSharedValue,
   withDelay,
   withSequence,
-  withSpring,
   withTiming,
   type SharedValue,
 } from 'react-native-reanimated';
@@ -19,7 +18,6 @@ import type { Rarity } from '../../data/rarity';
 import { haptic } from '../../lib/haptics';
 import { sound } from '../../lib/sound';
 import { landedBy, payoutPlan, type Point } from '../../logic/foilPayout';
-import { SPRING } from '../../theme/motion';
 import { colors } from '../../theme/tokens';
 import { ChipBurst, type ChipPiece } from '../effects/ChipBurst';
 import { WoodFlight, type Flight } from '../effects/WoodFlight';
@@ -38,9 +36,13 @@ export interface Payout {
 
 const BURST = 240;
 const BURST_MS = 900;
-const FADE_MS = 300;
-/** The light goes out this fast when the player moves on. */
+/** The pill eases out to this size while Wood pays in, then back. */
+const GROW = 1.15;
+const GROW_MS = 260;
+const SHRINK_MS = 300;
+/** Back to size this fast when the player moves on. */
 const CUT_MS = 120;
+const EASE_OUT = Easing.out(Easing.cubic);
 /** Short enough for the digits to keep up with the ticks. */
 const ROLL_MS = 260;
 const JACKPOT: readonly ChipPiece[] = [
@@ -51,7 +53,7 @@ const JACKPOT: readonly ChipPiece[] = [
 ];
 
 /**
- * The pack screen's Wood pill, which plays a foil's payout: it lights up, logs
+ * The pack screen's Wood pill, which plays a foil's payout: it grows, logs
  * fly in from the card's chip, each landing ticks the number up, and an ending
  * sized to the prize closes it (`logic/foilPayout.ts`).
  *
@@ -59,7 +61,7 @@ const JACKPOT: readonly ChipPiece[] = [
  * follow from that, and the sound is one track with the same timing. The count
  * is kept here, so up to 14 changes never re-render the pack scene.
  *
- * A flick takes the logs and the light away on the UI thread, in the same frame:
+ * A flick takes the logs away and shrinks the pill on the UI thread, in the same frame:
  * the JS thread can hear of it much later. `payout` then goes null (also for the
  * summary and closing), which cuts the sound, and `balance` already includes the
  * whole amount.
@@ -88,10 +90,10 @@ export const PackWood = memo(function PackWood({
   const [landed, setLanded] = useState<{ payout: Payout; wood: number } | null>(null);
   const clock = useSharedValue(0);
   const flight = useSharedValue<Flight | null>(null);
-  const glow = useSharedValue(0);
-  const bump = useSharedValue(0);
+  /** 0..1: how far the pill has grown. */
+  const grow = useSharedValue(0);
   const burst = useSharedValue(0);
-  const highlight = useMemo(() => ({ glow, bump }), [glow, bump]);
+  const grown = useAnimatedStyle(() => ({ transform: [{ scale: 1 + grow.value * (GROW - 1) }] }));
   /** The payout being played; a landing scheduled for an earlier one is ignored. */
   const playing = useRef<Payout | null>(null);
 
@@ -120,7 +122,6 @@ export const PackWood = memo(function PackWood({
     () => (flight.value ? landedBy(flight.value.landAt, clock.value) : 0),
     (count, before) => {
       if (count === 0 || count === before) return;
-      bump.set(withSequence(withTiming(1, { duration: 40 }), withSpring(0, SPRING.release)));
       scheduleOnRN(onLand, count);
     },
     [onLand],
@@ -133,7 +134,7 @@ export const PackWood = memo(function PackWood({
       flight.set(null);
       cancelAnimation(burst);
       burst.set(0);
-      glow.set(withTiming(0, { duration: CUT_MS }));
+      grow.set(withTiming(0, { duration: CUT_MS, easing: EASE_OUT }));
     },
     [payout],
   );
@@ -145,9 +146,6 @@ export const PackWood = memo(function PackWood({
     const { left: x, top: y, h } = boxRef.current;
     let done: ReturnType<typeof setTimeout> | undefined;
     if (reduceMotion) {
-      glow.set(1);
-      // `Never`: under reduced motion `withDelay` skips its wait, and the ring would never show.
-      glow.set(withDelay(plan.holdMs + FADE_MS, withTiming(0, { duration: FADE_MS }), ReduceMotion.Never));
       sound.payout(payout.rarity, plan.lengthMs);
       // One change with its ending; a timer, so the effect itself doesn't set state.
       done = setTimeout(() => onLand(plan.logs), 0);
@@ -157,12 +155,12 @@ export const PackWood = memo(function PackWood({
       clock.set(0);
       sound.payout(payout.rarity);
       clock.set(withTiming(plan.lengthMs, { duration: plan.lengthMs, easing: Easing.linear }));
-      glow.set(
+      grow.set(
         withSequence(
-          withSpring(1, SPRING.pop),
+          withTiming(1, { duration: GROW_MS, easing: EASE_OUT }),
           withDelay(
-            Math.max(0, plan.lengthMs + plan.holdMs - SPRING.pop.duration),
-            withTiming(0, { duration: FADE_MS }),
+            plan.lengthMs + plan.holdMs - GROW_MS,
+            withTiming(0, { duration: SHRINK_MS, easing: EASE_OUT }),
           ),
         ),
       );
@@ -180,9 +178,9 @@ export const PackWood = memo(function PackWood({
       flight.set(null);
       clock.set(0);
       burst.set(0);
-      glow.set(withTiming(0, { duration: CUT_MS }));
+      grow.set(withTiming(0, { duration: CUT_MS, easing: EASE_OUT }));
     };
-  }, [payout, plan, onLand, reduceMotion, clock, flight, glow, burst]);
+  }, [payout, plan, onLand, reduceMotion, clock, flight, grow, burst]);
 
   const onLayout = useCallback((e: LayoutChangeEvent) => {
     const { x, y, width: w, height: h } = e.nativeEvent.layout;
@@ -208,12 +206,9 @@ export const PackWood = memo(function PackWood({
           </View>
         </>
       )}
-      <WoodPill
-        balance={balance + arrived}
-        compact
-        highlight={highlight}
-        rollMs={payout && !reduceMotion ? ROLL_MS : undefined}
-      />
+      <Animated.View style={grown}>
+        <WoodPill balance={balance + arrived} compact rollMs={payout && !reduceMotion ? ROLL_MS : undefined} />
+      </Animated.View>
     </View>
   );
 });

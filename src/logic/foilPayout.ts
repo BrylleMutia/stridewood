@@ -11,7 +11,7 @@ interface PayoutFx {
   logs: number;
   /** From the first log leaving to the last one landing. */
   lengthMs: number;
-  /** How long the pill stays lit after the last log. */
+  /** How long the pill stays enlarged after the last log. */
   holdMs: number;
   /** Chips burst out of the pill at the end. */
   burst: boolean;
