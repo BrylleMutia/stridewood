@@ -29,6 +29,8 @@ import {
   type StackLayout,
   type StackValues,
 } from '../components/card/CardStack';
+import { CHIP_CENTRE } from '../components/card/FoilWoodChip';
+import type { Payout } from '../components/card/PackWood';
 import { DEAL_CARD_MS, DEAL_STAGGER_MS, dealDurationMs } from '../components/card/summaryDeal';
 import { ChipBurst } from '../components/effects/ChipBurst';
 import { Glitter } from '../components/effects/Glitter';
@@ -44,6 +46,7 @@ import { GlowTag } from '../components/ui/GlowTag';
 import { PillButton } from '../components/ui/kit';
 import { haptic } from '../lib/haptics';
 import { sound } from '../lib/sound';
+import { PAYOUT_DELAY_MS } from '../logic/foilPayout';
 import { foilSummary, revealA11yLabel, type FoilsShown } from '../logic/foilReveal';
 import { rarityFlags, type PackCard } from '../logic/openPack';
 import { nextPackGuarantee } from '../logic/pity';
@@ -72,6 +75,8 @@ interface Props {
   onPhase?: (phase: Phase) => void;
   /** More of the pack's foil Wood may show (the header hides the rest, see `hiddenFoilWood`). */
   onFoilsShown?: (shown: FoilsShown) => void;
+  /** The top card's foil pays its Wood into the header; the next `onFoilsShown` ends it. */
+  onFoilPayout?: (payout: Payout) => void;
 }
 
 export type Phase = 'sealed' | 'opened' | 'reveal' | 'done';
@@ -173,6 +178,7 @@ export const PackSession = memo(function PackSession({
   news,
   onPhase,
   onFoilsShown,
+  onFoilPayout,
 }: Props) {
   const foils = news ? foilSummary(cards, news.foil, news.total) : null;
   const summaryTop = height - bottomInset - SUMMARY_SPACE - (foils?.bonus ? FOIL_LINE_SPACE : 0);
@@ -224,7 +230,8 @@ export const PackSession = memo(function PackSession({
   const tremble = useSharedValue(0);
   const fxClock = useSharedValue(0);
   // A foil's own layer: one timer fires all of it (haptic, shimmer, band, sparkles,
-  // chip, header Wood), so it lands as one beat and a flick can call it off whole.
+  // chip), so it lands as one beat, then waits to start the payout. A flick can call
+  // off whatever is still to come.
   const foil = useSharedValue(0);
   const foilBeat = useSharedValue(-1);
   const foilTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
@@ -279,14 +286,22 @@ export const PackSession = memo(function PackSession({
       clearTimeout(foilTimer.current);
       foil.set(0);
       onFoilsShown?.(index);
-      if (cards[index].foil) {
+      const { foil: isFoil, foilWood } = cards[index];
+      if (isFoil) {
         foilTimer.current = setTimeout(() => {
-          // The picture first: the sound and the header's digits hold the JS thread for a moment.
+          // The picture first: the sound holds the JS thread for a moment.
           foilBeat.set(index);
           if (!reduceMotion) foil.set(withTiming(1, { duration: FOIL_FX.burstMs, easing: Easing.linear }));
           haptic[FOIL_FX.haptic]();
           sound.foilShimmer();
-          onFoilsShown?.(index + 1);
+          if (foilWood <= 0) return;
+          foilTimer.current = setTimeout(() => {
+            const from = {
+              x: width / 2 + stack.cardW / 2 + CHIP_CENTRE.dx,
+              y: height / 2 + stack.stackDy - (stack.cardW * CARD_ASPECT) / 2 + CHIP_CENTRE.dy,
+            };
+            onFoilPayout?.({ rarity, wood: foilWood, from, index, top });
+          }, PAYOUT_DELAY_MS);
         }, foilBeatAt(rarity));
       }
 
@@ -302,7 +317,7 @@ export const PackSession = memo(function PackSession({
           : withTiming(0, { duration: 120 }),
       );
     },
-    [cards, burst, burstTier, persist, foil, foilBeat, tease, teaseTier, trembleAmt, reduceMotion, onFoilsShown],
+    [cards, burst, burstTier, persist, foil, foilBeat, tease, teaseTier, trembleAmt, reduceMotion, onFoilsShown, onFoilPayout, width, height, stack, top],
   );
 
   // The wrapper art is a Skia canvas whose drawing can reach the screen a second or
@@ -320,6 +335,9 @@ export const PackSession = memo(function PackSession({
       scheduleOnRN(setPackShown, true);
     },
   );
+  useEffect(() => {
+    if (packShown) sound.preparePayout(new Set(cards.filter((c) => c.foilWood > 0).map((c) => c.rarity)));
+  }, [packShown, cards]);
 
   useEffect(() => {
     float.value = withRepeat(

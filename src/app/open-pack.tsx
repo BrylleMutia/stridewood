@@ -1,10 +1,11 @@
 import { router } from 'expo-router';
-import React, { useCallback, useRef, useState } from 'react';
+import React, { useCallback, useMemo, useRef, useState } from 'react';
 import { View, type LayoutChangeEvent } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { PackWood, type Payout } from '../components/card/PackWood';
 import { AppText } from '../components/ui/AppText';
-import { IconButton, PillButton, WoodPill } from '../components/ui/kit';
+import { IconButton, PillButton } from '../components/ui/kit';
 import { toast } from '../components/ui/toast';
 import { getItem } from '../data/items';
 import { getListing } from '../data/sets';
@@ -29,6 +30,8 @@ function bestToPlace(cards: readonly PackCard[]): string | undefined {
  */
 /** Close button / title / balance row, plus its top margin. */
 const HEADER_HEIGHT = 64;
+const HEADER_SIDE = 24;
+const HEADER_TOP = 10;
 
 export default function OpenPackScreen() {
   const insets = useSafeAreaInsets();
@@ -51,9 +54,16 @@ export default function OpenPackScreen() {
   // Whose foil Wood the header may show, for one purchase: "Open another" brings a new
   // pack and its balance in one render, and that one starts with every foil hidden.
   const nonce = pending?.nonce;
-  const [foils, setFoils] = useState<{ nonce?: number; shown: FoilsShown }>({ shown: 0 });
+  const [foils, setFoils] = useState<{ nonce?: number; shown: FoilsShown; payout?: Payout }>({ shown: 0 });
   const onFoilsShown = useCallback((shown: FoilsShown) => setFoils({ nonce, shown }), [nonce]);
+  const closing = useRef(false);
+  const onFoilPayout = useCallback((payout: Payout) => {
+    if (!closing.current) setFoils((f) => ({ ...f, payout }));
+  }, []);
   const close = useCallback(() => {
+    // The screen slides out for a moment: a payout stops now, on its final number.
+    closing.current = true;
+    setFoils((f) => (f.payout && f.shown !== 'all' ? { nonce: f.nonce, shown: f.shown + 1 } : f));
     if (phase.current !== 'done') {
       toast.success('Your cards are safe', {
         id: 'pack-closed',
@@ -79,6 +89,7 @@ export default function OpenPackScreen() {
     router.navigate(focus ? { pathname: '/city', params: { focus } } : '/city');
   }, [cards]);
   const listingId = listing?.id;
+  const origin = useMemo(() => ({ x: HEADER_SIDE, y: insets.top + HEADER_TOP }), [insets.top]);
   const openAnother = useCallback(async () => {
     if (!listingId) return;
     const result = await buyPack(listingId);
@@ -101,7 +112,8 @@ export default function OpenPackScreen() {
   }
 
   const canAfford = balance >= listing.price;
-  const hidden = hiddenFoilWood(pending.cards, pending.news.foil.reward, foils.nonce === nonce ? foils.shown : 0);
+  const current = foils.nonce === nonce ? foils : null;
+  const hidden = hiddenFoilWood(pending.cards, pending.news.foil.reward, current?.shown ?? 0);
 
   return (
     <View className="flex-1 bg-mint-soft" onLayout={onLayout}>
@@ -119,14 +131,15 @@ export default function OpenPackScreen() {
           news={pending.news}
           onPhase={onPhase}
           onFoilsShown={onFoilsShown}
+          onFoilPayout={onFoilPayout}
           onOpenAnother={canAfford ? openAnother : undefined}
           anotherPrice={listing.price}
         />
       )}
 
       <View
-        className="absolute left-6 right-6 flex-row items-center"
-        style={{ top: insets.top + 10 }}
+        className="absolute flex-row items-center"
+        style={{ left: HEADER_SIDE, right: HEADER_SIDE, top: origin.y }}
         pointerEvents="box-none"
       >
         <IconButton icon="x" onPress={close} accessibilityLabel="Close" testID="close-pack" />
@@ -138,7 +151,14 @@ export default function OpenPackScreen() {
             {listing.name}
           </AppText>
         </View>
-        <WoodPill balance={balance - hidden} compact />
+        <PackWood
+          balance={balance - hidden}
+          payout={current?.payout ?? null}
+          hasFoil={pending.cards.some((c) => c.foilWood > 0)}
+          origin={origin}
+          width={size?.width ?? 0}
+          height={size?.height ?? 0}
+        />
       </View>
     </View>
   );

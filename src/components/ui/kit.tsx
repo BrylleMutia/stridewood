@@ -1,6 +1,17 @@
 import { Feather } from '@expo/vector-icons';
 import React from 'react';
-import { View, type ViewProps } from 'react-native';
+import { StyleSheet, View, type ViewProps } from 'react-native';
+import Animated, {
+  Easing,
+  cancelAnimation,
+  useAnimatedReaction,
+  useAnimatedStyle,
+  useReducedMotion,
+  useSharedValue,
+  withRepeat,
+  withTiming,
+  type SharedValue,
+} from 'react-native-reanimated';
 
 import { cardShadow, colors } from '../../theme/tokens';
 import { AnimatedCounter } from './AnimatedCounter';
@@ -271,6 +282,53 @@ export function Meta({ icon, label, color, testID }: { icon: FeatherName; label:
   );
 }
 
+export interface PillHighlight {
+  /** 0..1: how lit the pill is (gold ring, breathing halo, a little bigger). */
+  glow: SharedValue<number>;
+  /** 0..1: a small kick, e.g. for each log landing. */
+  bump: SharedValue<number>;
+}
+
+const HALO_MS = 700;
+
+/** Lights a pill up in gold while Wood pays into it. Reduced motion keeps the ring and a still halo. */
+function HighlightedPill({ highlight: { glow, bump }, children }: { highlight: PillHighlight; children: React.ReactNode }) {
+  const reduceMotion = useReducedMotion();
+  const breath = useSharedValue(0);
+  // Breathes only while lit: an idle loop would keep the pack screen from ever settling.
+  useAnimatedReaction(
+    () => glow.value > 0,
+    (lit, before) => {
+      if (reduceMotion || lit === before) return;
+      if (lit) breath.set(withRepeat(withTiming(1, { duration: HALO_MS, easing: Easing.out(Easing.quad) }), -1, false));
+      else {
+        cancelAnimation(breath);
+        breath.set(0);
+      }
+    },
+  );
+  const scale = useAnimatedStyle(() => ({
+    transform: [{ scale: reduceMotion ? 1 : 1 + glow.value * 0.08 + bump.value * 0.07 }],
+  }));
+  const halo = useAnimatedStyle(() => ({
+    opacity: glow.value * (reduceMotion ? 0.35 : 0.75 * (1 - breath.value)),
+    transform: [{ scaleX: 1.08 + breath.value * 0.2 }, { scaleY: 1.2 + breath.value * 0.55 }],
+  }));
+  const ring = useAnimatedStyle(() => ({ opacity: Math.min(1, glow.value) }));
+  return (
+    <Animated.View style={scale}>
+      <Animated.View className="rounded-full" style={[StyleSheet.absoluteFill, styles.halo, halo]} pointerEvents="none" />
+      {children}
+      <Animated.View className="rounded-full" style={[StyleSheet.absoluteFill, styles.ring, ring]} pointerEvents="none" />
+    </Animated.View>
+  );
+}
+
+const styles = StyleSheet.create({
+  halo: { backgroundColor: colors.rarity.legendary.DEFAULT, borderRadius: 999 },
+  ring: { borderWidth: 2, borderColor: colors.rarity.legendary.DEFAULT, borderRadius: 999 },
+});
+
 /** Spendable Wood balance. Tappable when given `onPress`; `canBuy` adds a shopping-bag cue. */
 export function WoodPill({
   balance,
@@ -281,7 +339,13 @@ export function WoodPill({
   accessibilityLabel,
   role,
   selected,
+  highlight,
+  rollMs,
 }: A11yChoice & {
+  /** Lights the pill up (not together with `onPress`). */
+  highlight?: PillHighlight;
+  /** How long a digit takes to settle; shorter while the number climbs fast. */
+  rollMs?: number;
   balance: number;
   compact?: boolean;
   canBuy?: boolean;
@@ -294,7 +358,7 @@ export function WoodPill({
     <>
       <WoodChip className="mr-1.5" />
       {/* Rolls on every change, so spending and earning Wood are felt, not just shown. */}
-      <AnimatedCounter value={balance} size={compact ? 14 : 16} testID="wood-balance" />
+      <AnimatedCounter value={balance} size={compact ? 14 : 16} duration={rollMs} testID="wood-balance" />
       {canBuy && (
         <View className="ml-1.5">
           <Feather name="shopping-bag" size={13} color={colors.accent.DEFAULT} />
@@ -303,11 +367,12 @@ export function WoodPill({
     </>
   );
   if (!onPress) {
-    return (
+    const pill = (
       <View className={className} style={cardShadow}>
         {content}
       </View>
     );
+    return highlight ? <HighlightedPill highlight={highlight}>{pill}</HighlightedPill> : pill;
   }
   return (
     <Tap

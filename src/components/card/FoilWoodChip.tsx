@@ -62,6 +62,9 @@ export const FoilWoodChip = memo(function FoilWoodChip({ wood, index, foilBeat, 
   );
 });
 
+/** The chip's middle, from the card's top-right corner: where its logs take off. */
+export const CHIP_CENTRE = { dx: -24, dy: 0 };
+
 const styles = StyleSheet.create({
   corner: { position: 'absolute', top: -20, right: -18 },
 });
