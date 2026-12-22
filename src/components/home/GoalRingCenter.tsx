@@ -18,7 +18,8 @@ const PCT_OUT = FadeOut.duration(140);
 
 /**
  * What sits inside Home's steps ring: the percentage until the goal is reached,
- * then a check badge. A done ring should look done, not read "112%".
+ * then a check. A done ring should look done, not read "112%". `StepsCard`
+ * says both in its own label, so nothing here is a screen-reader stop.
  */
 export function GoalRingCenter({ pct, done }: Props) {
   const reduceMotion = useReducedMotion();
@@ -35,13 +36,8 @@ export function GoalRingCenter({ pct, done }: Props) {
           style={StyleSheet.absoluteFill}
           className="items-center justify-center"
         >
-          <View
-            accessible
-            accessibilityLabel="Daily goal reached"
-            testID="steps-ring-done"
-            className="h-[34px] w-[34px] rounded-full bg-primary-soft items-center justify-center"
-          >
-            <Feather name="check" size={20} color={colors.primary.dark} />
+          <View testID="steps-ring-done">
+            <Feather name="check" size={26} color={colors.primary.dark} />
           </View>
         </Animated.View>
       ) : (
@@ -51,7 +47,8 @@ export function GoalRingCenter({ pct, done }: Props) {
           style={StyleSheet.absoluteFill}
           className="items-center justify-center"
         >
-          <AppText weight="heavy" className="text-xs" testID="steps-ring-pct">
+          {/* Capped: the ring can't grow, and the card's label says the same. */}
+          <AppText weight="heavy" className="text-sm" maxFontSizeMultiplier={1.1} testID="steps-ring-pct">
             {Math.min(999, Math.round(pct * 100))}%
           </AppText>
         </Animated.View>

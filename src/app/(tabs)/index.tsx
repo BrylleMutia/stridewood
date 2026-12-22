@@ -4,14 +4,12 @@ import React, { useMemo, useState } from 'react';
 import { View, useWindowDimensions } from 'react-native';
 import { useShallow } from 'zustand/react/shallow';
 
-import { GoalRingCenter } from '../../components/home/GoalRingCenter';
 import { NextPackCard } from '../../components/home/NextPackCard';
+import { StepsCard } from '../../components/home/StepsCard';
 import { WeekRings } from '../../components/home/WeekSteps';
-import { AnimatedCounter } from '../../components/ui/AnimatedCounter';
 import { AppText } from '../../components/ui/AppText';
 import { Avatar, HERO_ASPECT, HomeHeroArt } from '../../components/ui/illustrations';
 import {
-  Card,
   SectionHeader,
   StatTile,
   WoodPill,
@@ -20,7 +18,6 @@ import {
 } from '../../components/ui/kit';
 import { ConnectionChip } from '../../components/ui/ConnectionChip';
 import { NotificationBell } from '../../components/ui/NotificationBell';
-import { ProgressRing } from '../../components/ui/ProgressRing';
 import { Screen } from '../../components/ui/Screen';
 import { Tap } from '../../components/ui/Tap';
 import { SET_LISTINGS, type SetListing } from '../../data/sets';
@@ -59,8 +56,6 @@ export default function HomeScreen() {
       refreshAll: st.refreshAll,
     })),
   );
-  const pct = s.goal > 0 ? s.stepsToday / s.goal : 0;
-  const toGo = Math.max(0, s.goal - s.stepsToday);
   // The pack Home counts toward: the cheapest set that can be opened.
   const nextListing = SET_LISTINGS.filter((l) => l.set).reduce<SetListing | undefined>(
     (best, l) => (!best || l.price < best.price ? l : best),
@@ -137,20 +132,7 @@ export default function HomeScreen() {
         <View className="absolute inset-0" pointerEvents="none">
           <HomeHeroArt width={heroW} />
         </View>
-        <Card className="absolute left-3 right-3 bottom-3 p-4 rounded-tile flex-row items-center">
-          <ProgressRing size={62} stroke={8} progress={pct}>
-            {/* Same rule as the subtitle's "goal reached!", so the two never disagree. */}
-            <GoalRingCenter pct={pct} done={toGo === 0} />
-          </ProgressRing>
-          <View className="flex-1 ml-3.5">
-            <AnimatedCounter value={s.stepsToday} size={24} testID="steps-today" />
-            <AppText tone="soft" className="text-xs">
-              {toGo > 0
-                ? `steps today · ${formatNumber(toGo)} to your goal`
-                : 'steps today · goal reached!'}
-            </AppText>
-          </View>
-        </Card>
+        <StepsCard steps={s.stepsToday} goal={s.goal} className="absolute left-3 right-3 bottom-3" />
       </View>
 
       {nextListing && <NextPackCard balance={s.balance} listing={nextListing} />}
