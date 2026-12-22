@@ -28,14 +28,16 @@ export function revealA11yLabel(card: PackCard): string {
     .join(', ');
 }
 
-/** The summary's foil line, "Foil bonus: +30 Wood · Foils 5/13", or null for a pack without foils. */
+/** The summary's foil texts, "5/13 foils" and "Foil bonus: +30 Wood", or null for a pack without foils. */
 export function foilSummary(
   cards: readonly Pick<PackCard, 'foil'>[],
   foil: { wood: number; after: number },
   total: number,
-): string | null {
+): { count: string; bonus: string | null } | null {
   if (!cards.some((c) => c.foil)) return null;
-  const owned = `Foils ${foil.after}/${total}`;
-  // An older server says nothing about foil Wood: don't claim a bonus of 0.
-  return foil.wood > 0 ? `Foil bonus: +${foil.wood.toLocaleString('en-US')} Wood · ${owned}` : owned;
+  return {
+    count: `${foil.after}/${total} foils`,
+    // An older server says nothing about foil Wood: don't claim a bonus of 0.
+    bonus: foil.wood > 0 ? `Foil bonus: +${foil.wood.toLocaleString('en-US')} Wood` : null,
+  };
 }

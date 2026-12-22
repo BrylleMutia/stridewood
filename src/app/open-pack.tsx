@@ -11,7 +11,6 @@ import { getListing } from '../data/sets';
 import { hiddenFoilWood, type FoilsShown } from '../logic/foilReveal';
 import type { PackCard } from '../logic/openPack';
 import { PackSession, type Phase } from '../screens/PackSession';
-import { stepsForWood } from '../state/gameLogic';
 import { buyErrorMessage } from '../state/messages';
 import { useGameStore } from '../state/useGameStore';
 
@@ -120,7 +119,6 @@ export default function OpenPackScreen() {
           news={pending.news}
           onPhase={onPhase}
           onFoilsShown={onFoilsShown}
-          nextPackSteps={canAfford ? undefined : stepsForWood(listing.price - balance)}
           onOpenAnother={canAfford ? openAnother : undefined}
           anotherPrice={listing.price}
         />
