@@ -1,5 +1,6 @@
 import { toBackendError } from './backend';
 import { accountErrorMessage, buyErrorMessage, cityErrorMessage, expandErrorMessage } from './messages';
+import type { PurchaseFailure } from './useGameStore';
 
 // The Supabase client isn't needed to test the error mapping.
 jest.mock('../lib/supabase', () => ({ backendConfigured: true, supabase: {} }));
@@ -70,10 +71,10 @@ describe('error messages without a known reason', () => {
     }
   });
 
-  it('promise the Wood is safe only for a pack the server was asked about', () => {
-    expect(buyErrorMessage('unknown')).toContain('Your Wood wasn’t spent');
-    for (const text of [buyErrorMessage('unconfirmed'), expandErrorMessage('unknown'), cityErrorMessage('create', 'unknown')]) {
-      expect(text).toContain('Check your Wood');
+  it('promise the Wood is safe only when the server could be asked', () => {
+    for (const message of [buyErrorMessage, expandErrorMessage, (r: PurchaseFailure) => cityErrorMessage('create', r)]) {
+      expect(message('unknown')).toContain('Your Wood wasn’t spent');
+      expect(message('unconfirmed')).toContain('Check your Wood');
     }
   });
 });

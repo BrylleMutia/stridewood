@@ -920,6 +920,79 @@ describe('cities', () => {
     expect(mocked.createCity).not.toHaveBeenCalled();
   });
 
+  describe('a purchase whose answer is lost', () => {
+    const failed = (r: string) => new (api.BackendError as unknown as new (r: string) => Error)(r);
+    let balance: number;
+    /** What the server does when it completes the purchase. */
+    const buys = {
+      land: () => {
+        Object.assign(list[0], { min_x: 0, min_y: -5, width: 16, height: 21, expansions: (list[0].expansions ?? 0) + 1 });
+        balance -= 500;
+      },
+      city: () => {
+        tiles[C] = [];
+        list.push({ id: C, name: null, position: 2, lots: 0 });
+        balance -= 2000;
+      },
+    };
+    const purchases = [
+      ['land', mocked.expandCity, () => useGameStore.getState().expandCity('north')],
+      ['city', mocked.createCity, () => useGameStore.getState().createCity(null)],
+    ] as const;
+
+    beforeEach(async () => {
+      balance = 3000;
+      mocked.fetchState.mockImplementation(
+        async (cityId) =>
+          ({ ...stateFor(cityId ?? null), profile: { balance, avatar_id: 'timber' } }) as unknown as ServerState,
+      );
+      await useGameStore.getState().connect();
+    });
+
+    describe.each(purchases)('%s', (what, call, buy) => {
+      it.each(['offline', 'unknown'])('is a late success when the server did charge it (%s)', async (reason) => {
+        call.mockImplementationOnce(async () => {
+          buys[what]();
+          throw failed(reason);
+        });
+        await expect(buy()).resolves.toEqual({ ok: true, late: true });
+        const s = useGameStore.getState();
+        expect(s).toMatchObject({ balance, cloud: 'online', activeCityId: what === 'city' ? C : A });
+        if (what === 'land') expect(s.cities[0]).toMatchObject({ bounds: { x: 0, y: -5, w: 16, h: 21 }, expansions: 1 });
+        else expect(s.cities.map((c) => c.id)).toEqual([A, B, C]);
+      });
+
+      it.each(['offline', 'unknown'])('is unknown (Wood not spent) when the server says nothing was bought (%s)', async (reason) => {
+        call.mockRejectedValueOnce(failed(reason));
+        await expect(buy()).resolves.toEqual({ ok: false, reason: 'unknown' });
+        expect(useGameStore.getState()).toMatchObject({ balance: 3000, cloud: 'online', activeCityId: A });
+      });
+
+      it.each(['offline', 'unknown'])('is unconfirmed when the server cannot be asked (%s)', async (reason) => {
+        call.mockRejectedValueOnce(failed(reason));
+        mocked.fetchState.mockRejectedValue(failed(reason));
+        await expect(buy()).resolves.toEqual({ ok: false, reason: 'unconfirmed' });
+        expect(useGameStore.getState().cloud).toBe(reason === 'offline' ? 'offline' : 'online');
+      });
+
+      it('still knows it went through when a refresh brought it in before the failure', async () => {
+        call.mockImplementationOnce(async () => {
+          buys[what]();
+          await useGameStore.getState().connect();
+          mocked.fetchState.mockRejectedValue(failed('offline'));
+          throw failed('offline');
+        });
+        await expect(buy()).resolves.toEqual({ ok: true, late: true });
+        expect(useGameStore.getState().balance).toBe(balance);
+      });
+
+      it('passes a clear refusal on', async () => {
+        call.mockRejectedValueOnce(failed('insufficient_wood'));
+        await expect(buy()).resolves.toEqual({ ok: false, reason: 'insufficient_wood' });
+      });
+    });
+  });
+
   it('returns a deleted city’s buildings to the pool', async () => {
     tiles[B] = [{ x: 2, y: 2, item_id: 'lamp-post' }];
     await useGameStore.getState().connect();

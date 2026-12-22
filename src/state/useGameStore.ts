@@ -61,12 +61,19 @@ export interface PendingPack {
 }
 
 export type BuyResult = { ok: true } | { ok: false; reason: BackendReason };
+/** `unconfirmed`: it failed and the server couldn't be asked whether it charged. */
+export type PurchaseFailure = BackendReason | 'unconfirmed';
+/**
+ * Land or a new city. `late`: the answer was lost, but the server did charge it
+ * and what was bought is in the store, so it's a success (a pack isn't: its
+ * reveal is gone).
+ */
+export type PurchaseResult = { ok: true; late?: true } | { ok: false; reason: PurchaseFailure };
 /**
  * A pack purchase. `delivered_late`: the answer was lost, but the server did
  * charge it; the cards are already in the collection (no reveal to show).
- * `unconfirmed`: it failed and the server couldn't be asked whether it charged.
  */
-export type PackFailure = BackendReason | 'delivered_late' | 'unconfirmed';
+export type PackFailure = PurchaseFailure | 'delivered_late';
 export type PackResult = { ok: true } | { ok: false; reason: PackFailure };
 /**
  * `guest`: no email to sign back in with, so nothing happened. `unsynced`:
@@ -199,7 +206,7 @@ interface GameStore extends G.GameData, Settings {
    */
   switchCity: (id: string) => void;
   /** Buys a new, empty city on the server and switches to it. */
-  createCity: (name: string | null) => Promise<BuyResult>;
+  createCity: (name: string | null) => Promise<PurchaseResult>;
   /** An empty name restores the default one. Needs a connection. */
   renameCity: (id: string, name: string) => Promise<BuyResult>;
   /** Its buildings go back to the inventory. Needs a connection; the last city can't go. */
@@ -210,7 +217,7 @@ interface GameStore extends G.GameData, Settings {
    * Buys a strip of land on one side of the active city. Waits for the server
    * (it costs Wood, like a pack): nothing changes on this phone until it answers.
    */
-  expandCity: (side: G.CitySide) => Promise<BuyResult>;
+  expandCity: (side: G.CitySide) => Promise<PurchaseResult>;
   /** Fetches a city's tiles for its preview when this phone hasn't seen them. */
   loadCityTiles: (id: string) => Promise<void>;
   setSetting: <K extends keyof Settings>(key: K, value: Settings[K]) => void;
@@ -501,6 +508,23 @@ export const useGameStore = create<GameStore>()(
         if (reason === 'offline') set({ cloud: 'offline' });
         else void refresh();
         return { ok: false, reason };
+      };
+
+      /**
+       * A failed purchase of land or a city. Without a clear refusal the server
+       * may have charged it and only the answer got lost, so ask before saying
+       * anything about the Wood. `unknown` then means the server says it didn't.
+       * `wentThrough` must compare with what was noted before the request: a live
+       * refresh can bring the purchase in before the failure gets here.
+       */
+      const purchaseFailure = async (e: unknown, wentThrough: () => boolean): Promise<PurchaseResult> => {
+        const reason = e instanceof BackendError ? e.reason : 'unknown';
+        if (reason !== 'offline' && reason !== 'unknown') return failure(e);
+        const checked = await refresh();
+        if (wentThrough()) return { ok: true, late: true };
+        if (checked) return { ok: false, reason: 'unknown' };
+        if (reason === 'offline') set({ cloud: 'offline' });
+        return { ok: false, reason: 'unconfirmed' };
       };
 
       /** Sends one city change; queues it if the connection fails, re-syncs if rejected. */
@@ -933,6 +957,7 @@ export const useGameStore = create<GameStore>()(
         createCity: async (name) => {
           if (!(await ensureOnline())) return { ok: false, reason: 'offline' };
           await flushPendingSteps();
+          const known = new Set(get().cities.map((c) => c.id));
           try {
             const res = await api.createCity(name);
             localGen++;
@@ -941,7 +966,11 @@ export const useGameStore = create<GameStore>()(
             get().switchCity(city.id);
             return { ok: true };
           } catch (e) {
-            return failure(e);
+            const bought = () => get().cities.find((c) => !known.has(c.id));
+            const result = await purchaseFailure(e, () => !!bought());
+            const city = bought();
+            if (result.ok && city) get().switchCity(city.id);
+            return result;
           }
         },
 
@@ -1011,8 +1040,11 @@ export const useGameStore = create<GameStore>()(
         expandCity: async (side) => {
           if (!(await ensureOnline())) return { ok: false, reason: 'offline' };
           await flushPendingSteps();
+          const id = G.activeCityOf(get());
+          const expansions = () => get().cities.find((c) => c.id === id)?.expansions ?? 0;
+          const before = expansions();
           try {
-            const res = await api.expandCity(G.activeCityOf(get()), side);
+            const res = await api.expandCity(id, side);
             // A refresh already on its way predates the purchase.
             localGen++;
             const bounds = G.boundsFrom(res.min_x, res.min_y, res.width, res.height);
@@ -1022,8 +1054,7 @@ export const useGameStore = create<GameStore>()(
             }));
             return { ok: true };
           } catch (e) {
-            // Not offline: the city or the balance changed on another phone, and `failure` refreshes.
-            return failure(e);
+            return purchaseFailure(e, () => expansions() > before);
           }
         },
 
