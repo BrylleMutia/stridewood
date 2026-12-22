@@ -20,6 +20,7 @@ import { ConnectionChip } from '../../components/ui/ConnectionChip';
 import { NotificationBell } from '../../components/ui/NotificationBell';
 import { Screen } from '../../components/ui/Screen';
 import { Tap } from '../../components/ui/Tap';
+import { useFitsBeside } from '../../components/ui/useFitsBeside';
 import { SET_LISTINGS, type SetListing } from '../../data/sets';
 import { openStepSettings } from '../../lib/healthSteps';
 import { recentDays, streak } from '../../state/gameLogic';
@@ -79,6 +80,19 @@ export default function HomeScreen() {
   const [heroW, setHeroW] = useState(width - 48);
   const heroH = heroW * HERO_ASPECT;
 
+  // Beside the wallet and the bell the greeting gets what they leave, which at a large font size is a few letters.
+  const greetingBeside = useFitsBeside();
+  const greeting = (
+    <>
+      <AppText tone="soft" className="text-sm">
+        Let’s do this!
+      </AppText>
+      <AppText weight="heavy" className="text-xl" numberOfLines={greetingBeside ? 1 : 2} testID="home-name">
+        {s.displayName}
+      </AppText>
+    </>
+  );
+
   return (
     <Screen onRefresh={s.refreshAll}>
       {/* greeting */}
@@ -86,14 +100,7 @@ export default function HomeScreen() {
         <View className="rounded-full overflow-hidden">
           <Avatar size={52} variant={s.avatarId} />
         </View>
-        <View className="flex-1 ml-3">
-          <AppText tone="soft" className="text-sm">
-            Let’s do this!
-          </AppText>
-          <AppText weight="heavy" className="text-xl" numberOfLines={1} testID="home-name">
-            {s.displayName}
-          </AppText>
-        </View>
+        <View className="flex-1 ml-3">{greetingBeside && greeting}</View>
         {/* Wallet: the balance lives in the top bar, like the Shop's header; the bag shows a pack is affordable. */}
         <View className="ml-3">
           <WoodPill
@@ -116,6 +123,8 @@ export default function HomeScreen() {
           />
         </View>
       </View>
+
+      {!greetingBeside && <View className="mt-3">{greeting}</View>}
 
       <ConnectionChip className="mt-3" />
 
@@ -213,7 +222,7 @@ function SensorNote({ sensor, sourceEmpty }: { sensor: string; sourceEmpty: bool
       <View
         className={`w-2 h-2 rounded-full mr-2 ${sensor === 'live' && !sourceEmpty ? 'bg-primary' : fixable ? 'bg-accent' : 'bg-muted'}`}
       />
-      <AppText tone="soft" className="text-xs flex-1" numberOfLines={3}>
+      <AppText tone="soft" className="text-xs flex-1">
         {text}
       </AppText>
     </>

@@ -32,14 +32,14 @@ export function WeekRings({ week, testID }: Props) {
       className="bg-card rounded-card p-4"
       style={cardShadow}
     >
-      <View className="flex-row items-end justify-between">
+      <View className="flex-row flex-wrap items-end justify-between" style={{ columnGap: 12, rowGap: 4 }}>
         <View>
           <AppText tone="soft" className="text-xs">
             Steps this week
           </AppText>
           <AnimatedCounter value={sum.total} size={24} />
         </View>
-        <View className="items-end">
+        <View className="items-end ml-auto">
           <AppText weight="strong" className="text-xs">
             {sum.goalsHit} of {week.length} goals
           </AppText>
