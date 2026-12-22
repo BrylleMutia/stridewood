@@ -1361,6 +1361,52 @@ describe('Legendary meter', () => {
   });
 });
 
+describe('foil Wood and foil sets', () => {
+  const cards = [
+    { position: 0, item_id: 'lamp-post', rarity: 'common', foil: true, foil_wood: 10 },
+    { position: 1, item_id: 'bakery', rarity: 'uncommon', foil: false, foil_wood: 0 },
+  ];
+  const answer = { opening_id: 'o-1', set_id: 'cozy-downtown', cards };
+
+  beforeEach(() => useGameStore.setState({ cloud: 'online', balance: 600 }));
+  afterEach(() => useGameStore.getState().pauseLive());
+
+  it("takes the server's balance as it is and hands the summary what the foils paid", async () => {
+    mocked.buyPack.mockResolvedValue({ ...answer, balance: 310, foil: { wood: 10, set_reward: null } });
+    await expect(useGameStore.getState().buyPack('cozy-downtown')).resolves.toEqual({ ok: true });
+    const s = useGameStore.getState();
+    expect(s.balance).toBe(310);
+    expect(s.pendingPack?.cards.map((c) => c.foilWood)).toEqual([10, 0]);
+    expect(s.pendingPack?.news.foil).toEqual({ before: 0, after: 1, wood: 10, reward: null });
+    expect(s.collection['golden-carousel']).toBeUndefined();
+  });
+
+  it('adds a granted building with the cards, ready to place at once', async () => {
+    mocked.buyPack.mockResolvedValue({
+      ...answer,
+      balance: 1310,
+      foil: { wood: 10, set_reward: { item_id: 'golden-carousel', wood: 1000 } },
+    });
+    await useGameStore.getState().buyPack('cozy-downtown');
+    const s = useGameStore.getState();
+    expect(s.balance).toBe(1310);
+    expect(s.collection['golden-carousel']).toEqual({ count: 1, foil: 0 });
+    expect(s.pendingPack?.news.foil.reward).toEqual({ itemId: 'golden-carousel', wood: 1000 });
+    expect(s.placeItem('golden-carousel', 4, 4)).toBe(true);
+    await flush();
+    expect(mocked.placeItem).toHaveBeenCalledWith(null, 'golden-carousel', 4, 4);
+  });
+
+  it('opens the pack as usual when the answer has no foil data (an older server)', async () => {
+    const plain = cards.map(({ foil_wood: _, ...c }) => c);
+    mocked.buyPack.mockResolvedValue({ ...answer, balance: 300, cards: plain });
+    await expect(useGameStore.getState().buyPack('cozy-downtown')).resolves.toEqual({ ok: true });
+    const s = useGameStore.getState();
+    expect(s.pendingPack?.cards.map((c) => c.foilWood)).toEqual([0, 0]);
+    expect(s.pendingPack?.news.foil).toEqual({ before: 0, after: 1, wood: 0, reward: null });
+  });
+});
+
 describe('reset is for guests only (#132)', () => {
   beforeEach(() => {
     mocked.resetProgress.mockReset();

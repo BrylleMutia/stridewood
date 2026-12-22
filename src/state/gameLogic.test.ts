@@ -40,6 +40,8 @@ import {
   stepsForWood,
   streak,
   uniqueOwned,
+  foilCount,
+  isFoilComplete,
   walkGraph,
   goalCelebrationDue,
   goalOn,
@@ -71,7 +73,9 @@ import {
   type CitySide,
 } from './gameLogic';
 import { getItem } from '../data/items';
+import { cozyDowntown } from '../data/sets/cozyDowntown';
 import type { ItemId } from '../data/sets/types';
+import { NO_PITY } from '../logic/pity';
 
 type TestId =
   | 'bakery'
@@ -84,6 +88,7 @@ type TestId =
   | 'bookshop'
   | 'neon-diner';
 const card = (id: TestId, foil = false) => ({ item: { id }, foil });
+const noFoil = { wood: 0, reward: null };
 
 describe('hasGuestProgress (sign-in warning)', () => {
   it('is false for a fresh install, even with the starting balance', () => {
@@ -273,6 +278,33 @@ describe('collection and city', () => {
     // An entry left at 0 (every copy traded away) doesn't count as owned.
     expect(isSetComplete({ collection: { ...all.collection, bookshop: { count: 0, foil: 0 } } }, set)).toBe(false);
     expect(isSetComplete(all, { items: [] })).toBe(false);
+  });
+
+  describe('foil sets', () => {
+    const { items, reward } = cozyDowntown;
+    const everyFoil = Object.fromEntries(items.map((i) => [i.id, { count: 1, foil: 2 }]));
+
+    it('counts different foils of the set, 0 to 13', () => {
+      expect(foilCount(initialData(), cozyDowntown)).toBe(0);
+      expect(foilCount(owned, cozyDowntown)).toBe(1);
+      expect(foilCount({ collection: everyFoil }, cozyDowntown)).toBe(13);
+      // Neither another set's foil nor the reward is one of the 13.
+      const others = { 'neon-diner': { count: 1, foil: 1 }, [reward.id]: { count: 1, foil: 1 } };
+      expect(foilCount({ collection: others }, cozyDowntown)).toBe(0);
+    });
+
+    it("is complete once the player owns the set's building, whatever the count says", () => {
+      expect(isFoilComplete({ collection: everyFoil }, cozyDowntown)).toBe(false);
+      expect(isFoilComplete({ collection: { [reward.id]: { count: 1, foil: 0 } } }, cozyDowntown)).toBe(true);
+      expect(isFoilComplete({ collection: { [reward.id]: { count: 0, foil: 0 } } }, cozyDowntown)).toBe(false);
+      expect(isFoilComplete({ collection: { 'lantern-lake': { count: 1, foil: 0 } } }, cozyDowntown)).toBe(false);
+    });
+
+    it('leaves the building out of "N collected"', () => {
+      const collection = { ...everyFoil, [reward.id]: { count: 1, foil: 0 } };
+      expect(uniqueOwned({ collection })).toBe(13);
+      expect(collectedCount({ collection }, cozyDowntown)).toBe(13);
+    });
   });
 
   describe('owned labels on the set page', () => {
@@ -742,12 +774,12 @@ describe('loop feedback (badge, pack summary, goal, next pack)', () => {
     const set = { items: [{ id: 'bakery' }, { id: 'lamp-post' }, { id: 'bookshop' }] } as never;
     const pity = { before: { sinceLegendary: 3, sinceEpic: 3 }, after: { sinceLegendary: 4, sinceEpic: 4 }, guaranteed: null };
     const before = addCards(initialData(), [card('bakery')]).collection;
-    const news = packNews(before, [card('bakery'), card('lamp-post'), card('lamp-post'), card('corner-cafe')], set, pity);
+    const news = packNews(before, [card('bakery'), card('lamp-post'), card('lamp-post'), card('corner-cafe')], set, pity, noFoil);
     expect([...news.newIds].sort()).toEqual(['corner-cafe', 'lamp-post']);
     expect([news.before, news.after, news.total, news.completed]).toEqual([1, 2, 3, false]);
     // The meter rides along for the summary (#123).
     expect(news.pity).toEqual(pity);
-    const done = packNews(addCards(initialData(), [card('bakery'), card('lamp-post')]).collection, [card('bookshop')], set, pity);
+    const done = packNews(addCards(initialData(), [card('bakery'), card('lamp-post')]).collection, [card('bookshop')], set, pity, noFoil);
     expect(done.completed).toBe(true);
     // A set that was already complete isn't "completed" again.
     const again = packNews(
@@ -755,8 +787,26 @@ describe('loop feedback (badge, pack summary, goal, next pack)', () => {
       [card('bookshop')],
       set,
       pity,
+      noFoil,
     );
     expect(again.completed).toBe(false);
+  });
+
+  it("counts the pack's new foils once each and carries what they earned", () => {
+    const set = { items: [{ id: 'bakery' }, { id: 'lamp-post' }, { id: 'bookshop' }] } as never;
+    const pity = { before: NO_PITY, after: NO_PITY, guaranteed: null };
+    // Bakery is owned as a foil, the lamp post only as a plain card.
+    const before = addCards(initialData(), [card('bakery', true), card('lamp-post')]).collection;
+    const reward = { itemId: 'golden-carousel' as const, wood: 1000 };
+    const news = packNews(
+      before,
+      [card('bakery', true), card('lamp-post', true), card('lamp-post', true), card('bookshop'), card('corner-cafe', true)],
+      set,
+      pity,
+      { wood: 60, reward },
+    );
+    expect(news.foil).toEqual({ before: 1, after: 2, wood: 60, reward });
+    expect(packNews(before, [card('bakery')], set, pity, noFoil).foil).toEqual({ before: 1, after: 1, wood: 0, reward: null });
   });
 
   it('celebrates the daily goal once per day', () => {

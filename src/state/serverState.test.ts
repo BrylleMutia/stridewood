@@ -1,5 +1,5 @@
 import { initialData } from './gameLogic';
-import { applyServerState, toBuyPity, toPackCards, toPityBySet, type ServerState } from './serverState';
+import { applyServerState, toBuyFoil, toBuyPity, toPackCards, toPityBySet, type ServerState } from './serverState';
 
 const server: ServerState = {
   profile: {
@@ -190,7 +190,59 @@ describe('toBuyPity', () => {
   });
 });
 
+describe('toBuyFoil', () => {
+  const nothing = { wood: 0, reward: null };
+
+  it("reads what the pack's foils paid and the set's prize", () => {
+    expect(toBuyFoil({ wood: 30, set_reward: null })).toEqual({ wood: 30, reward: null });
+    expect(toBuyFoil({ wood: 250, set_reward: { item_id: 'golden-carousel', wood: 1000 } })).toEqual({
+      wood: 250,
+      reward: { itemId: 'golden-carousel', wood: 1000 },
+    });
+  });
+
+  it('is no bonus and no reward when the answer has none or is broken', () => {
+    for (const raw of [undefined, null, 'foil', 7, [], {}, { wood: '30', set_reward: 'golden-carousel' }]) {
+      expect(toBuyFoil(raw)).toEqual(nothing);
+    }
+    for (const wood of [-10, NaN, Infinity, 1.5, null]) expect(toBuyFoil({ wood, set_reward: null })).toEqual(nothing);
+  });
+
+  it('drops a prize it can\'t trust but keeps the Wood', () => {
+    const broken = [
+      [],
+      { item_id: 'golden-carousel' },
+      { item_id: 'golden-carousel', wood: 'lots' },
+      { wood: 1000 },
+      { item_id: 5, wood: 1000 },
+      // A set newer than this build, and an ordinary building.
+      { item_id: 'not-in-this-app-version', wood: 1000 },
+      { item_id: 'bakery', wood: 1000 },
+    ];
+    for (const set_reward of broken) expect(toBuyFoil({ wood: 20, set_reward })).toEqual({ wood: 20, reward: null });
+  });
+});
+
 describe('toPackCards', () => {
+  it('carries the Wood each foil paid, 0 when the server sends none or nonsense', () => {
+    const card = (position: number, foil: boolean, foil_wood?: unknown) => ({
+      position,
+      item_id: 'lamp-post',
+      rarity: 'common',
+      foil,
+      ...(foil_wood === undefined ? {} : { foil_wood: foil_wood as number }),
+    });
+    const cards = toPackCards([
+      card(0, true, 10),
+      card(1, false, 0),
+      card(2, true),
+      card(3, true, 'ten'),
+      card(4, true, -5),
+      card(5, false, 10),
+    ]);
+    expect(cards.map((c) => c.foilWood)).toEqual([10, 0, 0, 0, 0, 0]);
+  });
+
   it('orders cards by position and attaches local item data', () => {
     const cards = toPackCards([
       { position: 1, item_id: 'grand-theater', rarity: 'legendary', foil: true },

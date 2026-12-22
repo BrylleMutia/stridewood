@@ -20,6 +20,12 @@ export function getItem(id: ItemId): ItemDef | undefined {
   return ITEM_INDEX.get(id);
 }
 
+/** A set's prize for a full foil set (`CardSet.reward`): never in packs, not one of the set's 13. */
+export function isFoilReward(id: ItemId): boolean {
+  const set = SET_OF.get(id);
+  return set !== undefined && set.reward.id === id;
+}
+
 export function isWalkable(id: ItemId): boolean {
   return ITEM_INDEX.get(id)?.walkable === true;
 }

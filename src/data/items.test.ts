@@ -1,4 +1,5 @@
-import { cellsOf, footprintLabel, sameFootprint, sizeOf } from './items';
+import { cellsOf, footprintLabel, isFoilReward, sameFootprint, sizeOf } from './items';
+import { PLAYABLE_SETS } from './sets';
 
 // Must match the server's items.cells (migration item_footprints).
 describe('item footprints', () => {
@@ -38,6 +39,13 @@ describe('Neon Harbor (Series 2)', () => {
 });
 
 describe('foil rewards', () => {
+  it("knows a set's reward from what its packs hold", () => {
+    expect(PLAYABLE_SETS.map((s) => isFoilReward(s.reward.id))).toEqual([true, true, true]);
+    expect(PLAYABLE_SETS.flatMap((s) => s.items).some((i) => isFoilReward(i.id))).toBe(false);
+    expect(isFoilReward('not-in-this-app-version' as never)).toBe(false);
+    expect(isFoilReward(undefined as never)).toBe(false);
+  });
+
   it('pins their footprints (must match the server)', () => {
     expect(cellsOf('golden-carousel')).toEqual([[0, 0], [1, 0], [0, 1], [1, 1]]);
     for (const id of ['starlight-steamer', 'lantern-lake'] as const) {

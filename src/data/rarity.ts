@@ -20,8 +20,23 @@ export const RARITY_WEIGHTS: Record<Rarity, number> = {
   legendary: 0.02,
 };
 
-/** Independent chance, on top of rarity, that a card is a foil. */
-export const FOIL_CHANCE = 0.1;
+/** Independent chance, on top of rarity, that a card is a foil. Must match `game_config.foil_chance`. */
+export const FOIL_CHANCE = 0.2;
+
+/**
+ * Wood a foil card pays when it's pulled. Must match `rarities.foil_wood`. For
+ * display only: the server pays it, and its balance already includes it.
+ */
+export const FOIL_WOOD: Record<Rarity, number> = {
+  common: 10,
+  uncommon: 20,
+  rare: 40,
+  epic: 100,
+  legendary: 250,
+};
+
+/** Wood paid once per set for owning every foil in it. Must match `game_config.foil_set_wood`; display only. */
+export const FOIL_SET_WOOD = 1000;
 
 export const CARDS_PER_PACK = 5;
 
