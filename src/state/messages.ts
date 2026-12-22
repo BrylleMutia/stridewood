@@ -1,5 +1,7 @@
 import type { BackendReason } from './backend';
-import type { PackFailure } from './useGameStore';
+import type { PackFailure, PurchaseFailure } from './useGameStore';
+
+const UNCONFIRMED = 'We couldn’t confirm the purchase. Check your Wood before you try again.';
 
 /** Player-facing explanation for a failed pack purchase. */
 const BUY_ERRORS: Partial<Record<PackFailure, string>> = {
@@ -9,7 +11,7 @@ const BUY_ERRORS: Partial<Record<PackFailure, string>> = {
   insufficient_wood: 'Not enough Wood yet: keep walking!',
   set_not_available: 'This set is not available right now.',
   delivered_late: 'Your pack went through. Its cards are already in your collection.',
-  unconfirmed: 'We couldn’t confirm the purchase. Check your Wood before you try again.',
+  unconfirmed: UNCONFIRMED,
 };
 
 /** The fallback can promise the Wood is safe: `buyPack` checked with the server, or returned `unconfirmed`. */
@@ -17,7 +19,7 @@ export const buyErrorMessage = (reason: PackFailure) =>
   BUY_ERRORS[reason] ?? 'Couldn’t buy the pack. Your Wood wasn’t spent, so try again.';
 
 /** Player-facing explanation for a failed city change. */
-const CITY_ERRORS: Partial<Record<BackendReason, string>> = {
+const CITY_ERRORS: Partial<Record<PurchaseFailure, string>> = {
   offline: 'Can’t reach the server. Check your connection and try again.',
   anonymous_disabled: 'Cities can’t be changed right now. Try again later.',
   not_configured: 'Cities can’t be changed in this build.',
@@ -26,31 +28,34 @@ const CITY_ERRORS: Partial<Record<BackendReason, string>> = {
   last_city: 'You need at least one city.',
   city_not_found: 'That city is gone. Your list was refreshed.',
   invalid_name: 'City names are 1 to 24 characters.',
+  unconfirmed: UNCONFIRMED,
 };
 
-/** A new city costs Wood and nothing re-checks a lost answer, so its text doesn't promise the Wood is safe. */
+/** `create` can promise the Wood is safe, like a pack: `createCity` checked, or returned `unconfirmed`. */
 const CITY_FALLBACK = {
-  create: 'We couldn’t build the city. Check your Wood, then try again.',
+  create: 'We couldn’t build the city. Your Wood wasn’t spent, so try again.',
   rename: 'We couldn’t save the new name. Try again in a moment.',
   remove: 'We couldn’t remove this city. Try again in a moment.',
   clear: 'We couldn’t clear this city. Try again in a moment.',
 };
 
-export const cityErrorMessage = (action: keyof typeof CITY_FALLBACK, reason: BackendReason) =>
+export const cityErrorMessage = (action: keyof typeof CITY_FALLBACK, reason: PurchaseFailure) =>
   CITY_ERRORS[reason] ?? CITY_FALLBACK[action];
 
 /** Player-facing explanation for a strip of land that wasn't bought. */
-const EXPAND_ERRORS: Partial<Record<BackendReason, string>> = {
+const EXPAND_ERRORS: Partial<Record<PurchaseFailure, string>> = {
   offline: 'Connect to the internet to expand.',
   anonymous_disabled: 'Land can’t be bought right now. Try again later.',
   not_configured: 'Land can’t be bought in this build.',
   insufficient_wood: 'Not enough Wood yet: keep walking!',
   max_size: 'That side is already as big as it gets. Your city was refreshed.',
   city_not_found: 'That city is gone. Your list was refreshed.',
+  unconfirmed: UNCONFIRMED,
 };
 
-export const expandErrorMessage = (reason: BackendReason) =>
-  EXPAND_ERRORS[reason] ?? 'Couldn’t buy the land. Check your Wood, then try again.';
+/** The fallback can promise the Wood is safe: `expandCity` checked, or returned `unconfirmed`. */
+export const expandErrorMessage = (reason: PurchaseFailure) =>
+  EXPAND_ERRORS[reason] ?? 'Couldn’t buy the land. Your Wood wasn’t spent, so try again.';
 
 /** Player-facing explanation for a failed step of saving or signing in with an email. */
 const ACCOUNT_ERRORS: Partial<Record<BackendReason, string>> = {

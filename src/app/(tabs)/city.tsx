@@ -392,6 +392,10 @@ export default function CityScreen() {
       setWoodShown(true);
       setExpand(null);
       map.current?.recenter();
+      // Same id: it replaces the warning an earlier try may have left up.
+      if (res.late) {
+        toast.success('Land bought', { id: 'city-expand', description: 'The connection dropped, but your new lots are here.' });
+      }
     } else {
       haptic.warning();
       toast.warning(expandErrorMessage(res.reason), { id: 'city-expand' });
