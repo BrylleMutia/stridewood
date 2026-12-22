@@ -4,24 +4,15 @@ import { View, type LayoutChangeEvent } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { PackWood, type Payout } from '../components/card/PackWood';
+import { FoilSetUnlockedModal } from '../components/foil/FoilSetUnlockedModal';
 import { AppText } from '../components/ui/AppText';
 import { IconButton, PillButton } from '../components/ui/kit';
 import { toast } from '../components/ui/toast';
-import { getItem } from '../data/items';
 import { getListing } from '../data/sets';
-import { hiddenFoilWood, type FoilsShown } from '../logic/foilReveal';
-import type { PackCard } from '../logic/openPack';
+import { bestToPlace, hiddenFoilWood, type FoilsShown } from '../logic/foilReveal';
 import { PackSession, type Phase } from '../screens/PackSession';
 import { buyErrorMessage } from '../state/messages';
 import { useGameStore } from '../state/useGameStore';
-
-/** The rarest building or prop in the pack (cards are sorted, best last); paths aren't worth a spotlight. */
-function bestToPlace(cards: readonly PackCard[]): string | undefined {
-  for (let i = cards.length - 1; i >= 0; i--) {
-    if (getItem(cards[i].item.id)?.kind !== 'path') return cards[i].item.id;
-  }
-  return undefined;
-}
 
 /**
  * Full-screen pack opening. The pack was already paid for and its cards
@@ -60,10 +51,19 @@ export default function OpenPackScreen() {
   const onFoilPayout = useCallback((payout: Payout) => {
     if (!closing.current) setFoils((f) => ({ ...f, payout }));
   }, []);
+  // This pack finished its foil set: the celebration opens once the summary is over, and
+  // `done` keeps it from playing again. Per purchase, like the foils above.
+  const reward = pending?.news.foil.reward ?? null;
+  const [unlock, setUnlock] = useState<{ nonce?: number; stage: 'open' | 'done' } | null>(null);
+  const stage = unlock?.nonce === nonce ? unlock?.stage : undefined;
+  const showUnlock = useCallback(() => {
+    if (reward && !closing.current) setUnlock((u) => (u?.nonce === nonce ? u : { nonce, stage: 'open' }));
+  }, [reward, nonce]);
+  const endUnlock = useCallback(() => setUnlock({ nonce, stage: 'done' }), [nonce]);
   const close = useCallback(() => {
     // The screen slides out for a moment: a payout stops now, on its final number.
     closing.current = true;
-    setFoils((f) => (f.payout && f.shown !== 'all' ? { nonce: f.nonce, shown: f.shown + 1 } : f));
+    setFoils((f) => (f.payout && typeof f.shown === 'number' ? { nonce: f.nonce, shown: f.shown + 1 } : f));
     if (phase.current !== 'done') {
       toast.success('Your cards are safe', {
         id: 'pack-closed',
@@ -82,23 +82,33 @@ export default function OpenPackScreen() {
   const goToCity = useCallback(() => {
     // Close the pack screen (and the set page under it) first, then switch
     // tabs. Navigating straight to /city would stack a second copy of the
-    // tabs on top of this modal. The City selects the pack's best building
-    // or prop, so the player can place it straight away.
+    // tabs on top of this modal. The City selects the building just won, or the
+    // pack's best building or prop, so the player can place it straight away.
+    closing.current = true;
     if (router.canDismiss()) router.dismissAll();
-    const focus = cards && bestToPlace(cards);
+    const focus = cards && bestToPlace(cards, reward);
     router.navigate(focus ? { pathname: '/city', params: { focus } } : '/city');
-  }, [cards]);
+  }, [cards, reward]);
+  const placeReward = useCallback(() => {
+    endUnlock();
+    goToCity();
+  }, [endUnlock, goToCity]);
   const listingId = listing?.id;
   const origin = useMemo(() => ({ x: HEADER_SIDE, y: insets.top + HEADER_TOP }), [insets.top]);
   const openAnother = useCallback(async () => {
     if (!listingId) return;
+    // Tapped before the prize has been shown: it comes first, the next pack can wait.
+    if (reward && !stage) {
+      showUnlock();
+      return;
+    }
     const result = await buyPack(listingId);
     if (!result.ok && result.reason === 'delivered_late') {
       toast.success('Pack bought', { id: 'buy-error', description: buyErrorMessage(result.reason) });
     } else if (!result.ok) {
       toast.error('Couldn’t open another', { id: 'buy-error', description: buyErrorMessage(result.reason) });
     }
-  }, [buyPack, listingId]);
+  }, [buyPack, listingId, reward, stage, showUnlock]);
 
   if (!pending || !listing?.set) {
     return (
@@ -113,7 +123,7 @@ export default function OpenPackScreen() {
 
   const canAfford = balance >= listing.price;
   const current = foils.nonce === nonce ? foils : null;
-  const hidden = hiddenFoilWood(pending.cards, pending.news.foil.reward, current?.shown ?? 0);
+  const hidden = hiddenFoilWood(pending.cards, reward, stage === 'done' ? 'all' : (current?.shown ?? 0));
 
   return (
     <View className="flex-1 bg-mint-soft" onLayout={onLayout}>
@@ -132,6 +142,7 @@ export default function OpenPackScreen() {
           onPhase={onPhase}
           onFoilsShown={onFoilsShown}
           onFoilPayout={onFoilPayout}
+          onSummaryDone={showUnlock}
           onOpenAnother={canAfford ? openAnother : undefined}
           anotherPrice={listing.price}
         />
@@ -157,9 +168,20 @@ export default function OpenPackScreen() {
           hasFoil={pending.cards.some((c) => c.foilWood > 0)}
           origin={origin}
           width={size?.width ?? 0}
-          height={size?.height ?? 0}
+          // The header's logs never fly below the middle of the screen.
+          height={(size?.height ?? 0) / 2}
         />
       </View>
+
+      {reward && (
+        <FoilSetUnlockedModal
+          visible={stage === 'open'}
+          set={listing.set}
+          wood={reward.wood}
+          onPlace={placeReward}
+          onClose={endUnlock}
+        />
+      )}
     </View>
   );
 }

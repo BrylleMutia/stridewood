@@ -101,6 +101,32 @@ tags:
 - assertVisible: "Golden Carousel"
 - takeScreenshot: 06-foil-sets
 
+# The 13th foil's celebration: the building in colour, its name, the Wood it won.
+- scrollUntilVisible:
+    element:
+      id: gallery-unlock-cozy-downtown
+- tapOn:
+    id: gallery-unlock-cozy-downtown
+    retryTapIfNoChange: false
+- extendedWaitUntil:
+    visible:
+      id: foil-set-unlocked-name
+      text: "Golden Carousel"
+    timeout: 8000
+- extendedWaitUntil:
+    visible:
+      id: wood-balance
+      text: "\\+1,000"
+    timeout: 8000
+- takeScreenshot: 06-foil-unlocked
+- tapOn:
+    id: foil-set-close
+    retryTapIfNoChange: false
+- extendedWaitUntil:
+    notVisible:
+      id: foil-set-unlocked
+    timeout: 5000
+
 # Foil rewards: in colour and as silhouettes, then standing in a city (3D and top view).
 - scrollUntilVisible:
     element:

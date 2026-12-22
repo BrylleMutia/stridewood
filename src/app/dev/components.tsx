@@ -5,6 +5,7 @@ import { View } from 'react-native';
 
 import { CityMap } from '../../components/city/CityMap';
 import { FoilSetCard } from '../../components/foil/FoilSetCard';
+import { FoilSetUnlockedModal } from '../../components/foil/FoilSetUnlockedModal';
 import { ItemArt } from '../../components/items/ItemArt';
 import { PityMeter } from '../../components/pity/PityMeter';
 import { AnimatedCounter } from '../../components/ui/AnimatedCounter';
@@ -18,7 +19,9 @@ import { Screen } from '../../components/ui/Screen';
 import { Tap } from '../../components/ui/Tap';
 import { toast } from '../../components/ui/toast';
 import { footprintLabel } from '../../data/items';
+import { FOIL_SET_WOOD } from '../../data/rarity';
 import { PLAYABLE_SETS } from '../../data/sets';
+import type { CardSet } from '../../data/sets/types';
 import type { GameData, Placed } from '../../state/gameLogic';
 import { colors } from '../../theme/tokens';
 
@@ -169,6 +172,7 @@ export default function ComponentGallery() {
           <GlowTag variant="completed" />
           <GlowTag variant="foil-complete" />
         </View>
+        <FoilUnlocks />
       </View>
 
       <View className="mt-7">
@@ -223,6 +227,36 @@ export default function ComponentGallery() {
       <View className="h-3" />
       <PasswordInput placeholder="Disabled" disabled defaultValue="secret" />
     </Screen>
+  );
+}
+
+/**
+ * Plays the end of the pack that finds a set's 13th foil. Its own component, so opening it
+ * doesn't re-render this whole page and hold the animation back.
+ */
+function FoilUnlocks() {
+  const [unlock, setUnlock] = useState<{ set: CardSet; open: boolean }>({ set: FOIL_SET, open: false });
+  const close = () => setUnlock((u) => ({ ...u, open: false }));
+  return (
+    <>
+      <View className="flex-row flex-wrap" style={{ gap: 8 }}>
+        {PLAYABLE_SETS.map((set) => (
+          <Chip
+            key={set.id}
+            label={`Unlock: ${set.name}`}
+            onPress={() => setUnlock({ set, open: true })}
+            testID={`gallery-unlock-${set.id}`}
+          />
+        ))}
+      </View>
+      <FoilSetUnlockedModal
+        visible={unlock.open}
+        set={unlock.set}
+        wood={FOIL_SET_WOOD}
+        onPlace={close}
+        onClose={close}
+      />
+    </>
   );
 }
 

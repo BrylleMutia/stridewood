@@ -1,9 +1,9 @@
-import { Group, Path } from '@shopify/react-native-skia';
+import { Group, PaintStyle, Path, Skia, createPicture, type SkPicture } from '@shopify/react-native-skia';
 import React, { memo, useMemo } from 'react';
 
 import type { ItemId } from '../../data/sets/types';
 import { project } from './iso';
-import { getItemArt } from './itemShapes';
+import { getItemArt, type ItemArtDef } from './itemShapes';
 
 interface Props {
   id: ItemId;
@@ -32,6 +32,73 @@ const BELOW = 0.55;
  */
 const SEAM = 0.05;
 
+/** Where the drawing (tile units) lands in its box, and the contact shadow under its slab. */
+function fitArt(art: ItemArtDef, x: number, y: number, width: number, height: number) {
+  const W = art.size[0] * LOT;
+  const D = art.size[1] * LOT;
+  // The footprint diamond spans x from −D·cos30 to W·cos30 and y from 0 to (W + D)/2.
+  const spanW = (W + D) * COS30 + MARGIN_W * 2;
+  const spanH = art.height + (W + D) / 2 + BELOW;
+  const unit = Math.min(width / spanW, height / spanH);
+  const centreX = ((W - D) / 2) * COS30;
+  const pt = (px: number, py: number) => {
+    const [sx, sy] = project(px, py, 0);
+    return `${sx.toFixed(2)} ${(sy + 0.4).toFixed(2)}`;
+  };
+  return {
+    unit,
+    originX: x + width / 2 - centreX * unit,
+    originY: y + (height - spanH * unit) / 2 + art.height * unit,
+    // contact shadow under the slab: the footprint's bounding diamond, nudged down
+    shadow: `M${pt(0, 0)} L${pt(W, 0)} L${pt(W, D)} L${pt(0, D)} Z`,
+  };
+}
+
+const SHADOW_COLOR = 'rgba(30,20,10,0.16)';
+
+/** What a silhouette is made of: everything but the see-through glows. */
+const solidShapes = (art: ItemArtDef) =>
+  art.pieces.flatMap((piece) => piece.shapes.filter((s) => !s.color.startsWith('rgba')));
+
+const pictures = new Map<string, SkPicture>();
+
+/**
+ * `ItemArt` recorded once, for `<Picture>`: a big building is ~270 shapes, and mounting that
+ * many elements twice (mystery and colour) kept the foil set's unlock waiting. Kept for good,
+ * so only for the few items and sizes that need it.
+ */
+export function itemArtPicture({ id, x, y, width, height, silhouette }: Props): SkPicture {
+  const key = [id, x, y, width, height, silhouette].join('|');
+  const known = pictures.get(key);
+  if (known) return known;
+  const art = getItemArt(id);
+  const { unit, originX, originY, shadow } = fitArt(art, x, y, width, height);
+  const picture = createPicture((canvas) => {
+    canvas.translate(originX, originY);
+    canvas.scale(unit, unit);
+    const paint = Skia.Paint();
+    paint.setAntiAlias(true);
+    const draw = (d: string, color: string) => {
+      const path = Skia.Path.MakeFromSVGString(d);
+      if (!path) return;
+      paint.setColor(Skia.Color(color));
+      canvas.drawPath(path, paint);
+    };
+    if (silhouette) {
+      const solid = solidShapes(art);
+      for (const s of solid) draw(s.d, silhouette);
+      paint.setStyle(PaintStyle.Stroke);
+      paint.setStrokeWidth(SEAM);
+      draw(solid.map((s) => s.d).join(' '), silhouette);
+    } else {
+      draw(shadow, SHADOW_COLOR);
+      for (const piece of art.pieces) for (const s of piece.shapes) draw(s.d, s.color);
+    }
+  });
+  pictures.set(key, picture);
+  return picture;
+}
+
 /**
  * Draws an item's isometric illustration. Must be rendered inside a Skia
  * <Canvas>. The shapes live in tile units, so one group transform scales the
@@ -41,30 +108,16 @@ const SEAM = 0.05;
  */
 export const ItemArt = memo(function ItemArt({ id, x, y, width, height, silhouette }: Props) {
   const art = getItemArt(id);
-  const W = art.size[0] * LOT;
-  const D = art.size[1] * LOT;
-
   const { transform, shadow } = useMemo(() => {
-    // The footprint diamond spans x from −D·cos30 to W·cos30 and y from 0 to (W + D)/2.
-    const spanW = (W + D) * COS30 + MARGIN_W * 2;
-    const spanH = art.height + (W + D) / 2 + BELOW;
-    const unit = Math.min(width / spanW, height / spanH);
-    const centreX = ((W - D) / 2) * COS30;
-    const originX = x + width / 2 - centreX * unit;
-    const originY = y + (height - spanH * unit) / 2 + art.height * unit;
-    const pt = (px: number, py: number) => {
-      const [sx, sy] = project(px, py, 0);
-      return `${sx.toFixed(2)} ${(sy + 0.4).toFixed(2)}`;
-    };
+    const fit = fitArt(art, x, y, width, height);
     return {
-      transform: [{ translateX: originX }, { translateY: originY }, { scale: unit }],
-      // contact shadow under the slab: the footprint's bounding diamond, nudged down
-      shadow: `M${pt(0, 0)} L${pt(W, 0)} L${pt(W, D)} L${pt(0, D)} Z`,
+      transform: [{ translateX: fit.originX }, { translateY: fit.originY }, { scale: fit.unit }],
+      shadow: fit.shadow,
     };
-  }, [art.height, W, D, x, y, width, height]);
+  }, [art, x, y, width, height]);
 
   if (silhouette) {
-    const solid = art.pieces.flatMap((piece) => piece.shapes.filter((s) => !s.color.startsWith('rgba')));
+    const solid = solidShapes(art);
     return (
       <Group transform={transform} color={silhouette}>
         {solid.map((s, i) => (
@@ -77,7 +130,7 @@ export const ItemArt = memo(function ItemArt({ id, x, y, width, height, silhouet
 
   return (
     <Group transform={transform}>
-      <Path path={shadow} color="rgba(30,20,10,0.16)" />
+      <Path path={shadow} color={SHADOW_COLOR} />
       {art.pieces.map((piece, p) =>
         piece.shapes.map((s, i) => <Path key={`${p}-${i}`} path={s.d} color={s.color} />),
       )}

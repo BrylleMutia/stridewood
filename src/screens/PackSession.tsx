@@ -77,6 +77,8 @@ interface Props {
   onFoilsShown?: (shown: FoilsShown) => void;
   /** The top card's foil pays its Wood into the header; the next `onFoilsShown` ends it. */
   onFoilPayout?: (payout: Payout) => void;
+  /** The deal, the confetti and the Legendary meter are over. Keep it stable. */
+  onSummaryDone?: () => void;
 }
 
 export type Phase = 'sealed' | 'opened' | 'reveal' | 'done';
@@ -179,6 +181,7 @@ export const PackSession = memo(function PackSession({
   onPhase,
   onFoilsShown,
   onFoilPayout,
+  onSummaryDone,
 }: Props) {
   const foils = news ? foilSummary(cards, news.foil, news.total) : null;
   const summaryTop = height - bottomInset - SUMMARY_SPACE - (foils?.bonus ? FOIL_LINE_SPACE : 0);
@@ -336,8 +339,12 @@ export const PackSession = memo(function PackSession({
     },
   );
   useEffect(() => {
-    if (packShown) sound.preparePayout(new Set(cards.filter((c) => c.foilWood > 0).map((c) => c.rarity)));
-  }, [packShown, cards]);
+    if (!packShown) return;
+    const paying = new Set(cards.filter((c) => c.foilWood > 0).map((c) => c.rarity));
+    // A finished foil set pays its prize with the jackpot (FoilSetUnlockedModal).
+    if (news?.foil.reward) paying.add('legendary');
+    sound.preparePayout(paying);
+  }, [packShown, cards, news]);
 
   useEffect(() => {
     float.value = withRepeat(
@@ -396,7 +403,7 @@ export const PackSession = memo(function PackSession({
         }
         clearTimeout(foilTimer.current);
         foil.set(0);
-        onFoilsShown?.('all');
+        onFoilsShown?.('cards');
         persist.set(withTiming(0, { duration: 250 }));
         tease.set(0);
         trembleAmt.set(0);
@@ -688,7 +695,9 @@ export const PackSession = memo(function PackSession({
                 )}
               </View>
             )}
-            {news && <PackPityMeter pity={news.pity} delayMs={pityDelayMs} testID="pack-pity-meter" />}
+            {news && (
+              <PackPityMeter pity={news.pity} delayMs={pityDelayMs} onDone={onSummaryDone} testID="pack-pity-meter" />
+            )}
             {onOpenAnother && (
               // Secondary on purpose: placing the pulls is the main next step, spending again is optional.
               <PillButton

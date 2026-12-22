@@ -274,6 +274,7 @@ export function Meta({ icon, label, color, testID }: { icon: FeatherName; label:
 /** Spendable Wood balance. Tappable when given `onPress`; `canBuy` adds a shopping-bag cue. */
 export function WoodPill({
   balance,
+  prefix,
   compact,
   canBuy,
   onPress,
@@ -286,6 +287,8 @@ export function WoodPill({
   /** How long a digit takes to settle; shorter while the number climbs fast. */
   rollMs?: number;
   balance: number;
+  /** "+" when the number is Wood just won, not the balance. */
+  prefix?: string;
   compact?: boolean;
   canBuy?: boolean;
   onPress?: () => void;
@@ -297,7 +300,13 @@ export function WoodPill({
     <>
       <WoodChip className="mr-1.5" />
       {/* Rolls on every change, so spending and earning Wood are felt, not just shown. */}
-      <AnimatedCounter value={balance} size={compact ? 14 : 16} duration={rollMs} testID="wood-balance" />
+      <AnimatedCounter
+        value={balance}
+        prefix={prefix}
+        size={compact ? 14 : 16}
+        duration={rollMs}
+        testID="wood-balance"
+      />
       {canBuy && (
         <View className="ml-1.5">
           <Feather name="shopping-bag" size={13} color={colors.accent.DEFAULT} />
