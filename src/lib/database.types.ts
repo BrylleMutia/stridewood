@@ -113,9 +113,9 @@ export type Database = {
         ]
       }
       rarities: {
-        Row: { foil_wood: number; id: string; tier: number; weight: number }
-        Insert: { foil_wood?: number; id: string; tier: number; weight: number }
-        Update: { foil_wood?: number; id?: string; tier?: number; weight?: number }
+        Row: { foil_wood: number; id: string; recycle_wood: number; tier: number; weight: number }
+        Insert: { foil_wood?: number; id: string; recycle_wood?: number; tier: number; weight: number }
+        Update: { foil_wood?: number; id?: string; recycle_wood?: number; tier?: number; weight?: number }
         Relationships: []
       }
     }
@@ -147,6 +147,7 @@ export type Database = {
         | { Args: { p_city_id: string; p_item_id: string; p_x: number; p_y: number }; Returns: Json }
         | { Args: { p_item_id: string; p_x: number; p_y: number }; Returns: Json }
       record_news_push: { Args: { p_broadcast_id: string; p_failed: number; p_removed: number; p_secret: string; p_sent: number }; Returns: boolean }
+      recycle_cards: { Args: { p_items: Json }; Returns: Json }
       register_push_token: { Args: { p_news: boolean; p_platform: string; p_token: string }; Returns: undefined }
       remove_item:
         | { Args: { p_city_id: string; p_x: number; p_y: number }; Returns: Json }
