@@ -1,8 +1,8 @@
 """Synthesise the game's sounds: the reveal chimes (assets/sounds/reveal-<rarity>.wav),
 a foil card's shimmer on top of them (foil-shimmer.wav), the wrapper tear
 (tear-grain-1..3.wav, tear-open.wav), the Legendary meter's pip tick in the pack
-summary (pity-tick.wav) and the City's build sounds (build-place.wav,
-build-tile-1..3.wav).
+summary (pity-tick.wav), a foil's Wood paying out (payout-<rarity>.wav) and the
+City's build sounds (build-place.wav, build-tile-1..3.wav).
 
 Original sounds made from sine partials with simple envelopes (no samples, no
 third-party audio). Each rarity is one step richer than the last:
@@ -198,6 +198,87 @@ def pity_tick():
     return b
 
 
+# A foil's Wood paying out like a slot machine: a coin tick per log, then an ending
+# sized to the prize. All in the chimes' key (C major), since they follow one.
+# One track per rarity: starting a sound holds the app's JS thread, too long for up
+# to 14 ticks in a row. So the landing times live here too: keep them identical to
+# src/logic/foilPayout.ts (its test reads these files and checks every tick).
+FLIGHT_MS = 320
+SPEED_UP = 2.2
+
+
+def land_at(logs, length_ms):
+    gaps = [SPEED_UP + (1 - SPEED_UP) * i / (logs - 2) for i in range(logs - 1)]
+    unit = (length_ms - FLIGHT_MS) / sum(gaps)
+    return [FLIGHT_MS + unit * sum(gaps[:i]) for i in range(logs)]
+
+
+def mix(buf, start, samples, peak):
+    """Adds a finished sound at its own peak level."""
+    top = max(abs(v) for v in samples)
+    s0 = int(start * RATE)
+    for i, v in enumerate(samples):
+        if s0 + i < len(buf):
+            buf[s0 + i] += v / top * peak
+
+
+COIN = ((1.0, 1.0), (1.51, 0.4), (2.76, 0.3), (5.4, 0.12))
+
+
+def payout_tick(freq):
+    """One log landing in the Wood pill: a small, bright coin clink."""
+    b = buffer(0.13)
+    add_tone(b, 0.0, freq, 0.5, 0.022, COIN, attack=0.001)
+    add_tone(b, 0.0, freq * 1.007, 0.25, 0.028, attack=0.001)
+    return b
+
+
+def payout_ding():
+    """A small prize is in: one clear counter bell."""
+    b = buffer(0.55)
+    add_tone(b, 0.0, 2093.0, 0.5, 0.12, GLASS, attack=0.002)
+    add_tone(b, 0.0, C6, 0.3, 0.1, BELL, attack=0.002)
+    return b
+
+
+def payout_win():
+    """A rare foil: two rising bells, the second ringing on."""
+    b = buffer(0.95)
+    add_tone(b, 0.0, G5, 0.45, 0.14, BELL)
+    add_tone(b, 0.0, 1568.0, 0.25, 0.1, GLASS)
+    add_tone(b, 0.12, C6, 0.55, 0.24, BELL)
+    add_tone(b, 0.12, 2093.0, 0.3, 0.2, GLASS)
+    add_sparkles(b, 0.16, 0.35, 6, 0.08, seed=71)
+    return b
+
+
+def payout_jackpot():
+    """Epic and legendary: a machine's bell hammering between two notes while it
+    climbs, then a bright chord with coins still falling."""
+    b = buffer(1.7)
+    for i in range(12):
+        f = (C6, E6)[i % 2] * (1.5 if i >= 8 else 1.0)
+        add_tone(b, i * 0.055, f, 0.32 + 0.012 * i, 0.07, BELL, attack=0.002)
+    for f in (C5, G5, C6, E6, 1568.0):
+        add_tone(b, 0.68, f, 0.3, 0.32, BELL)
+    add_sparkles(b, 0.5, 0.85, 20, 0.12, seed=72)
+    return b
+
+
+def payout(logs, length_ms, ending, peak):
+    """The whole payout: ticks rising through three pitches, then the ending as the
+    last log lands."""
+    def make():
+        end = ending()
+        b = [0.0] * (int(length_ms / 1000 * RATE) + len(end))
+        times = land_at(logs, length_ms)
+        for i, at in enumerate(times[:-1]):
+            mix(b, at / 1000, payout_tick((E6, 1568.0, 2093.0)[i * 3 // logs]), 0.3)
+        mix(b, times[-1] / 1000, end, peak)
+        return b
+    return make
+
+
 # The build sounds are physical, not musical: an object landing is a contact
 # transient (band-passed noise), the body's inharmonic modes each dying at its own
 # rate, a low thump whose pitch drops as the weight lands, then grit settling.
@@ -311,6 +392,11 @@ SOUNDS = {
     "tear-grain-3": (tear_grain(13, 0.06, 0.45), 0.4),
     "tear-open": (tear_open, 0.6),
     "pity-tick": (pity_tick, 0.28),
+    "payout-common": (payout(3, 500, payout_ding, 0.36), 0.36),
+    "payout-uncommon": (payout(4, 600, payout_ding, 0.42), 0.42),
+    "payout-rare": (payout(6, 800, payout_win, 0.55), 0.55),
+    "payout-epic": (payout(9, 1200, payout_jackpot, 0.55), 0.55),
+    "payout-legendary": (payout(14, 1800, payout_jackpot, 0.75), 0.75),
     "build-place": (build_place, 0.5),
     "build-tile-1": (build_tile(1350.0, 61), 0.32),
     "build-tile-2": (build_tile(1510.0, 63), 0.32),
