@@ -48,9 +48,9 @@ export type Database = {
         ]
       }
       game_config: {
-        Row: { cards_per_pack: number; city_price_step: number; epic_floor: number; expand_lots: number; expand_price_step: number; foil_chance: number; grid_size: number; id: boolean; max_cities: number; max_city_size: number; max_daily_steps: number; pity_hard: number; pity_soft_start: number; pity_soft_step: number; starting_balance: number; wood_drop_chance: number }
-        Insert: { cards_per_pack?: number; city_price_step?: number; epic_floor?: number; expand_lots?: number; expand_price_step?: number; foil_chance?: number; grid_size?: number; id?: boolean; max_cities?: number; max_city_size?: number; max_daily_steps?: number; pity_hard?: number; pity_soft_start?: number; pity_soft_step?: number; starting_balance?: number; wood_drop_chance?: number }
-        Update: { cards_per_pack?: number; city_price_step?: number; epic_floor?: number; expand_lots?: number; expand_price_step?: number; foil_chance?: number; grid_size?: number; id?: boolean; max_cities?: number; max_city_size?: number; max_daily_steps?: number; pity_hard?: number; pity_soft_start?: number; pity_soft_step?: number; starting_balance?: number; wood_drop_chance?: number }
+        Row: { cards_per_pack: number; city_price_step: number; epic_floor: number; expand_lots: number; expand_price_step: number; foil_chance: number; foil_set_wood: number; grid_size: number; id: boolean; max_cities: number; max_city_size: number; max_daily_steps: number; pity_hard: number; pity_soft_start: number; pity_soft_step: number; starting_balance: number; wood_drop_chance: number }
+        Insert: { cards_per_pack?: number; city_price_step?: number; epic_floor?: number; expand_lots?: number; expand_price_step?: number; foil_chance?: number; foil_set_wood?: number; grid_size?: number; id?: boolean; max_cities?: number; max_city_size?: number; max_daily_steps?: number; pity_hard?: number; pity_soft_start?: number; pity_soft_step?: number; starting_balance?: number; wood_drop_chance?: number }
+        Update: { cards_per_pack?: number; city_price_step?: number; epic_floor?: number; expand_lots?: number; expand_price_step?: number; foil_chance?: number; foil_set_wood?: number; grid_size?: number; id?: boolean; max_cities?: number; max_city_size?: number; max_daily_steps?: number; pity_hard?: number; pity_soft_start?: number; pity_soft_step?: number; starting_balance?: number; wood_drop_chance?: number }
         Relationships: []
       }
       inventory: {
@@ -63,9 +63,9 @@ export type Database = {
         ]
       }
       items: {
-        Row: { cells: Json; id: string; kind: string; name: string; rarity: string; set_id: string; tiles_per_card: number; walkable: boolean }
-        Insert: { cells?: Json; id: string; kind: string; name: string; rarity: string; set_id: string; tiles_per_card?: number; walkable?: boolean }
-        Update: { cells?: Json; id?: string; kind?: string; name?: string; rarity?: string; set_id?: string; tiles_per_card?: number; walkable?: boolean }
+        Row: { cells: Json; foil_reward: boolean; id: string; kind: string; name: string; rarity: string; set_id: string; tiles_per_card: number; walkable: boolean }
+        Insert: { cells?: Json; foil_reward?: boolean; id: string; kind: string; name: string; rarity: string; set_id: string; tiles_per_card?: number; walkable?: boolean }
+        Update: { cells?: Json; foil_reward?: boolean; id?: string; kind?: string; name?: string; rarity?: string; set_id?: string; tiles_per_card?: number; walkable?: boolean }
         Relationships: [
           { foreignKeyName: "items_rarity_fkey"; columns: ["rarity"]; isOneToOne: false; referencedRelation: "rarities"; referencedColumns: ["id"] },
           { foreignKeyName: "items_set_id_fkey"; columns: ["set_id"]; isOneToOne: false; referencedRelation: "card_sets"; referencedColumns: ["id"] },
@@ -113,9 +113,9 @@ export type Database = {
         ]
       }
       rarities: {
-        Row: { id: string; tier: number; weight: number }
-        Insert: { id: string; tier: number; weight: number }
-        Update: { id?: string; tier?: number; weight?: number }
+        Row: { foil_wood: number; id: string; tier: number; weight: number }
+        Insert: { foil_wood?: number; id: string; tier: number; weight: number }
+        Update: { foil_wood?: number; id?: string; tier?: number; weight?: number }
         Relationships: []
       }
     }
