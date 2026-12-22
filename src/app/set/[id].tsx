@@ -3,6 +3,7 @@ import { Canvas, Circle, Group, LinearGradient, Oval, Path, Rect, vec } from '@s
 import { router, useLocalSearchParams } from 'expo-router';
 import React, { useCallback, useMemo, useState } from 'react';
 import { Image, ScrollView, View, useWindowDimensions } from 'react-native';
+import Animated, { useAnimatedScrollHandler, useAnimatedStyle, useSharedValue } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ItemArt } from '../../components/items/ItemArt';
@@ -22,7 +23,7 @@ import { Popover } from '../../components/ui/Popover';
 import { ProgressBar } from '../../components/ui/ProgressBar';
 import { Tap } from '../../components/ui/Tap';
 import { toast } from '../../components/ui/toast';
-import { WoodIcon } from '../../components/ui/WoodIcon';
+import { WoodChip } from '../../components/ui/WoodIcon';
 import { RARITY_COLOR, RARITY_LABEL, RARITY_ORDER, RARITY_WEIGHTS, FOIL_CHANCE } from '../../data/rarity';
 import { getListing, type SetListing } from '../../data/sets';
 import { PITY, legendaryPackChance, pctLabel, pityOf, type Pity } from '../../logic/pity';
@@ -40,11 +41,20 @@ import {
 import { useGameStore } from '../../state/useGameStore';
 import { cardShadow, colors } from '../../theme/tokens';
 
+/** The back button's distance below the status bar: on the picture at rest, and where it stops while scrolling. */
+const BACK_TOP = 18;
+const BACK_PINNED_TOP = 8;
+/** Screen width, per unit of font scale, below which the price goes under the set's name instead of beside it. */
+const MIN_WIDTH_FOR_PRICE_BESIDE = 325;
+
+/** Opened straight from a link there is no screen to go back to, so Back leads to the Shop. */
+const goBack = () => (router.canGoBack() ? router.back() : router.replace('/shop'));
+
 export default function SetDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const listing = getListing(id);
   const insets = useSafeAreaInsets();
-  const { width } = useWindowDimensions();
+  const { width, fontScale } = useWindowDimensions();
   const balance = useGameStore((s) => s.balance);
   const collection = useGameStore((s) => s.collection);
   const collected = listing?.set ? collectedCount({ collection }, listing.set) : 0;
@@ -59,6 +69,14 @@ export default function SetDetailScreen() {
   // Where the % button really is (in the bar, which spans the screen), so the
   // tooltip's caret points at its centre.
   const [oddsAnchor, setOddsAnchor] = useState({ x: 24, width: 56, height: 56 });
+  const scrollY = useSharedValue(0);
+  const onScroll = useAnimatedScrollHandler((e) => {
+    scrollY.value = e.contentOffset.y;
+  });
+  // Scrolls up with the picture, then stays put below the status bar.
+  const backStyle = useAnimatedStyle(() => ({
+    transform: [{ translateY: -Math.min(scrollY.value, BACK_TOP - BACK_PINNED_TOP) }],
+  }));
 
   if (!listing) {
     return (
@@ -68,7 +86,7 @@ export default function SetDetailScreen() {
         </AppText>
         <PillButton
           label="Back to the shop"
-          onPress={() => (router.canGoBack() ? router.back() : router.replace('/shop'))}
+          onPress={goBack}
           style={{ marginTop: 16, alignSelf: 'stretch' }}
         />
       </View>
@@ -79,6 +97,7 @@ export default function SetDetailScreen() {
   const barPad = Math.max(insets.bottom, 14) + 6;
   const short = Math.max(0, listing.price - balance);
   const heroH = Math.round(width * 0.92);
+  const priceBeside = width / fontScale >= MIN_WIDTH_FOR_PRICE_BESIDE;
 
   const buy = async () => {
     if (!live || buying) return;
@@ -99,48 +118,44 @@ export default function SetDetailScreen() {
 
   return (
     <View className="flex-1 bg-canvas">
-      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 130 }}>
+      <Animated.ScrollView
+        showsVerticalScrollIndicator={false}
+        contentContainerStyle={{ paddingBottom: 130 }}
+        onScroll={onScroll}
+        scrollEventThrottle={16}
+      >
         {/* illustrated header */}
         <View className="mx-3 rounded-card overflow-hidden" style={{ marginTop: insets.top + 4, height: heroH }}>
           <SetScene listing={listing} width={width - 24} height={heroH} />
-          <View className="absolute left-4" style={{ top: 14 }}>
-            <IconButton icon="chevron-left" onPress={() => router.back()} accessibilityLabel="Back" testID="set-back" />
-          </View>
           {listing.set && isSetComplete({ collection }, listing.set) && (
-            // Level with the back button's centre (44 tall at top 14; the tag is 22).
+            // Level with the back button's centre at rest (44 tall, 14 below the picture's top; the tag is 22).
             <View className="absolute right-4" style={{ top: 25 }}>
               <GlowTag variant="completed" testID="set-completed" />
             </View>
           )}
         </View>
 
-        {/* name card overlapping the picture. The price stays quiet here: the Buy pack button is the one
-            that stands out, and this line keeps the price in view while the button counts steps instead. */}
+        {/* name card overlapping the picture. The price is highlighted but must not look tappable (soft tint,
+            no shadow): Buy pack is the one button, and it hides the price while it counts steps instead. */}
         <View className="px-6 -mt-14">
-          <Card className="px-5 py-4 rounded-tile">
-            <AppText weight="heavy" className="text-xl" accessibilityRole="header">
-              {listing.name}
-            </AppText>
-            <View className="flex-row mt-1.5" style={{ gap: 14 }}>
-              <Meta icon="layers" label={listing.tagline} />
-            </View>
-            {live ? (
-              <View
-                className="flex-row items-center mt-1.5"
-                accessible
-                accessibilityLabel={`${formatNumber(listing.price)} Wood per pack`}
-                testID="set-price"
-              >
-                <WoodIcon size={14} />
-                <AppText tone="soft" className="text-xs ml-1">
-                  {formatNumber(listing.price)} per pack
-                </AppText>
-              </View>
-            ) : (
-              <AppText tone="soft" className="text-xs mt-1.5" accessible testID="set-price">
-                Coming soon
+          <Card
+            className={`px-5 py-4 rounded-tile ${priceBeside ? 'flex-row items-center' : 'items-start'}`}
+            style={{ gap: 12 }}
+          >
+            <View className={priceBeside ? 'flex-1' : ''}>
+              <AppText weight="heavy" className="text-xl" accessibilityRole="header">
+                {listing.name}
               </AppText>
-            )}
+              <View className="flex-row mt-1.5">
+                <Meta icon="layers" label={listing.tagline} />
+              </View>
+              {!live && (
+                <AppText tone="soft" className="text-xs mt-1.5" accessible testID="set-price">
+                  Coming soon
+                </AppText>
+              )}
+            </View>
+            {live && <PackPrice price={listing.price} />}
           </Card>
         </View>
 
@@ -196,8 +211,14 @@ export default function SetDetailScreen() {
             </ScrollView>
           </View>
         )}
-      </ScrollView>
+      </Animated.ScrollView>
 
+      {/* Opaque strip behind the status bar (as in Screen), so the page doesn't show around the clock. */}
+      <View className="absolute top-0 left-0 right-0 bg-canvas" style={{ height: insets.top }} pointerEvents="none" />
+
+      <Animated.View style={[{ position: 'absolute', left: 28, top: insets.top + BACK_TOP }, backStyle]}>
+        <IconButton icon="chevron-left" onPress={goBack} accessibilityLabel="Back" testID="set-back" />
+      </Animated.View>
 
       {/* sticky actions, like "🔖 Book Now" */}
       <View
@@ -253,6 +274,27 @@ export default function SetDetailScreen() {
   );
 }
 
+/** What one pack costs, as a tinted tile: a fact to notice, not a control. */
+function PackPrice({ price }: { price: number }) {
+  return (
+    <View
+      className="bg-accent-soft rounded-chip px-3 py-2 items-center"
+      accessible
+      accessibilityLabel={`${formatNumber(price)} Wood per pack`}
+      testID="set-price"
+    >
+      <View className="flex-row items-center">
+        <WoodChip tone="card" size={18} className="mr-1.5" />
+        <AppText weight="heavy" className="text-xl">
+          {formatNumber(price)}
+        </AppText>
+      </View>
+      <AppText tone="soft" className="text-xs">
+        per pack
+      </AppText>
+    </View>
+  );
+}
 
 function OddsTable({ pity }: { pity: Pity }) {
   return (
