@@ -49,13 +49,19 @@ describe('revealA11yLabel', () => {
 
 describe('foilSummary', () => {
   it('sums up the bonus and the foil set', () => {
-    expect(foilSummary(pack(10, 0, 20), { wood: 30, after: 5 }, 13)).toBe('Foil bonus: +30 Wood · Foils 5/13');
-    expect(foilSummary(pack(250), { wood: 1250, after: 13 }, 13)).toBe('Foil bonus: +1,250 Wood · Foils 13/13');
+    expect(foilSummary(pack(10, 0, 20), { wood: 30, after: 5 }, 13)).toEqual({
+      count: '5/13 foils',
+      bonus: 'Foil bonus: +30 Wood',
+    });
+    expect(foilSummary(pack(250), { wood: 1250, after: 13 }, 13)).toEqual({
+      count: '13/13 foils',
+      bonus: 'Foil bonus: +1,250 Wood',
+    });
   });
   it('says nothing for a pack without foils', () => {
     expect(foilSummary(pack(0, 0, 0), { wood: 0, after: 4 }, 13)).toBeNull();
   });
   it('claims no bonus when the server sent none', () => {
-    expect(foilSummary([{ foil: true }], { wood: 0, after: 4 }, 13)).toBe('Foils 4/13');
+    expect(foilSummary([{ foil: true }], { wood: 0, after: 4 }, 13)).toEqual({ count: '4/13 foils', bonus: null });
   });
 });

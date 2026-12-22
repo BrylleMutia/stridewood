@@ -41,7 +41,7 @@ import { RARITY_COLOR, rarityTier } from '../data/rarity';
 import type { CardSet } from '../data/sets/types';
 import { AppText } from '../components/ui/AppText';
 import { GlowTag } from '../components/ui/GlowTag';
-import { PillButton, formatNumber } from '../components/ui/kit';
+import { PillButton } from '../components/ui/kit';
 import { haptic } from '../lib/haptics';
 import { sound } from '../lib/sound';
 import { foilSummary, revealA11yLabel, type FoilsShown } from '../logic/foilReveal';
@@ -66,8 +66,6 @@ interface Props {
   onOpenAnother?: () => void;
   /** Wood cost of another pack, shown on its button. */
   anotherPrice?: number;
-  /** When another pack isn't affordable: roughly how many steps until it is. */
-  nextPackSteps?: number;
   /** What this pack changed in its set (NEW chips, progress, set complete). */
   news?: PackNews;
   /** Every phase change, so the screen knows whether closing skips the reveal. */
@@ -103,9 +101,11 @@ const HUD_SPACE = 110;
 const TEAR_HINT_DELAY_MS = 5000;
 const CONFETTI = [colors.primary.DEFAULT, colors.accent.DEFAULT, colors.sky.DEFAULT, colors.butter.deep, colors.petal.deep];
 
-/** Height of the summary's text and buttons above the safe area, and of its foil line. */
+/** Height of the summary's text and buttons above the safe area, and of its foil bonus line. */
 const SUMMARY_SPACE = 260;
 const FOIL_LINE_SPACE = 20;
+/** Extra air above a lone "Go to my city", so the meter doesn't crowd it. */
+const LONE_BUTTON_SPACE = 30;
 
 function useLayout(width: number, height: number, count: number, summaryTop: number, topInset: number) {
   return useMemo(() => {
@@ -170,13 +170,12 @@ export const PackSession = memo(function PackSession({
   onDone,
   onOpenAnother,
   anotherPrice,
-  nextPackSteps,
   news,
   onPhase,
   onFoilsShown,
 }: Props) {
-  const foilLine = news ? foilSummary(cards, news.foil, news.total) : null;
-  const summaryTop = height - bottomInset - SUMMARY_SPACE - (foilLine ? FOIL_LINE_SPACE : 0);
+  const foils = news ? foilSummary(cards, news.foil, news.total) : null;
+  const summaryTop = height - bottomInset - SUMMARY_SPACE - (foils?.bonus ? FOIL_LINE_SPACE : 0);
   const { geo, packTop, stack } = useLayout(width, height, cards.length, summaryTop, topInset);
   const [phase, setPhase] = useState<Phase>('sealed');
   const [topIndex, setTopIndex] = useState(0);
@@ -659,23 +658,19 @@ export const PackSession = memo(function PackSession({
                 <AppText weight="heavy" tone={news.completed ? 'accent' : 'ink'} className="text-base">
                   {news.completed ? `${set.name} complete!` : set.name}
                 </AppText>
-                <AppText tone="soft" className="text-sm">
+                <AppText tone="soft" className="text-sm text-center">
                   {news.after}/{news.total} collected
                   {news.after > news.before ? ` · +${news.after - news.before} new` : ''}
+                  {foils ? ` · ${foils.count}` : ''}
                 </AppText>
-                {foilLine && (
+                {foils?.bonus && (
                   <AppText weight="strong" className="text-sm text-center" testID="pack-foil-bonus">
-                    {foilLine}
+                    {foils.bonus}
                   </AppText>
                 )}
               </View>
             )}
             {news && <PackPityMeter pity={news.pity} delayMs={pityDelayMs} testID="pack-pity-meter" />}
-            {!onOpenAnother && nextPackSteps !== undefined && nextPackSteps > 0 && (
-              <AppText tone="soft" className="text-sm text-center" testID="pack-next-steps">
-                About {formatNumber(nextPackSteps)} more steps to your next pack
-              </AppText>
-            )}
             {onOpenAnother && (
               // Secondary on purpose: placing the pulls is the main next step, spending again is optional.
               <PillButton
@@ -687,7 +682,13 @@ export const PackSession = memo(function PackSession({
                 testID="open-another"
               />
             )}
-            <PillButton label="Go to my city" icon="check" onPress={onDone} testID="pack-done" />
+            <PillButton
+              label="Go to my city"
+              icon="check"
+              onPress={onDone}
+              style={onOpenAnother ? undefined : styles.loneButton}
+              testID="pack-done"
+            />
           </Animated.View>
         )}
       </View>
@@ -826,5 +827,8 @@ const styles = StyleSheet.create({
   actions: {
     alignSelf: 'stretch',
     gap: 10,
+  },
+  loneButton: {
+    marginTop: LONE_BUTTON_SPACE,
   },
 });
