@@ -34,6 +34,7 @@ import { AnimatedCounter } from '../ui/AnimatedCounter';
 import { AppText } from '../ui/AppText';
 import { formatNumber } from '../ui/kit';
 import { Tap } from '../ui/Tap';
+import { useFitsBeside } from '../ui/useFitsBeside';
 
 const CHART_H = 132;
 /** Room above the tallest bar or goal, so a tick never sits on the chart's top edge. */
@@ -138,12 +139,13 @@ export function StepsChart({ steps, today }: Props) {
   const sel = selected >= 0 ? bars[selected] : undefined;
   const slot = width ? width / bars.length : 0;
   const gap = GAP[range];
+  const beside = useFitsBeside();
 
   return (
     <View className="bg-card rounded-card p-4" style={cardShadow} testID="stats-chart">
-      <View className="flex-row items-start justify-between">
-        <View className="flex-1 mr-3">
-          <AppText tone="soft" className="text-xs" numberOfLines={1} testID="stats-chart-label">
+      <View className={beside ? 'flex-row items-start justify-between' : 'items-start'} style={{ gap: 12 }}>
+        <View className={beside ? 'flex-1' : ''}>
+          <AppText tone="soft" className="text-xs" testID="stats-chart-label">
             {sel ? dayTitle(sel) : `Last ${range} days`}
           </AppText>
           <AnimatedCounter value={sel ? sel.steps : sum.total} size={24} testID="stats-chart-value" />
@@ -151,7 +153,7 @@ export function StepsChart({ steps, today }: Props) {
             {sel?.met && (
               <Feather name="check-circle" size={12} color={colors.primary.dark} style={{ marginRight: 4 }} />
             )}
-            <AppText tone="soft" className="text-xs" numberOfLines={1}>
+            <AppText tone="soft" className="text-xs shrink">
               {sel ? goalLine(sel) : `Goal met on ${sum.goalsHit} of ${range} days`}
             </AppText>
           </View>

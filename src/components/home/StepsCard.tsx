@@ -1,14 +1,12 @@
 import React from 'react';
-import { View, useWindowDimensions } from 'react-native';
+import { View } from 'react-native';
 
 import { AnimatedCounter } from '../ui/AnimatedCounter';
 import { AppText } from '../ui/AppText';
 import { Card, formatNumber } from '../ui/kit';
+import { useFitsBeside } from '../ui/useFitsBeside';
 import { GoalRing } from './GoalRing';
 import { GoalRingCenter } from './GoalRingCenter';
-
-/** Screen width, per unit of font scale, below which ring, steps and "to goal" don't fit side by side. */
-const MIN_WIDTH_FOR_THREE = 325;
 
 interface Props {
   steps: number;
@@ -19,8 +17,7 @@ interface Props {
 
 /** Today's steps on Home: the goal ring, the count, and what's left (or the extra once the goal is passed). */
 export function StepsCard({ steps, goal, className = '' }: Props) {
-  const { width, fontScale } = useWindowDimensions();
-  const threeColumns = width / fontScale >= MIN_WIDTH_FOR_THREE;
+  const threeColumns = useFitsBeside();
   const pct = goal > 0 ? steps / goal : 0;
   const done = steps >= goal;
   const extra = steps - goal;

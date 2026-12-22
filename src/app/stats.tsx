@@ -15,6 +15,7 @@ import { Card, IconButton, SectionHeader, formatNumber, type FeatherName } from 
 import { ProgressBar } from '../components/ui/ProgressBar';
 import { Screen } from '../components/ui/Screen';
 import { Tap } from '../components/ui/Tap';
+import { useFitsBeside } from '../components/ui/useFitsBeside';
 import { WoodIcon } from '../components/ui/WoodIcon';
 import { PLAYABLE_SETS } from '../data/sets';
 import { collectionStats, dateOfKey, levelProgress, walkingStats } from '../logic/stats';
@@ -74,6 +75,7 @@ export default function StatsScreen() {
   const walk = useMemo(() => walkingStats(s, today), [s, today]);
   const days = streak(s, today);
   const level = levelProgress(s.lifetimeSteps);
+  const beside = useFitsBeside();
   const coll = useMemo(() => collectionStats(s, PLAYABLE_SETS), [s]);
 
   return (
@@ -94,9 +96,9 @@ export default function StatsScreen() {
       <Animated.View entering={riseIn(60)} className="mt-8" testID="stats-walking">
         <SectionHeader title="Walking" />
         <Card className="p-5">
-          <View className="flex-row items-start justify-between">
+          <View className={beside ? 'flex-row items-start justify-between' : 'items-start'} style={{ rowGap: 8 }}>
             <View
-              className="flex-1"
+              className={beside ? 'flex-1' : ''}
               accessible
               accessibilityLabel={`${formatNumber(s.lifetimeSteps)}, Lifetime steps`}
             >
@@ -111,7 +113,7 @@ export default function StatsScreen() {
             accessible
             accessibilityLabel={`Level ${level.level}, ${formatNumber(level.toNext)} steps to level ${level.level + 1}`}
           >
-            <View className="flex-row items-center justify-between mt-4">
+            <View className="flex-row flex-wrap items-center justify-between mt-4" style={{ columnGap: 12 }}>
               <AppText weight="strong" className="text-sm" testID="stats-level">
                 Level {level.level}
               </AppText>
@@ -126,15 +128,15 @@ export default function StatsScreen() {
         <AppText weight="strong" tone="soft" className="text-sm mt-5 mb-3" accessible>
           Last {walk.days} days
         </AppText>
-        <View className="flex-row" style={{ gap: 12 }}>
+        <TilePair>
           <Tile icon="trending-up" tint="primary" label="Total steps" spoken={formatNumber(walk.total)} testID="stats-total">
             <AnimatedCounter value={walk.total} size={20} accessible={false} />
           </Tile>
           <Tile icon="bar-chart-2" tint="sky" label="Daily average" spoken={formatNumber(walk.average)} testID="stats-average">
             <AnimatedCounter value={walk.average} size={20} accessible={false} />
           </Tile>
-        </View>
-        <View className="flex-row mt-3" style={{ gap: 12 }}>
+        </TilePair>
+        <TilePair className="mt-3">
           <Tile
             icon="award"
             tint="accent"
@@ -152,14 +154,14 @@ export default function StatsScreen() {
             spoken={`${walk.goalDays} of ${walk.days} days`}
             testID="stats-goal-days"
           >
-            <AppText weight="heavy" className="text-xl" numberOfLines={1}>
+            <AppText weight="heavy" className="text-xl">
               {walk.goalDays}
               <AppText weight="semi" tone="soft" className="text-xs">
                 {` of ${walk.days} days`}
               </AppText>
             </AppText>
           </Tile>
-        </View>
+        </TilePair>
         {walk.total === 0 && (
           <EmptyLine
             icon="shoe-print"
@@ -195,7 +197,7 @@ export default function StatsScreen() {
               testID={`stats-set-${set.id}`}
             >
               <View className="flex-row items-center justify-between">
-                <AppText weight="strong" className="text-sm flex-shrink" numberOfLines={1}>
+                <AppText weight="strong" className="text-sm flex-shrink">
                   {set.name}
                 </AppText>
                 <View className="flex-row items-center ml-2" style={{ gap: 8 }}>
@@ -218,7 +220,7 @@ export default function StatsScreen() {
           ))}
         </Card>
 
-        <View className="flex-row mt-3" style={{ gap: 12 }}>
+        <TilePair className="mt-3">
           <Tile icon="star" tint="sky" label="Foils owned" spoken={formatNumber(coll.foils)} testID="stats-foils">
             <AnimatedCounter value={coll.foils} size={20} accessible={false} />
           </Tile>
@@ -231,8 +233,8 @@ export default function StatsScreen() {
           >
             <AnimatedCounter value={coll.packsOpened} size={20} accessible={false} />
           </Tile>
-        </View>
-        <View className="flex-row mt-3" style={{ gap: 12 }}>
+        </TilePair>
+        <TilePair className="mt-3">
           <Tile
             icon="map"
             tint="primary"
@@ -245,7 +247,7 @@ export default function StatsScreen() {
           <Tile icon="grid" tint="primary" label="Lots built" spoken={formatNumber(coll.lots)} testID="stats-lots">
             <AnimatedCounter value={coll.lots} size={20} accessible={false} />
           </Tile>
-        </View>
+        </TilePair>
         {coll.packsOpened === 0 && (
           <EmptyLine
             icon="cards-outline"
@@ -272,10 +274,21 @@ function formatLongDay(key: string) {
   return dateOfKey(key).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
 }
 
+/** Two tiles side by side, or under each other when a half-width tile can't hold its text. */
+function TilePair({ className = '', children }: { className?: string; children: React.ReactNode }) {
+  const beside = useFitsBeside();
+  return (
+    <View className={`${beside ? 'flex-row' : ''} ${className}`} style={{ gap: 12 }}>
+      {children}
+    </View>
+  );
+}
+
 /**
  * A number on a soft tint with its icon and label; the number is passed in so it can roll.
  * One screen-reader stop that reads `spoken` then the label ("12,345, Total steps"), so a
  * counter inside passes `accessible={false}` and the icon is never read (#162).
+ * Under each other (`TilePair`), the icon moves beside the text to keep the page short.
  */
 function Tile({
   icon,
@@ -297,21 +310,24 @@ function Tile({
   children: React.ReactNode;
 }) {
   const t = TINT[tint];
+  const beside = useFitsBeside();
   // A plain View: tinted tiles take no shadow (DESIGN.md §5).
   return (
     <View
-      className={`flex-1 rounded-tile p-3.5 ${t.bg}`}
+      className={`rounded-tile p-3.5 ${beside ? 'flex-1' : 'flex-row items-center'} ${t.bg}`}
       accessible
       accessibilityLabel={`${spoken}, ${spokenLabel ?? label}`}
       testID={testID}
     >
-      <View className="w-8 h-8 rounded-full items-center justify-center bg-card mb-2">
+      <View className={`w-8 h-8 rounded-full items-center justify-center bg-card ${beside ? 'mb-2' : 'mr-3'}`}>
         <Feather name={icon} size={15} color={t.icon} />
       </View>
-      {children}
-      <AppText tone="soft" className="text-xs" numberOfLines={1}>
-        {label}
-      </AppText>
+      <View className={beside ? '' : 'flex-1'}>
+        {children}
+        <AppText tone="soft" className="text-xs">
+          {label}
+        </AppText>
+      </View>
     </View>
   );
 }
@@ -397,7 +413,7 @@ function AllTimeSection({ stats, status }: { stats: PlayerStats | null; status: 
       {stats ? (
         <>
           {stats.months.length > 0 && <MonthsChart key={monthsKey(stats.months)} months={stats.months} />}
-          <View className="flex-row mt-3" style={{ gap: 12 }}>
+          <TilePair className="mt-3">
             <Tile
               icon="zap"
               tint="accent"
@@ -405,7 +421,7 @@ function AllTimeSection({ stats, status }: { stats: PlayerStats | null; status: 
               spoken={`${stats.longestStreak} ${stats.longestStreak === 1 ? 'day' : 'days'}`}
               testID="stats-longest-streak"
             >
-              <AppText weight="heavy" className="text-xl" numberOfLines={1}>
+              <AppText weight="heavy" className="text-xl">
                 {stats.longestStreak}
                 <AppText weight="semi" tone="soft" className="text-xs">
                   {stats.longestStreak === 1 ? ' day' : ' days'}
@@ -422,13 +438,13 @@ function AllTimeSection({ stats, status }: { stats: PlayerStats | null; status: 
             >
               <AnimatedCounter value={stats.bestDay?.steps ?? 0} size={20} accessible={false} />
               {stats.bestDay && (
-                <AppText weight="semi" tone="soft" className="text-xs" numberOfLines={1}>
+                <AppText weight="semi" tone="soft" className="text-xs">
                   {formatLongDay(stats.bestDay.day)}
                 </AppText>
               )}
             </Tile>
-          </View>
-          <View className="flex-row mt-3" style={{ gap: 12 }}>
+          </TilePair>
+          <TilePair className="mt-3">
             <Tile
               icon="calendar"
               tint="sky"
@@ -450,7 +466,7 @@ function AllTimeSection({ stats, status }: { stats: PlayerStats | null; status: 
                 <AnimatedCounter value={stats.woodSpentOnPacks} size={20} accessible={false} />
               </View>
             </Tile>
-          </View>
+          </TilePair>
           <View className="mt-3">
             <PullsByRarity pulls={stats.pulls} foils={stats.foils} />
           </View>

@@ -1,5 +1,5 @@
 import React, { useEffect } from 'react';
-import { BackHandler, StyleSheet, View, type ViewStyle } from 'react-native';
+import { BackHandler, ScrollView, StyleSheet, View } from 'react-native';
 import Animated, { Easing, FadeOut, Keyframe, ReduceMotion } from 'react-native-reanimated';
 
 import { entrance } from '../../theme/motion';
@@ -20,11 +20,13 @@ export interface PopoverProps {
   open: boolean;
   onClose: () => void;
   /**
-   * Where the panel sits, in the parent's coordinates (the parent should be the
-   * screen's root view, so the panel and its backdrop are inside its bounds:
-   * Android doesn't deliver touches to children drawn outside their parent).
+   * The space the panel may use, in the parent's coordinates (the parent should
+   * be the screen's root view, so the panel and its backdrop are inside its
+   * bounds: Android doesn't deliver touches to children drawn outside their
+   * parent). The panel sits at its bottom, as tall as its content, and scrolls
+   * once that is taller than the space (large font sizes).
    */
-  style: ViewStyle;
+  area: { left: number; width: number; top: number; bottom: number };
   /** Distance from the panel's left edge to the caret's centre: the trigger's centre. */
   caretX: number;
   children: React.ReactNode;
@@ -33,10 +35,10 @@ export interface PopoverProps {
 
 /**
  * A white tooltip panel above its trigger, with a caret pointing down at it.
- * Any touch outside (or Android back) closes it; the content is for reading,
- * so the panel itself has no controls.
+ * Any touch outside, a tap on it or Android back closes it; the content is for
+ * reading, so the panel itself has no controls.
  */
-export function Popover({ open, onClose, style, caretX, children, testID }: PopoverProps) {
+export function Popover({ open, onClose, area, caretX, children, testID }: PopoverProps) {
   useEffect(() => {
     if (!open) return;
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
@@ -54,12 +56,17 @@ export function Popover({ open, onClose, style, caretX, children, testID }: Popo
       <Animated.View
         entering={entrance(POP_IN)}
         exiting={POP_OUT}
-        testID={testID}
-        style={[{ position: 'absolute', transformOrigin: `${caretX}px 100%` }, style]}
-        onTouchStart={onClose}
+        pointerEvents="box-none"
+        style={[{ position: 'absolute', justifyContent: 'flex-end', transformOrigin: `${caretX}px 100%` }, area]}
       >
-        <View className="bg-card rounded-tile p-4" style={cardShadow}>
-          {children}
+        <View className="bg-card rounded-tile" style={[cardShadow, { flexShrink: 1 }]} testID={testID}>
+          <ScrollView className="rounded-tile" style={{ flexGrow: 0 }} persistentScrollbar>
+            {/* A tap closes, a drag scrolls. The responder has to be inside the ScrollView: only a view
+                above the current responder can take the touch over from it. */}
+            <View className="p-4" onStartShouldSetResponder={() => true} onResponderRelease={onClose}>
+              {children}
+            </View>
+          </ScrollView>
         </View>
         {/* Caret: a turned square tucked under the panel's bottom edge. */}
         <View

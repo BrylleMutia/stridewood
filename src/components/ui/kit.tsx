@@ -217,7 +217,7 @@ export function SectionHeader({
   right?: React.ReactNode;
 }) {
   return (
-    <View className="flex-row items-center justify-between mb-4">
+    <View className="flex-row flex-wrap items-center justify-between mb-4" style={{ columnGap: 8, rowGap: 4 }}>
       {/* `accessible`: an Android Text is only its own stop when focusable; otherwise TalkBack
           folds the heading into the whole section when that section is a scroll-view child (#162). */}
       <AppText weight="heavy" className="text-xl" accessible accessibilityRole="header">

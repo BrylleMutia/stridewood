@@ -24,6 +24,7 @@ import { Popover } from '../../components/ui/Popover';
 import { ProgressBar } from '../../components/ui/ProgressBar';
 import { Tap } from '../../components/ui/Tap';
 import { toast } from '../../components/ui/toast';
+import { useFitsBeside } from '../../components/ui/useFitsBeside';
 import { WoodChip } from '../../components/ui/WoodIcon';
 import { RARITY_COLOR, RARITY_LABEL, RARITY_ORDER, RARITY_WEIGHTS, FOIL_CHANCE, FOIL_WOOD } from '../../data/rarity';
 import { getListing, type SetListing } from '../../data/sets';
@@ -45,8 +46,8 @@ import { cardShadow, colors } from '../../theme/tokens';
 /** The back button's distance below the status bar: on the picture at rest, and where it stops while scrolling. */
 const BACK_TOP = 18;
 const BACK_PINNED_TOP = 8;
-/** Screen width, per unit of font scale, below which the price goes under the set's name instead of beside it. */
-const MIN_WIDTH_FOR_PRICE_BESIDE = 325;
+/** The drop rates tooltip's width at the normal font size; it grows with the text, up to the page's margins. */
+const ODDS_WIDTH = 260;
 const FOIL_PCT = pctLabel(FOIL_CHANCE);
 const FOIL_PAY = `Foils pay ${FOIL_WOOD.common} to ${FOIL_WOOD.legendary} Wood`;
 
@@ -58,6 +59,7 @@ export default function SetDetailScreen() {
   const listing = getListing(id);
   const insets = useSafeAreaInsets();
   const { width, fontScale } = useWindowDimensions();
+  const priceBeside = useFitsBeside();
   const balance = useGameStore((s) => s.balance);
   const collection = useGameStore((s) => s.collection);
   const collected = listing?.set ? collectedCount({ collection }, listing.set) : 0;
@@ -72,7 +74,9 @@ export default function SetDetailScreen() {
   const closeOdds = useCallback(() => setShowOdds(false), []);
   // Where the % button really is (in the bar, which spans the screen), so the
   // tooltip's caret points at its centre.
-  const [oddsAnchor, setOddsAnchor] = useState({ x: 24, width: 56, height: 56 });
+  const [oddsAnchor, setOddsAnchor] = useState({ x: 24, y: 12, width: 56 });
+  // Measured too: a large font size wraps the Buy button's label, and the % button is centred beside it.
+  const [barH, setBarH] = useState(0);
   const scrollY = useSharedValue(0);
   const onScroll = useAnimatedScrollHandler((e) => {
     scrollY.value = e.contentOffset.y;
@@ -101,7 +105,6 @@ export default function SetDetailScreen() {
   const barPad = Math.max(insets.bottom, 14) + 6;
   const short = Math.max(0, listing.price - balance);
   const heroH = Math.round(width * 0.92);
-  const priceBeside = width / fontScale >= MIN_WIDTH_FOR_PRICE_BESIDE;
 
   const buy = async () => {
     if (!live || buying) return;
@@ -231,6 +234,7 @@ export default function SetDetailScreen() {
       <View
         className="absolute left-0 right-0 bottom-0 px-6 pt-3 bg-canvas flex-row items-center"
         style={{ paddingBottom: barPad, gap: 12 }}
+        onLayout={(e) => setBarH(e.nativeEvent.layout.height)}
       >
         <View onLayout={(e) => setOddsAnchor(e.nativeEvent.layout)}>
           <SquareButton
@@ -271,7 +275,12 @@ export default function SetDetailScreen() {
       <Popover
         open={live && showOdds}
         onClose={closeOdds}
-        style={{ left: oddsAnchor.x, bottom: barPad + oddsAnchor.height + 12, width: 260 }}
+        area={{
+          left: oddsAnchor.x,
+          width: Math.min(width - oddsAnchor.x * 2, ODDS_WIDTH * fontScale),
+          top: insets.top + 8,
+          bottom: barH - oddsAnchor.y + 9,
+        }}
         caretX={oddsAnchor.width / 2}
         testID="odds-popover"
       >
@@ -331,10 +340,11 @@ function OddsTable({ pity }: { pity: Pity }) {
       <AppText weight="strong" className="text-sm mt-3 mb-1">
         Guarantees
       </AppText>
-      <View className="flex-row items-center py-1" testID="odds-next-pack">
+      {/* Wraps: at a large font size the odds go under the label instead of squeezing it. */}
+      <View className="flex-row flex-wrap items-center py-1" testID="odds-next-pack">
         <View className="w-2.5 h-2.5 rounded-full mr-2" style={{ backgroundColor: RARITY_COLOR.legendary.dark }} />
-        <AppText className="text-sm flex-1">Your next pack</AppText>
-        <AppText weight="strong" className="text-sm">
+        <AppText className="text-sm mr-2">Your next pack</AppText>
+        <AppText weight="strong" className="text-sm ml-auto">
           {pctLabel(legendaryPackChance(pity.sinceLegendary), 1)} Legendary
         </AppText>
       </View>
