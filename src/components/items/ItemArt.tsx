@@ -12,6 +12,11 @@ interface Props {
   y: number;
   width: number;
   height: number;
+  /**
+   * Draws the item as a mystery: every shape in this one colour (opaque), without its
+   * see-through glows and contact shadow.
+   */
+  silhouette?: string;
 }
 
 /** Iso units per lot (the drawings use a 4×4 footprint per lot). */
@@ -21,6 +26,11 @@ const COS30 = 0.8660254;
 const MARGIN_W = 0.5;
 /** Slab thickness plus the contact shadow below it. */
 const BELOW = 0.55;
+/**
+ * Outline of a silhouette, in iso units. Faces that share an edge are antialiased one by
+ * one, which leaves hairline seams in a single colour; the outline covers them.
+ */
+const SEAM = 0.05;
 
 /**
  * Draws an item's isometric illustration. Must be rendered inside a Skia
@@ -29,7 +39,7 @@ const BELOW = 0.55;
  * whole footprint, so a 3×2 theater shows smaller than a 1×1 lamp: its size
  * is part of what the card says.
  */
-export const ItemArt = memo(function ItemArt({ id, x, y, width, height }: Props) {
+export const ItemArt = memo(function ItemArt({ id, x, y, width, height, silhouette }: Props) {
   const art = getItemArt(id);
   const W = art.size[0] * LOT;
   const D = art.size[1] * LOT;
@@ -52,6 +62,18 @@ export const ItemArt = memo(function ItemArt({ id, x, y, width, height }: Props)
       shadow: `M${pt(0, 0)} L${pt(W, 0)} L${pt(W, D)} L${pt(0, D)} Z`,
     };
   }, [art.height, W, D, x, y, width, height]);
+
+  if (silhouette) {
+    const solid = art.pieces.flatMap((piece) => piece.shapes.filter((s) => !s.color.startsWith('rgba')));
+    return (
+      <Group transform={transform} color={silhouette}>
+        {solid.map((s, i) => (
+          <Path key={i} path={s.d} />
+        ))}
+        <Path path={solid.map((s) => s.d).join(' ')} style="stroke" strokeWidth={SEAM} />
+      </Group>
+    );
+  }
 
   return (
     <Group transform={transform}>
