@@ -44,7 +44,17 @@ tags:
     id: set-collected-count
     text: "([1-9]|1[0-3]) of 13 collected"
 - takeScreenshot: 09-set-owned
-- back
+# The back button stays on screen when the page is scrolled down (#179). The
+# count is already in view on a tall phone, so scroll to the end explicitly.
+- swipe:
+    start: 50%, 70%
+    end: 50%, 25%
+    duration: 400
+    waitToSettleTimeoutMs: 1500
+- takeScreenshot: 09-set-scrolled
+- tapOn:
+    id: set-back
+    retryTapIfNoChange: false
 - extendedWaitUntil:
     visible:
       id: tab-index
