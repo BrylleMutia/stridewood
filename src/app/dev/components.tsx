@@ -1,7 +1,10 @@
+import { Canvas } from '@shopify/react-native-skia';
 import { router } from 'expo-router';
 import React, { useState } from 'react';
 import { View } from 'react-native';
 
+import { CityMap } from '../../components/city/CityMap';
+import { ItemArt } from '../../components/items/ItemArt';
 import { PityMeter } from '../../components/pity/PityMeter';
 import { AnimatedCounter } from '../../components/ui/AnimatedCounter';
 import { AppText } from '../../components/ui/AppText';
@@ -12,6 +15,10 @@ import { PasswordInput } from '../../components/ui/PasswordInput';
 import { Screen } from '../../components/ui/Screen';
 import { Tap } from '../../components/ui/Tap';
 import { toast } from '../../components/ui/toast';
+import { footprintLabel } from '../../data/items';
+import { PLAYABLE_SETS } from '../../data/sets';
+import type { Placed } from '../../state/gameLogic';
+import { colors } from '../../theme/tokens';
 
 /** The Legendary meter's states, drawn from fixed counts so none of them needs real packs. */
 const PITY_STATES = [
@@ -22,11 +29,25 @@ const PITY_STATES = [
   { label: 'Legendary due', sinceLegendary: 11, sinceEpic: 4 },
 ] as const;
 
+/** The sets' foil rewards: nothing can earn them yet, so this page is where they can be seen. */
+const REWARDS = PLAYABLE_SETS.map((set) => set.reward);
+const REWARD_ART = 140;
+/** A made-up lawn with all three on it, next to a lamp post for scale. */
+const REWARD_LAWN = { x: 0, y: 0, w: 8, h: 8 };
+const REWARD_CITY: Placed[] = [
+  { itemId: 'golden-carousel', x: 1, y: 1 },
+  { itemId: 'starlight-steamer', x: 4, y: 1 },
+  { itemId: 'lantern-lake', x: 3, y: 5 },
+  { itemId: 'lamp-post', x: 1, y: 5 },
+];
+const ignore = () => {};
+
 /** Testing gallery for the shared UI components (reached from Profile → Testing). */
 export default function ComponentGallery() {
   const [value, setValue] = useState(12480);
   const [unread, setUnread] = useState(3);
   const [deleted, setDeleted] = useState(0);
+  const [cityView, setCityView] = useState<'iso' | 'top'>('iso');
 
   return (
     <Screen>
@@ -124,6 +145,42 @@ export default function ComponentGallery() {
             <PityMeter pity={pity} compact />
           </View>
         ))}
+      </Card>
+
+      <View className="mt-7">
+        <SectionHeader title="Foil rewards" />
+      </View>
+      <Card className="p-4" style={{ gap: 16 }} testID="gallery-rewards">
+        {REWARDS.map((item) => (
+          <View key={item.id}>
+            <AppText weight="strong">{item.name}</AppText>
+            <AppText tone="soft" className="text-xs">
+              {footprintLabel(item.id)} · {item.flavor}
+            </AppText>
+            <Canvas style={{ width: REWARD_ART * 2, height: REWARD_ART, alignSelf: 'center', marginTop: 8 }}>
+              <ItemArt id={item.id} x={0} y={0} width={REWARD_ART} height={REWARD_ART} />
+              <ItemArt id={item.id} x={REWARD_ART} y={0} width={REWARD_ART} height={REWARD_ART} silhouette={colors.muted} />
+            </Canvas>
+          </View>
+        ))}
+        {/* No touches: the map's pan would catch the page's scroll. */}
+        <View className="rounded-card overflow-hidden" style={{ height: 320 }} pointerEvents="none">
+          <CityMap
+            placed={REWARD_CITY}
+            bounds={REWARD_LAWN}
+            selected={null}
+            view={cityView}
+            onTileTap={ignore}
+            onMove={ignore}
+          />
+        </View>
+        <View className="flex-row justify-center">
+          <Chip
+            label={cityView === 'iso' ? 'Top view' : '3D view'}
+            onPress={() => setCityView((v) => (v === 'iso' ? 'top' : 'iso'))}
+            testID="gallery-rewards-view"
+          />
+        </View>
       </Card>
 
       <View className="mt-7">

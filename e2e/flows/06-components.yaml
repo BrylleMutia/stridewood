@@ -1,5 +1,6 @@
 # UI component gallery (Profile -> Testing -> UI components): counter,
-# toasts, notification bell, delete button, Legendary meter and password input.
+# toasts, notification bell, delete button, Legendary meter, foil rewards and
+# password input.
 appId: host.exp.exponent
 tags:
   - components
@@ -90,6 +91,19 @@ tags:
       id: gallery-pity
     centerElement: true
 - takeScreenshot: 06-pity
+
+# Foil rewards: in colour and as silhouettes, then standing in a city (3D and top view).
+- scrollUntilVisible:
+    element:
+      id: gallery-rewards-view
+- takeScreenshot: 06-rewards
+- tapOn:
+    id: gallery-rewards-view
+    retryTapIfNoChange: false
+- waitForAnimationToEnd:
+    timeout: 3000
+- assertVisible: "3D view"
+- takeScreenshot: 06-rewards-top
 
 # Password: type, see the meter, reveal it.
 - scrollUntilVisible:

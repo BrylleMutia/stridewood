@@ -13,7 +13,9 @@ export type BlossomGardensId =
   | 'moon-bridge'
   | 'wisteria-pavilion'
   | 'garden-pagoda'
-  | 'great-cherry-tree';
+  | 'great-cherry-tree'
+  // The foil reward (see `reward` below)
+  | 'lantern-lake';
 
 export const blossomGardens: CardSet = {
   id: 'blossom-gardens',
@@ -141,4 +143,12 @@ export const blossomGardens: CardSet = {
       shape: ['###', '###', '###'],
     },
   ],
+  reward: {
+    id: 'lantern-lake',
+    name: 'Lantern Lake',
+    rarity: 'legendary',
+    kind: 'building',
+    flavor: 'Every light on the water is somebody’s wish.',
+    shape: ['###', '###'],
+  },
 };

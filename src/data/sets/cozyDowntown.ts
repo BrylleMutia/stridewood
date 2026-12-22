@@ -13,7 +13,9 @@ export type CozyDowntownId =
   | 'fountain-plaza'
   | 'bookshop'
   | 'clock-tower'
-  | 'grand-theater';
+  | 'grand-theater'
+  // The foil reward (see `reward` below)
+  | 'golden-carousel';
 
 export const cozyDowntown: CardSet = {
   id: 'cozy-downtown',
@@ -140,4 +142,12 @@ export const cozyDowntown: CardSet = {
       shape: ['###', '###'],
     },
   ],
+  reward: {
+    id: 'golden-carousel',
+    name: 'Golden Carousel',
+    rarity: 'legendary',
+    kind: 'building',
+    flavor: 'One more ride, then one more after that.',
+    shape: ['##', '##'],
+  },
 };

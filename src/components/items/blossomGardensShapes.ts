@@ -644,6 +644,126 @@ const greatCherryTree = (): Shape[] => {
   return s;
 };
 
+/** Turned-up tips on the three corners of an `eaveRoof` that face the viewer. */
+function eaveTips(cx: number, cy: number, z: number, outer: number, color: string): Shape[] {
+  const tip = (sx: number, sy: number): Shape[] => {
+    const [x, y] = [cx + sx * outer, cy + sy * outer];
+    return flat([[x - sx * 0.7, y, z], [x, y - sy * 0.7, z], [x + sx * 0.22, y + sy * 0.22, z + 0.42]], color);
+  };
+  return [...tip(1, -1), ...tip(-1, 1), ...tip(1, 1)];
+}
+
+// 3×2, the foil reward: a tea house on stilts over a lake, with paper lanterns
+// drifting on the water and a few let go into the evening air.
+const lanternLake = (): Shape[] => {
+  const W = 12;
+  const D = 8;
+  const lakeAt = (grow: number, z: number): [number, number, number][] =>
+    Array.from({ length: 48 }, (_, i) => {
+      const t = (i / 48) * Math.PI * 2;
+      // A rounded rectangle with a wobbly shore.
+      const k = 1 + 0.035 * Math.sin(t * 3 + 0.6) + 0.025 * Math.sin(t * 5);
+      const round = (v: number) => Math.sign(v) * Math.abs(v) ** 0.62;
+      return [W / 2 + round(Math.cos(t)) * (5.25 + grow) * k, D / 2 + round(Math.sin(t)) * (3.3 + grow) * k, z];
+    });
+  const s: Shape[] = [
+    ...slab(0, 0, W, D, MOSS),
+    ...floor(0.2, 0.2, 0.001, W - 0.4, D - 0.4, MOSS_LIGHT),
+    ...flat(lakeAt(0.22, 0.002), STONE_LIGHT),
+    ...flat(lakeAt(0, 0.003), WATER_DEEP),
+    ...flat(lakeAt(-0.4, 0.004), WATER),
+  ];
+  // rocks and reeds on the far shore
+  s.push(
+    ...ball(1.0, 1.0, 0.25, 0.45, STONE_DARK),
+    ...ball(1.6, 0.6, 0.2, 0.32, STONE),
+    ...ball(11.1, 1.2, 0.25, 0.42, STONE),
+  );
+  const reeds = (x: number, y: number) => {
+    for (const [dx, dy, h] of [[0, 0, 1.2], [0.22, 0.05, 0.95], [0.1, 0.25, 1.05]]) {
+      s.push(...box(x + dx, y + dy, 0, 0.06, 0.06, h, LEAF_DARK), ...spot(x + dx + 0.03, y + dy + 0.03, h + 0.08, 0.08, 0.2, TIMBER));
+    }
+  };
+  reeds(10.4, 0.7);
+  reeds(8.7, 0.5);
+
+  // the tea house: deck on stilts, walls of lit paper, two swept roofs
+  const [hx, hy] = [3.9, 3.4];
+  for (const [dx, dy] of [[-1.7, 1.7], [0, 1.7], [1.7, 1.7], [1.7, 0], [1.7, -1.7]]) {
+    s.push(...box(hx + dx - 0.12, hy + dy - 0.12, 0, 0.24, 0.24, 0.8, TIMBER_DARK));
+  }
+  s.push(
+    ...box(hx - 2.05, hy - 2.05, 0.75, 4.1, 4.1, 0.2, '#A9744A'),
+    ...box(hx - 1.4, hy - 1.4, 0.95, 2.8, 2.8, 2.1, PLASTER),
+  );
+  for (const d of [-1.2, -0.38, 0.44]) {
+    s.push(
+      ...wallL(hx + d, hy + 1.4, 1.05, 0.74, 1.6, WARM_GLOW),
+      ...wallL(hx + d + 0.34, hy + 1.401, 1.05, 0.06, 1.6, TIMBER),
+      ...wallL(hx + d, hy + 1.401, 1.6, 0.74, 0.06, TIMBER),
+      ...wallR(hx + 1.4, hy + d, 1.05, 0.74, 1.6, WARM_GLOW),
+      ...wallR(hx + 1.401, hy + d + 0.34, 1.05, 0.06, 1.6, TIMBER),
+      ...wallR(hx + 1.401, hy + d, 1.6, 0.74, 0.06, TIMBER),
+    );
+  }
+  // deck railing
+  for (const t of [-1.95, -0.98, 0, 0.98, 1.9]) {
+    s.push(...box(hx + t, hy + 1.92, 0.95, 0.08, 0.08, 0.45, VERMILION), ...box(hx + 1.92, hy + t, 0.95, 0.08, 0.08, 0.45, VERMILION));
+  }
+  s.push(
+    ...box(hx - 2.0, hy + 1.92, 1.36, 4.0, 0.08, 0.08, VERMILION),
+    ...box(hx + 1.92, hy - 2.0, 1.36, 0.08, 2.8, 0.08, VERMILION),
+    ...eaveRoof(hx, hy, 3.05, 2.2, 1.05, 0.7, ROOF_GREEN),
+    ...eaveTips(hx, hy, 3.05, 2.2, shade(ROOF_GREEN, 0.18)),
+    ...box(hx - 0.95, hy - 0.95, 3.75, 1.9, 1.9, 1.05, PLASTER),
+  );
+  for (const d of [-0.7, 0.1]) s.push(...wallL(hx + d, hy + 0.95, 3.95, 0.6, 0.6, WARM_GLOW), ...wallR(hx + 0.95, hy + d, 3.95, 0.6, 0.6, WARM_GLOW));
+  s.push(
+    ...eaveRoof(hx, hy, 4.8, 1.65, 0.2, 1.35, ROOF_GREEN),
+    ...eaveTips(hx, hy, 4.8, 1.65, shade(ROOF_GREEN, 0.18)),
+    ...cylinder(hx, hy, 6.15, 0.12, 0.4, GOLD),
+    ...ball(hx, hy, 6.68, 0.18, GOLD),
+    // red lanterns under the lower eaves
+    ...ball(hx - 2.05, hy + 2.15, 2.78, 0.22, VERMILION),
+    ...ball(hx + 2.15, hy + 2.15, 2.78, 0.22, VERMILION),
+    ...ball(hx + 2.15, hy - 2.05, 2.78, 0.22, VERMILION),
+  );
+
+  // the pier, out over the water toward the front
+  for (const y of [6.6, 7.6]) s.push(...box(hx + 0.42, y, 0, 0.16, 0.16, 0.5, TIMBER_DARK));
+  s.push(...box(hx - 0.5, hy + 2.05, 0.5, 1.1, 2.45, 0.14, '#A9744A'));
+  for (let y = hy + 2.4; y < 7.8; y += 0.4) s.push(...floor(hx - 0.5, y, 0.641, 1.1, 0.05, '#8A5C39'));
+
+  // lily pads and lanterns on the water, back to front
+  for (const [x, y] of [[7.0, 1.7], [9.9, 5.6], [1.6, 6.2]]) {
+    s.push(...disc(x, y, 0.006, 0.3, '#5FA055'), ...disc(x + 0.5, y + 0.25, 0.006, 0.2, LEAF_LIGHT), ...ball(x, y, 0.12, 0.1, CHERRY_LIGHT));
+  }
+  const paper = ['#FFD98A', CHERRY, '#FFB36B'];
+  const floating: [number, number][] = [[7.9, 2.2], [9.8, 2.4], [7.0, 3.9], [8.9, 4.0], [10.3, 4.2], [7.7, 5.6], [2.0, 6.5], [9.2, 6.3], [6.2, 6.4]];
+  floating.forEach(([x, y], i) =>
+    s.push(
+      ...spot(x, y, 0.2, 0.75, 0.45, GLOW),
+      ...box(x - 0.3, y - 0.3, 0.01, 0.6, 0.6, 0.08, TIMBER),
+      ...box(x - 0.22, y - 0.22, 0.09, 0.44, 0.44, 0.5, paper[i % 3]),
+      ...floor(x - 0.12, y - 0.12, 0.591, 0.24, 0.24, PAPER),
+    ),
+  );
+  // sky lanterns: wider at the top, drifting up and away
+  const rising: [number, number, number, number][] = [[8.2, 3.4, 3.6, 1.25], [10.2, 3.2, 4.4, 1.2], [8.4, 2.2, 5.6, 1.1], [10.0, 2.0, 6.7, 0.95], [7.6, 2.4, 7.4, 0.8]];
+  rising.forEach(([x, y, z, k], i) => {
+    const [px, py] = project(x, y, z);
+    const quad = (pts: [number, number][]) => `M${pts.map(([dx, dy]) => `${n(px + dx * k)} ${n(py + dy * k)}`).join(' L')} Z`;
+    s.push(
+      ...spot(x, y, z + 0.1 * k, 0.95 * k, 1.05 * k, GLOW),
+      { d: quad([[-0.3, 0.5], [0.3, 0.5], [0.46, -0.3], [0.26, -0.6], [-0.26, -0.6], [-0.46, -0.3]]), color: paper[i % 3] },
+      { d: quad([[0.04, 0.5], [0.3, 0.5], [0.46, -0.3], [0.26, -0.6], [0.04, -0.6]]), color: shade(paper[i % 3], -0.12) },
+      ...spot(x, y, z - 0.3 * k, 0.17 * k, 0.17 * k, PAPER),
+    );
+  });
+  s.push(...ball(11.2, 7.1, 0.22, 0.38, STONE_DARK), ...ball(10.6, 7.5, 0.18, 0.28, STONE), ...ball(0.8, 7.2, 0.22, 0.36, STONE));
+  return s;
+};
+
 export const BLOSSOM_BUILDERS: Record<
   Exclude<BlossomGardensId, 'stepping-stones' | 'raked-gravel' | 'moss-lawn'>,
   { build: () => Shape[] | ArtPiece[]; height: number }
@@ -658,4 +778,5 @@ export const BLOSSOM_BUILDERS: Record<
   'wisteria-pavilion': { build: wisteriaPavilion, height: 4.9 },
   'garden-pagoda': { build: gardenPagoda, height: 8.1 },
   'great-cherry-tree': { build: greatCherryTree, height: 9.0 },
+  'lantern-lake': { build: lanternLake, height: 4.0 },
 };

@@ -1,13 +1,16 @@
 import { PLAYABLE_SETS } from './sets';
 import type { CardSet, ItemDef, ItemId } from './sets/types';
 
-/** Every item from every playable set, by id. */
-const ITEM_INDEX = new Map<ItemId, ItemDef>(PLAYABLE_SETS.flatMap((set) => set.items.map((i) => [i.id, i] as const)));
-/** Which set each item belongs to. */
-const SET_OF = new Map<ItemId, CardSet>(PLAYABLE_SETS.flatMap((set) => set.items.map((i) => [i.id, set] as const)));
+/** Everything a player can own from a set: what its packs hold, then its foil reward. */
+const ownable = (set: CardSet): readonly ItemDef[] => [...set.items, set.reward];
 
-/** Every item of every playable set, in set order. */
-export const ALL_ITEMS: readonly ItemDef[] = PLAYABLE_SETS.flatMap((set) => set.items);
+/** Every item from every playable set, by id. */
+const ITEM_INDEX = new Map<ItemId, ItemDef>(PLAYABLE_SETS.flatMap((set) => ownable(set).map((i) => [i.id, i] as const)));
+/** Which set each item belongs to. */
+const SET_OF = new Map<ItemId, CardSet>(PLAYABLE_SETS.flatMap((set) => ownable(set).map((i) => [i.id, set] as const)));
+
+/** Every item of every playable set, foil rewards included, in set order. */
+export const ALL_ITEMS: readonly ItemDef[] = PLAYABLE_SETS.flatMap(ownable);
 
 export function setOf(id: ItemId): CardSet | undefined {
   return SET_OF.get(id);

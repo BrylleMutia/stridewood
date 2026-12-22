@@ -10,6 +10,7 @@ import {
   gable,
   ground,
   pyramid,
+  shade,
   slab,
   spot,
   uprightRing,
@@ -350,6 +351,150 @@ const ferrisWheel = (): Shape[] => {
   return s;
 };
 
+/**
+ * A paddle wheel whose axle runs along y (across a boat), between y0 and y1: the far
+ * rim, the boards from the back of the wheel to the front, then the near rim.
+ */
+const paddleWheel = (cx: number, cz: number, r: number, y0: number, y1: number, color: string): Shape[] => {
+  const N = 10;
+  const at = (t: number, k: number, y: number): [number, number, number] => [cx + k * Math.cos(t), y, cz + k * Math.sin(t)];
+  const rimAt = (y: number, k: number, w: number, c: string): Shape[] => {
+    // One quad per step, merged: a ring with the middle left open.
+    const steps = 30;
+    const d = Array.from({ length: steps }, (_, i) => {
+      const [a, b] = [(i / steps) * Math.PI * 2, ((i + 1) / steps) * Math.PI * 2];
+      return flat([at(a, k, y), at(b, k, y), at(b, k - w, y), at(a, k - w, y)], c)[0].d;
+    }).join(' ');
+    return [{ d, color: c }];
+  };
+  const spokes = (y: number, c: string): Shape[] => {
+    const d = Array.from({ length: N }, (_, i) => {
+      const t = (i / N) * Math.PI * 2;
+      const [ox, oz] = [-Math.sin(t) * 0.05, Math.cos(t) * 0.05];
+      const [ex, , ez] = at(t, r - 0.1, y);
+      return flat([[cx + ox, y, cz + oz], [ex + ox, y, ez + oz], [ex - ox, y, ez - oz], [cx - ox, y, cz - oz]], c)[0].d;
+    }).join(' ');
+    return [{ d, color: c }];
+  };
+  const boards = Array.from({ length: N }, (_, i) => (i / N) * Math.PI * 2 + 0.16)
+    .sort((a, b) => Math.cos(a) + Math.sin(a) - (Math.cos(b) + Math.sin(b)))
+    .flatMap((t) => flat([at(t, r, y0), at(t, r, y1), at(t, r * 0.55, y1), at(t, r * 0.55, y0)], shade(color, 0.12 * Math.sin(t) - 0.1)));
+  return [
+    ...rimAt(y0, r, 0.2, shade(color, -0.4)),
+    ...boards,
+    ...spokes(y1, shade(color, 0.3)),
+    ...rimAt(y1, r, 0.2, color),
+    ...rimAt(y1, r * 0.55, 0.1, shade(color, 0.3)),
+  ];
+};
+
+// 3×2, the foil reward: a paddle steamer moored for the evening, strung with lights.
+const starlightSteamer = (): Shape[] => {
+  const W = 12;
+  const HULL = '#2B3170';
+  const GOLD = '#FFD166';
+  const s: Shape[] = [
+    ...slab(0, 0, W, 8, '#3F6FA0'),
+    ...floor(0.15, 0.15, 0.001, W - 0.3, 6.3, WATER),
+  ];
+  // ripples, and the boat's lights on the water
+  for (const [x, y, w] of [[0.8, 0.8, 1.6], [4.2, 0.6, 2.2], [8.6, 0.9, 1.8], [10.2, 1.8, 1.2], [0.5, 5.9, 1.3], [10.4, 6.0, 1.2]]) {
+    s.push(...floor(x, y, 0.002, w, 0.09, '#8CC4DC'));
+  }
+  // wake behind the wheel
+  s.push(...spot(10.7, 4, 0.01, 1.5, 0.75, '#9FD3E6'), ...spot(10.5, 4.1, 0.012, 1.1, 0.5, '#E8F7FC'));
+
+  // hull: pointed bow at the far end, stern toward the wheel
+  const hull = (z0: number, z1: number, color: string) =>
+    s.push(
+      ...flat([[3.0, 5.6, z0], [7.9, 5.6, z0], [7.9, 5.6, z1], [3.0, 5.6, z1]], color),
+      ...flat([[0.4, 4.0, z0], [3.0, 5.6, z0], [3.0, 5.6, z1], [0.4, 4.0, z1]], shade(color, 0.12)),
+      ...flat([[7.9, 2.4, z0], [7.9, 5.6, z0], [7.9, 5.6, z1], [7.9, 2.4, z1]], shade(color, -0.25)),
+    );
+  hull(0, 0.3, RED);
+  hull(0.3, 0.95, HULL);
+  hull(0.95, 1.07, GOLD);
+  s.push(...flat([[0.4, 4.0, 1.07], [3.0, 2.4, 1.07], [7.9, 2.4, 1.07], [7.9, 5.6, 1.07], [3.0, 5.6, 1.07]], '#D9A877'));
+
+  // main deck cabin
+  s.push(...box(3.2, 2.8, 1.07, 4.3, 2.3, 1.35, '#FFFFFF'));
+  for (const x of [3.4, 4.15, 5.95, 6.75]) s.push(...wallL(x, 5.1, 1.5, 0.5, 0.6, WARM));
+  s.push(...wallL(5.0, 5.1, 1.07, 0.55, 1.05, PINK), ...wallR(7.5, 3.4, 1.07, 0.7, 1.0, HULL));
+  for (const x of [3.0, 4.18, 5.36, 6.54, 7.72]) s.push(...box(x, 5.42, 1.07, 0.09, 0.09, 1.35, '#F2F4F7'));
+
+  // upper deck, its railing and cabin
+  s.push(
+    ...box(2.8, 2.4, 2.42, 5.1, 3.2, 0.16, '#FFFFFF'),
+    ...wallL(2.8, 5.601, 2.44, 5.1, 0.1, CYAN),
+    ...wallR(7.901, 2.4, 2.44, 3.2, 0.1, CYAN),
+    ...box(3.4, 3.0, 2.58, 3.9, 1.9, 1.15, '#F6F1FF'),
+  );
+  for (const x of [3.65, 4.35, 5.05, 5.75, 6.45]) s.push(...wallL(x, 4.9, 2.95, 0.45, 0.5, WARM));
+  for (const y of [3.3, 4.1]) s.push(...wallR(7.3, y, 2.95, 0.45, 0.5, WARM));
+  for (let x = 2.83; x <= 7.9; x += 0.62) s.push(...box(x, 5.5, 2.58, 0.05, 0.05, 0.4, '#C9CED6'));
+  s.push(
+    ...box(2.8, 5.48, 2.98, 5.1, 0.08, 0.07, GOLD),
+    ...box(3.1, 2.7, 3.73, 4.5, 2.5, 0.16, NAVY),
+    ...wallL(3.1, 5.201, 3.76, 4.5, 0.09, PINK),
+    ...wallR(7.601, 2.7, 3.76, 2.5, 0.09, PINK),
+  );
+
+  // twin funnels with crowns, either side of the wheelhouse
+  const funnel = (x: number, y: number) =>
+    s.push(
+      ...cylinder(x, y, 3.89, 0.36, 0.2, GOLD),
+      ...cylinder(x, y, 4.09, 0.27, 3.3, NAVY),
+      ...cylinder(x, y, 6.3, 0.285, 0.35, PINK),
+      ...cylinder(x, y, 7.3, 0.42, 0.16, GOLD),
+      ...cylinder(x, y, 7.46, 0.36, 0.14, NAVY),
+    );
+  funnel(3.8, 3.1);
+  s.push(
+    ...box(4.7, 3.35, 3.89, 1.5, 1.3, 1.05, '#FFFFFF'),
+    ...wallL(4.85, 4.65, 4.25, 1.2, 0.5, GLASS),
+    ...wallR(6.2, 3.5, 4.25, 1.0, 0.5, GLASS),
+    ...box(4.55, 3.2, 4.94, 1.8, 1.6, 0.12, NAVY),
+    ...pyramid(4.75, 3.4, 5.06, 1.4, 1.2, 0.55, RED),
+    ...ball(5.45, 4.0, 5.7, 0.13, GOLD),
+  );
+  funnel(3.8, 4.8);
+
+  // the wheel, on arms from the stern
+  s.push(
+    ...box(7.9, 2.5, 1.85, 2.0, 0.14, 0.2, GOLD),
+    ...paddleWheel(9.95, 1.95, 2.0, 2.75, 5.25, RED),
+    ...box(7.9, 5.28, 1.85, 2.05, 0.14, 0.2, GOLD),
+    ...spot(9.95, 5.44, 1.95, 0.28, 0.3, GOLD),
+    ...box(7.3, 4.0, 3.89, 0.08, 0.08, 2.3, '#C9CED6'),
+    ...wallL(7.38, 4.04, 5.55, 0.95, 0.6, PINK),
+  );
+  // strings of lights: funnels to the stern mast, sagging in the middle
+  const string = (from: [number, number, number], to: [number, number, number], sag: number) => {
+    for (let i = 1; i < 10; i++) {
+      const t = i / 10;
+      const at = (k: 0 | 1 | 2) => from[k] + (to[k] - from[k]) * t;
+      const z = at(2) - sag * 4 * t * (1 - t);
+      const c = i % 2 ? CYAN : PINK;
+      s.push(...spot(at(0), at(1), z, 0.2, 0.2, i % 2 ? CYAN_GLOW : PINK_GLOW), ...spot(at(0), at(1), z, 0.09, 0.09, c));
+    }
+  };
+  string([3.8, 4.8, 7.3], [7.34, 4.04, 6.15], 0.5);
+  string([3.8, 4.8, 7.3], [0.7, 4.0, 1.5], 0.5);
+
+  // the dock in front, with bollards, a gangplank and a lamp
+  s.push(...box(0, 6.6, 0, W, 1.4, 0.3, '#B5814E'));
+  for (let x = 0.75; x < W; x += 0.75) s.push(...floor(x, 6.6, 0.301, 0.06, 1.4, '#94653A'));
+  s.push(
+    ...flat([[5.3, 5.6, 1.07], [6.1, 5.6, 1.07], [6.1, 6.9, 0.31], [5.3, 6.9, 0.31]], '#E0B27C'),
+    ...cylinder(1.4, 7.1, 0.3, 0.2, 0.45, NAVY),
+    ...cylinder(9.0, 7.1, 0.3, 0.2, 0.45, NAVY),
+    ...box(10.9, 7.2, 0.3, 0.14, 0.14, 2.0, NAVY),
+    ...spot(10.97, 7.27, 2.55, 0.6, 0.6, CYAN_GLOW),
+    ...ball(10.97, 7.27, 2.5, 0.26, GLASS),
+  );
+  return s;
+};
+
 export const NEON_BUILDERS: Record<
   Exclude<NeonHarborId, 'boardwalk-planks' | 'quay-stones' | 'sandy-strip'>,
   { build: () => Shape[] | ArtPiece[]; height: number }
@@ -364,4 +509,5 @@ export const NEON_BUILDERS: Record<
   'cargo-crane': { build: cargoCrane, height: 6.1 },
   'harbor-lighthouse': { build: lighthouse, height: 7.2 },
   'ferris-wheel': { build: ferrisWheel, height: 11.7 },
+  'starlight-steamer': { build: starlightSteamer, height: 4.7 },
 };
