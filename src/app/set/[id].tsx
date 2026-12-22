@@ -6,6 +6,7 @@ import { Image, ScrollView, View, useWindowDimensions } from 'react-native';
 import Animated, { useAnimatedScrollHandler, useAnimatedStyle, useSharedValue } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { FoilSetCard } from '../../components/foil/FoilSetCard';
 import { ItemArt } from '../../components/items/ItemArt';
 import { SetPityCard } from '../../components/pity/SetPityCard';
 import { AppText } from '../../components/ui/AppText';
@@ -24,17 +25,17 @@ import { ProgressBar } from '../../components/ui/ProgressBar';
 import { Tap } from '../../components/ui/Tap';
 import { toast } from '../../components/ui/toast';
 import { WoodChip } from '../../components/ui/WoodIcon';
-import { RARITY_COLOR, RARITY_LABEL, RARITY_ORDER, RARITY_WEIGHTS, FOIL_CHANCE } from '../../data/rarity';
+import { RARITY_COLOR, RARITY_LABEL, RARITY_ORDER, RARITY_WEIGHTS, FOIL_CHANCE, FOIL_WOOD } from '../../data/rarity';
 import { getListing, type SetListing } from '../../data/sets';
 import { PITY, legendaryPackChance, pctLabel, pityOf, type Pity } from '../../logic/pity';
 import type { ItemDef } from '../../data/sets/types';
 import { buyErrorMessage } from '../../state/messages';
 import {
   collectedCount,
-  isSetComplete,
   ownedA11yLabel,
   ownedFirst,
   ownedLabel,
+  setBadge,
   stepsForWood,
   type Owned,
 } from '../../state/gameLogic';
@@ -47,6 +48,7 @@ const BACK_PINNED_TOP = 8;
 /** Screen width, per unit of font scale, below which the price goes under the set's name instead of beside it. */
 const MIN_WIDTH_FOR_PRICE_BESIDE = 325;
 const FOIL_PCT = pctLabel(FOIL_CHANCE);
+const FOIL_PAY = `Foils pay ${FOIL_WOOD.common} to ${FOIL_WOOD.legendary} Wood`;
 
 /** Opened straight from a link there is no screen to go back to, so Back leads to the Shop. */
 const goBack = () => (router.canGoBack() ? router.back() : router.replace('/shop'));
@@ -59,6 +61,7 @@ export default function SetDetailScreen() {
   const balance = useGameStore((s) => s.balance);
   const collection = useGameStore((s) => s.collection);
   const collected = listing?.set ? collectedCount({ collection }, listing.set) : 0;
+  const badge = listing?.set ? setBadge({ collection }, listing.set) : null;
   const pity = pityOf(useGameStore((s) => s.pity), id);
   const buyPack = useGameStore((s) => s.buyPack);
   const cloud = useGameStore((s) => s.cloud);
@@ -128,10 +131,10 @@ export default function SetDetailScreen() {
         {/* illustrated header */}
         <View className="mx-3 rounded-card overflow-hidden" style={{ marginTop: insets.top + 4, height: heroH }}>
           <SetScene listing={listing} width={width - 24} height={heroH} />
-          {listing.set && isSetComplete({ collection }, listing.set) && (
+          {badge && (
             // Level with the back button's centre at rest (44 tall, 14 below the picture's top; the tag is 22).
             <View className="absolute right-4" style={{ top: 25 }}>
-              <GlowTag variant="completed" testID="set-completed" />
+              <GlowTag variant={badge} testID={`set-${badge}`} />
             </View>
           )}
         </View>
@@ -210,6 +213,9 @@ export default function SetDetailScreen() {
                 />
               ))}
             </ScrollView>
+            <View className="px-6">
+              <FoilSetCard set={listing.set} collection={collection} />
+            </View>
           </View>
         )}
       </Animated.ScrollView>
@@ -318,6 +324,9 @@ function OddsTable({ pity }: { pity: Pity }) {
           {FOIL_PCT}
         </AppText>
       </View>
+      <AppText tone="soft" className="text-xs leading-5" testID="odds-foil-pay">
+        {FOIL_PAY}
+      </AppText>
       {/* This player's odds and the rules behind them, before and after they kick in. */}
       <AppText weight="strong" className="text-sm mt-3 mb-1">
         Guarantees
