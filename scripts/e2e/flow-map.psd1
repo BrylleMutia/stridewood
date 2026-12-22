@@ -27,7 +27,7 @@
     @{ Glob = 'src/screens/**'; Tags = 'pack' }
     @{ Glob = 'src/app/open-pack.tsx'; Tags = 'pack' }
     @{ Glob = 'src/components/{pack,card,effects}/**'; Tags = 'pack' }
-    @{ Glob = 'src/logic/{openPack,revealFx}.ts'; Tags = 'pack' }
+    @{ Glob = 'src/logic/{openPack,revealFx,foilReveal}.ts'; Tags = 'pack' }
     @{ Glob = 'src/lib/sound.ts'; Tags = 'pack' }
 
     # Shop and sets (a set's items also show in the city).

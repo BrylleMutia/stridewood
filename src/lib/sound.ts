@@ -2,11 +2,11 @@ import type { AudioPlayer } from 'expo-audio';
 
 import type { Rarity } from '../data/rarity';
 import { rippleDelays, TILE_VARIANTS } from '../logic/buildRipple';
-import { REVEAL_FX } from '../logic/revealFx';
+import { FOIL_FX, REVEAL_FX } from '../logic/revealFx';
 
 /**
- * Short UI sounds: the pack opening's wrapper tear, reveal chimes and Legendary
- * meter tick, and the City's build sounds.
+ * Short UI sounds: the pack opening's wrapper tear, reveal chimes, foil shimmer
+ * and Legendary meter tick, and the City's build sounds.
  * Like `haptics.ts`: one switch kept outside React (the player's setting), every
  * call fire-and-forget, and any failure is silent. A missing sound must never
  * break the pack opening or the City.
@@ -20,6 +20,7 @@ const SOURCES = {
   'reveal-rare': require('../../assets/sounds/reveal-rare.wav'),
   'reveal-epic': require('../../assets/sounds/reveal-epic.wav'),
   'reveal-legendary': require('../../assets/sounds/reveal-legendary.wav'),
+  'foil-shimmer': require('../../assets/sounds/foil-shimmer.wav'),
   'tear-grain-1': require('../../assets/sounds/tear-grain-1.wav'),
   'tear-grain-2': require('../../assets/sounds/tear-grain-2.wav'),
   'tear-grain-3': require('../../assets/sounds/tear-grain-3.wav'),
@@ -116,6 +117,9 @@ export const sound = {
 
   /** The rarity's reveal chime. */
   reveal: (rarity: Rarity) => play(`reveal-${rarity}`, REVEAL_FX[rarity].volume),
+
+  /** A foil card's own beat, over its rarity's chime. A next foil restarts it, so two never overlap. */
+  foilShimmer: () => play('foil-shimmer', FOIL_FX.volume),
 
   /**
    * One rip grain, called each time the tear line moves on under the finger, so the

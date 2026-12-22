@@ -119,6 +119,29 @@ export const REVEAL_FX: Record<Rarity, RevealFx> = {
   },
 };
 
+/**
+ * A foil's own moment, on top of its rarity's: one more beat once the rarity's
+ * rhythm is over, with a shimmer, a rainbow band across the card, sparkles
+ * lighting up along its edge and the Wood it paid. The same for every rarity, so
+ * a foil legendary (the biggest rarity, plus this) is the biggest reveal of all.
+ */
+export const FOIL_FX = {
+  haptic: 'medium',
+  /** ms between the rarity's last haptic beat and the foil's. */
+  gapMs: 130,
+  /** How long the band and the sparkles run. */
+  burstMs: 950,
+  /** Sparkles along the card's edge. */
+  ring: 18,
+  /** Shimmer volume, 0..1. */
+  volume: 0.85,
+} as const satisfies { haptic: HapticKind; gapMs: number; burstMs: number; ring: number; volume: number };
+
+/** ms after the reveal at which a foil's own beat lands. */
+export function foilBeatAt(rarity: Rarity): number {
+  return Math.max(...REVEAL_FX[rarity].haptic.map((h) => h.at)) + FOIL_FX.gapMs;
+}
+
 /** Tier of the most effects any rarity uses: the Skia layers allocate this many. */
 export const MAX_RAYS = 12;
 export const MAX_RING = 24;
@@ -173,6 +196,29 @@ export function ringSparkle(i: number, n: number, t: number, seed = 1) {
     dy: Math.sin(angle) * r * 1.35, // the card is taller than wide
     size: (0.6 + hash01(i, seed + 3) * 0.6) * (1 - x * 0.7),
     alpha: x < 0.08 ? x / 0.08 : 1 - x * x,
+  };
+}
+
+/**
+ * Foil sparkle i of n: it sits on the card's edge and twinkles once as the
+ * rainbow band passes (top-left first, bottom-right last), drifting out a touch.
+ * That sets it apart from the rarity's ring, which flies outward. `dx` is in
+ * card half-widths and `dy` in half-heights, so it hugs any card.
+ */
+export function foilSparkle(i: number, n: number, t: number, seed = 40) {
+  'worklet';
+  const angle = ((i + hash01(i, seed) * 0.6) / Math.max(1, n)) * Math.PI * 2;
+  const c = Math.cos(angle);
+  const s = Math.sin(angle);
+  const edge = 1 / Math.max(Math.abs(c), Math.abs(s)); // from the unit circle out to the card's rectangle
+  const born = ((c + s) * edge + 2) * 0.125; // 0 at the top-left corner, 0.5 at the bottom-right
+  const local = clamp01((clamp01(t) - born) / 0.5);
+  const out = 1.03 + hash01(i, seed + 1) * 0.14 + local * 0.08;
+  return {
+    dx: c * edge * out,
+    dy: s * edge * out,
+    size: 0.7 + hash01(i, seed + 2) * 0.6,
+    alpha: local >= 1 ? 0 : Math.sin(local * Math.PI),
   };
 }
 

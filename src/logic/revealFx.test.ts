@@ -1,10 +1,13 @@
 import { RARITY_ORDER } from '../data/rarity';
 import {
+  FOIL_FX,
   MAX_RAYS,
   MAX_RING,
   MAX_SHOWER,
   REVEAL_FX,
   burstEnvelope,
+  foilBeatAt,
+  foilSparkle,
   hash01,
   rayAngle,
   ringSparkle,
@@ -44,6 +47,47 @@ describe('REVEAL_FX ladder', () => {
       expect(REVEAL_FX[r].ring).toBeLessThanOrEqual(MAX_RING);
       expect(REVEAL_FX[r].shower).toBeLessThanOrEqual(MAX_SHOWER);
       expect(REVEAL_FX[r].haptic[0].at).toBe(0);
+    }
+  });
+});
+
+describe('the foil layer', () => {
+  it('lands its beat after the rarity’s whole rhythm, so the two never pile up', () => {
+    for (const r of RARITY_ORDER) {
+      for (const step of REVEAL_FX[r].haptic) expect(foilBeatAt(r) - step.at).toBeGreaterThanOrEqual(100);
+    }
+  });
+
+  it('still belongs to the reveal: it starts while the card’s own burst runs', () => {
+    for (const r of RARITY_ORDER) expect(foilBeatAt(r)).toBeLessThan(REVEAL_FX[r].burstMs);
+  });
+
+  it('makes a foil legendary the longest reveal in the game', () => {
+    const end = (r: (typeof RARITY_ORDER)[number]) => foilBeatAt(r) + FOIL_FX.burstMs;
+    expect(end('legendary')).toBe(Math.max(...RARITY_ORDER.map(end)));
+    expect(end('legendary')).toBeGreaterThan(REVEAL_FX.legendary.burstMs);
+  });
+
+  it('lights its sparkles from the top-left corner to the bottom-right, then puts them all out', () => {
+    const n = FOIL_FX.ring;
+    const all = Array.from({ length: n }, (_, i) => i);
+    const lit = (t: number) => all.map((i) => foilSparkle(i, n, t)).filter((p) => p.alpha > 0);
+    expect(lit(0)).toHaveLength(0);
+    expect(lit(1)).toHaveLength(0);
+    const early = lit(0.1);
+    const late = lit(0.9);
+    expect(early.length).toBeGreaterThan(0);
+    expect(late.length).toBeGreaterThan(0);
+    for (const p of early) expect(p.dx + p.dy).toBeLessThan(0);
+    for (const p of late) expect(p.dx + p.dy).toBeGreaterThan(0);
+  });
+
+  it('keeps the sparkles just outside the card', () => {
+    for (let i = 0; i < FOIL_FX.ring; i++) {
+      const p = foilSparkle(i, FOIL_FX.ring, 0.5);
+      const edge = Math.max(Math.abs(p.dx), Math.abs(p.dy));
+      expect(edge).toBeGreaterThan(1);
+      expect(edge).toBeLessThan(1.3);
     }
   });
 });

@@ -1,0 +1,61 @@
+import { cozyDowntown } from '../data/sets/cozyDowntown';
+import { foilSummary, hiddenFoilWood, revealA11yLabel } from './foilReveal';
+import { rollPack } from './openPack';
+
+const pack = (...foilWood: number[]) => foilWood.map((w) => ({ foilWood: w, foil: w > 0 }));
+const REWARD = { itemId: cozyDowntown.reward.id, wood: 1000 };
+
+describe('hiddenFoilWood', () => {
+  it('hides every foil of a sealed pack, so the header shows only the price paid', () => {
+    expect(hiddenFoilWood(pack(10, 0, 20, 0, 250), null, 0)).toBe(280);
+  });
+
+  it('gives each foil back when its card has had its moment, and nothing for plain cards', () => {
+    const cards = pack(10, 0, 20, 0, 250);
+    expect([0, 1, 2, 3, 4, 5].map((n) => hiddenFoilWood(cards, null, n))).toEqual([280, 270, 270, 250, 250, 0]);
+  });
+
+  it('keeps a finished set’s prize hidden through the last card, until the summary', () => {
+    const cards = pack(10, 0, 0, 0, 40);
+    expect(hiddenFoilWood(cards, REWARD, 0)).toBe(1050);
+    expect(hiddenFoilWood(cards, REWARD, 5)).toBe(1000);
+    expect(hiddenFoilWood(cards, REWARD, 'all')).toBe(0);
+  });
+
+  it('hides nothing in a pack without foils, or without news', () => {
+    expect(hiddenFoilWood(pack(0, 0, 0, 0, 0), null, 0)).toBe(0);
+    expect(hiddenFoilWood(pack(0, 0, 0, 0, 0), undefined, 0)).toBe(0);
+  });
+
+  it('adds up to exactly what a real all-foil pack paid', () => {
+    const cards = rollPack(cozyDowntown, Math.random, { forceFoil: true, forceLegendary: true });
+    const paid = cards.reduce((sum, c) => sum + c.foilWood, 0);
+    expect(hiddenFoilWood(cards, null, 0)).toBe(paid);
+    expect(hiddenFoilWood(cards, null, cards.length)).toBe(0);
+  });
+});
+
+describe('revealA11yLabel', () => {
+  const [card] = rollPack(cozyDowntown);
+  const bakery = { ...card, item: { ...card.item, name: 'Bakery' }, rarity: 'uncommon' as const };
+
+  it('says the foil and its Wood', () => {
+    expect(revealA11yLabel({ ...bakery, foil: true, foilWood: 20 })).toBe('Bakery, uncommon, foil, plus 20 Wood');
+  });
+  it('keeps a plain card short', () => {
+    expect(revealA11yLabel({ ...bakery, foil: false, foilWood: 0 })).toBe('Bakery, uncommon');
+  });
+});
+
+describe('foilSummary', () => {
+  it('sums up the bonus and the foil set', () => {
+    expect(foilSummary(pack(10, 0, 20), { wood: 30, after: 5 }, 13)).toBe('Foil bonus: +30 Wood · Foils 5/13');
+    expect(foilSummary(pack(250), { wood: 1250, after: 13 }, 13)).toBe('Foil bonus: +1,250 Wood · Foils 13/13');
+  });
+  it('says nothing for a pack without foils', () => {
+    expect(foilSummary(pack(0, 0, 0), { wood: 0, after: 4 }, 13)).toBeNull();
+  });
+  it('claims no bonus when the server sent none', () => {
+    expect(foilSummary([{ foil: true }], { wood: 0, after: 4 }, 13)).toBe('Foils 4/13');
+  });
+});

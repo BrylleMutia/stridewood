@@ -31,6 +31,14 @@ tags:
 - waitForAnimationToEnd:
     timeout: 3000
 - takeScreenshot: 03-pack-sealed
+# No spoilers (#185): foils are paid with the purchase, but the header shows only
+# the price gone until each one is revealed.
+- copyTextFrom:
+    id: wood-balance
+- evalScript: ${output.woodSealed = parseInt(maestro.copiedText.replace(/[^0-9]/g, ''), 10)}
+- assertTrue:
+    condition: ${output.woodSealed == output.wood - 300}
+    label: The sealed pack gives no foil Wood away
 
 # Tear along the top edge, left to right. The sealed pack spans ~15-85% of the
 # width with its top edge at ~26% of the height; the tear strip reaches ~36%.

@@ -1,7 +1,8 @@
 """Synthesise the game's sounds: the reveal chimes (assets/sounds/reveal-<rarity>.wav),
-the wrapper tear (tear-grain-1..3.wav, tear-open.wav), the Legendary meter's
-pip tick in the pack summary (pity-tick.wav) and the City's build sounds
-(build-place.wav, build-tile-1..3.wav).
+a foil card's shimmer on top of them (foil-shimmer.wav), the wrapper tear
+(tear-grain-1..3.wav, tear-open.wav), the Legendary meter's pip tick in the pack
+summary (pity-tick.wav) and the City's build sounds (build-place.wav,
+build-tile-1..3.wav).
 
 Original sounds made from sine partials with simple envelopes (no samples, no
 third-party audio). Each rarity is one step richer than the last:
@@ -108,6 +109,7 @@ def add_sparkles(buf, start, span, count, amp, seed):
 
 BELL = ((1.0, 1.0), (2.0, 0.35), (3.01, 0.12), (4.2, 0.05))
 PLUCK = ((1.0, 1.0), (2.0, 0.2))
+GLASS = ((1.0, 1.0), (2.76, 0.18), (5.4, 0.05))
 
 
 def common():
@@ -147,6 +149,23 @@ def legendary():
         add_swell(b, 0.25, f, 0.13, rise=0.25, hold=0.55, fall=0.75)
     add_tone(b, 0.3, E6, 0.18, 0.5, BELL)
     add_sparkles(b, 0.3, 1.1, 22, 0.1, seed=5)
+    return b
+
+
+def foil_shimmer():
+    """A foil card's own beat, played over its rarity's chime: a quick glassy run up
+    the C major pentatonic, each note beating against a slightly sharp twin (light
+    sliding over foil), into fine sparkles. It stays above ~1 kHz, clear of the
+    chimes' body, and in their key, so it also sits on the held legendary chord."""
+    b = buffer(0.95)
+    run = (C6, 1174.7, E6, 1568.0, 1760.0, 2093.0)
+    for i, f in enumerate(run):
+        at = i * 0.042
+        gain = 0.3 + 0.05 * i
+        add_tone(b, at, f, gain, 0.11, GLASS, attack=0.003)
+        add_tone(b, at, f * 1.006, gain * 0.6, 0.11, GLASS, attack=0.003)
+    add_tone(b, 0.27, 2637.0, 0.22, 0.2, GLASS)
+    add_sparkles(b, 0.16, 0.5, 14, 0.13, seed=31)
     return b
 
 
@@ -276,7 +295,8 @@ def build_tile(f0, seed):
     return make
 
 
-# Peak level per file: commons stay quiet, the legendary is the loudest; the tear
+# Peak level per file: commons stay quiet, the legendary is the loudest; the foil
+# shimmer sits under the chime it plays over; the tear
 # stays under the chimes so a fast rip never drowns out a reveal, and building
 # stays under the reveals so a placement never sounds bigger than a pull.
 SOUNDS = {
@@ -285,6 +305,7 @@ SOUNDS = {
     "reveal-rare": (rare, 0.7),
     "reveal-epic": (epic, 0.8),
     "reveal-legendary": (legendary, 0.9),
+    "foil-shimmer": (foil_shimmer, 0.5),
     "tear-grain-1": (tear_grain(11, 0.055, 0.55), 0.4),
     "tear-grain-2": (tear_grain(12, 0.065, 0.65), 0.4),
     "tear-grain-3": (tear_grain(13, 0.06, 0.45), 0.4),

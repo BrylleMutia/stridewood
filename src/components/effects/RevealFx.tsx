@@ -6,8 +6,10 @@ import {
   RadialGradient,
   Rect,
   RoundedRect,
+  SweepGradient,
   usePathValue,
   vec,
+  type SkPathBuilder,
 } from '@shopify/react-native-skia';
 import React, { memo } from 'react';
 import { StyleSheet } from 'react-native';
@@ -15,18 +17,22 @@ import { useDerivedValue, type SharedValue } from 'react-native-reanimated';
 
 import { RARITY_COLOR, RARITY_ORDER } from '../../data/rarity';
 import {
+  FOIL_FX,
   REVEAL_FX,
   burstEnvelope,
+  foilSparkle,
   rayAngle,
   ringSparkle,
   showerSparkle,
 } from '../../logic/revealFx';
+import { colors } from '../../theme/tokens';
+import { FOIL_HUES } from './foilColors';
 
 /**
  * The rarity celebration around the top card of the revealed stack, in two
  * Skia layers: `RevealBackdrop` goes *behind* the cards (glow, light rays, the
  * tease leaking from under the stack), `RevealOverlay` *above* them (flash,
- * sparkle ring, gold shower). Both are pure functions of the shared values and
+ * sparkle ring, gold shower, and a foil's rainbow sparkles). Both are pure functions of the shared values and
  * a clock (no per-frame React state), and every effect draws one path per layer.
  *
  * The clock is *not* Skia's always-running `useClock`: it only ticks while
@@ -40,6 +46,23 @@ const FX = RARITY_ORDER.map((r) => REVEAL_FX[r]);
 const MAIN = RARITY_ORDER.map((r) => RARITY_COLOR[r].main);
 const DARK = RARITY_ORDER.map((r) => RARITY_COLOR[r].dark);
 const LIGHT = RARITY_ORDER.map((r) => RARITY_COLOR[r].light);
+/** All the way round the card and back to the first hue, so the seam doesn't show. */
+const FOIL_RING = [...FOIL_HUES, FOIL_HUES[0]];
+
+/** A four-point sparkle reaching `s` from its centre. */
+function addStar(b: SkPathBuilder, x: number, y: number, s: number) {
+  'worklet';
+  const w = s * 0.28;
+  b.moveTo(x, y - s);
+  b.lineTo(x + w, y - w);
+  b.lineTo(x + s, y);
+  b.lineTo(x + w, y + w);
+  b.lineTo(x, y + s);
+  b.lineTo(x - w, y + w);
+  b.lineTo(x - s, y);
+  b.lineTo(x - w, y - w);
+  b.close();
+}
 
 export interface RevealFxValues {
   /** 0 → 1 over the current card's burst (restarted on every reveal). */
@@ -48,6 +71,8 @@ export interface RevealFxValues {
   tier: SharedValue<number>;
   /** 0..1: how much of the card's while-on-top glow/rays show (0 once it's flicked). */
   persist: SharedValue<number>;
+  /** 0 → 1 over the top card's foil layer; stays 0 for a plain card and under reduced motion. */
+  foil: SharedValue<number>;
   /** 0..1: the next card is worth teasing. */
   tease: SharedValue<number>;
   teaseTier: SharedValue<number>;
@@ -150,6 +175,7 @@ export const RevealOverlay = memo(function RevealOverlay({
   cx,
   cy,
   cardW,
+  cardH,
   reduceMotion,
 }: Props) {
   const flashColor = useDerivedValue(() => LIGHT[V.tier.value] ?? LIGHT[0]);
@@ -171,17 +197,7 @@ export const RevealOverlay = memo(function RevealOverlay({
       if (p.alpha <= 0.02) continue;
       const x = cx + p.dx * unit;
       const y = cy + p.dy * unit;
-      const s = 7 * p.size * Math.min(1, p.alpha * 1.5);
-      const w = s * 0.28;
-      b.moveTo(x, y - s);
-      b.lineTo(x + w, y - w);
-      b.lineTo(x + s, y);
-      b.lineTo(x + w, y + w);
-      b.lineTo(x, y + s);
-      b.lineTo(x - w, y + w);
-      b.lineTo(x - s, y);
-      b.lineTo(x - w, y - w);
-      b.close();
+      addStar(b, x, y, 7 * p.size * Math.min(1, p.alpha * 1.5));
     }
   });
   const ringColor = useDerivedValue(() => MAIN[V.tier.value] ?? MAIN[0]);
@@ -189,6 +205,18 @@ export const RevealOverlay = memo(function RevealOverlay({
   const ringOpacity = useDerivedValue(() => {
     const t = V.burst.value;
     return t <= 0 || t >= 1 ? 0 : 1 - t * t;
+  });
+
+  // A foil's sparkles twinkle along the card's edge as its rainbow band passes.
+  const foilRing = usePathValue((b) => {
+    'worklet';
+    const t = V.foil.value;
+    if (t <= 0 || t >= 1) return;
+    for (let i = 0; i < FOIL_FX.ring; i++) {
+      const p = foilSparkle(i, FOIL_FX.ring, t);
+      if (p.alpha <= 0.02) continue;
+      addStar(b, cx + (p.dx * cardW) / 2, cy + (p.dy * cardH) / 2, 12 * p.size * p.alpha);
+    }
   });
 
   // Gold chips drifting down from the top (legendary only).
@@ -221,6 +249,10 @@ export const RevealOverlay = memo(function RevealOverlay({
       <Rect x={0} y={0} width={width} height={height} color={flashColor} opacity={flashOpacity} />
       <Path path={ring} color={ringColor} opacity={ringOpacity} />
       <Path path={ring} color={ringEdge} style="stroke" strokeWidth={0.8} opacity={ringOpacity} />
+      <Path path={foilRing}>
+        <SweepGradient c={vec(cx, cy)} colors={FOIL_RING} />
+      </Path>
+      <Path path={foilRing} color={colors.sky.dark} style="stroke" strokeWidth={0.8} />
       <Path path={shower} color={MAIN[4]} opacity={showerOpacity} />
       <Path path={shower} color={DARK[4]} style="stroke" strokeWidth={0.8} opacity={showerOpacity} />
     </Canvas>
