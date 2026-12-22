@@ -1,5 +1,5 @@
 import { cozyDowntown } from '../data/sets/cozyDowntown';
-import { foilSummary, hiddenFoilWood, revealA11yLabel } from './foilReveal';
+import { bestToPlace, foilSummary, hiddenFoilWood, revealA11yLabel } from './foilReveal';
 import { rollPack } from './openPack';
 
 const pack = (...foilWood: number[]) => foilWood.map((w) => ({ foilWood: w, foil: w > 0 }));
@@ -15,11 +15,16 @@ describe('hiddenFoilWood', () => {
     expect([0, 1, 2, 3, 4, 5].map((n) => hiddenFoilWood(cards, null, n))).toEqual([280, 270, 270, 250, 250, 0]);
   });
 
-  it('keeps a finished set’s prize hidden through the last card, until the summary', () => {
+  it('keeps a finished set’s prize hidden through the summary, until it has been celebrated', () => {
     const cards = pack(10, 0, 0, 0, 40);
     expect(hiddenFoilWood(cards, REWARD, 0)).toBe(1050);
     expect(hiddenFoilWood(cards, REWARD, 5)).toBe(1000);
+    expect(hiddenFoilWood(cards, REWARD, 'cards')).toBe(1000);
     expect(hiddenFoilWood(cards, REWARD, 'all')).toBe(0);
+  });
+
+  it('hides nothing in the summary of a pack that won no prize', () => {
+    expect(hiddenFoilWood(pack(10, 0, 0, 0, 40), null, 'cards')).toBe(0);
   });
 
   it('hides nothing in a pack without foils, or without news', () => {
@@ -32,6 +37,19 @@ describe('hiddenFoilWood', () => {
     const paid = cards.reduce((sum, c) => sum + c.foilWood, 0);
     expect(hiddenFoilWood(cards, null, 0)).toBe(paid);
     expect(hiddenFoilWood(cards, null, cards.length)).toBe(0);
+  });
+});
+
+describe('bestToPlace', () => {
+  const of = (...ids: string[]) =>
+    ids.map((id) => ({ item: cozyDowntown.items.find((i) => i.id === id)! }));
+
+  it('picks the building a finished foil set just won, over anything in the pack', () => {
+    expect(bestToPlace(of('lamp-post', 'grand-theater'), REWARD)).toBe(cozyDowntown.reward.id);
+  });
+  it('picks the best building or prop, never a path', () => {
+    expect(bestToPlace(of('lamp-post', 'bakery', 'cobblestone-street'), null)).toBe('bakery');
+    expect(bestToPlace(of('cobblestone-street'), null)).toBeUndefined();
   });
 });
 
