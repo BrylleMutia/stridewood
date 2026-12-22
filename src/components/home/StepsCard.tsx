@@ -47,7 +47,7 @@ export function StepsCard({ steps, goal, className = '' }: Props) {
       </View>
       {threeColumns && (
         <View className="items-center" style={{ minWidth: 68 }}>
-          <AnimatedCounter value={restValue} prefix={extra > 0 ? '+' : undefined} size={20} accessible={false} />
+          <AnimatedCounter value={restValue} prefix={extra > 0 ? '+' : undefined} size={20} tone="soft" accessible={false} />
           <AppText tone="soft" className="text-xs">
             {rest}
           </AppText>
