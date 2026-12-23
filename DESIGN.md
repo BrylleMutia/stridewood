@@ -32,6 +32,7 @@ in a component; add a token instead.
 | `muted` | `#9AA0B4` | Hints, placeholders, disabled |
 | `sky` / `.soft` / `.dark` | `#6CC5F5` / `#CFEFFF` / `#2F8FCF` | Third tint (time, info) |
 | `pine.ink` / `.front` / `.near` / `.mid` / `.far` | `#17483B` / `#1A7658` / `#4DB995` / `#86D8BC` / `#B0E8D4` | The name on the launch splash and every forest (§8 "Woodland"): `.ink` for the name on `mint` (8.5:1), then the tree layers from front to back; `.front` only in onboarding. White text only on `.front` (5.6:1) |
+| `ground` / `.alt` / `.edge` | `#CFF4E6` / `#C2EADB` / `#F7FDFB` | The city's lots (a checker of the first two), the line around the player's land and land for sale (§8 "Woodland") |
 | `line` | `#EEF1F5` | Dividers, hairlines |
 | `wood.*`, `sun`, `butter`, `petal`, `danger` | | Currency art, illustration, errors |
 
@@ -195,6 +196,11 @@ rest of the app keeps it in the distance, so it sets the place without competing
 
 On the City tab the town is a clearing: two lots stay open around the lawn, and the trees thin
 out into the mint. The top view is a plan, so it shows no forest.
+
+The town's ground belongs to the forest floor: level with the clearing, with no sides or
+thickness. Its lots are a quiet checker of two mints (`ground`, `ground.alt`), and a thin pale
+line (`ground.edge`) shows where the player's land ends. Land for sale is that same pale colour,
+so owned land is always the deeper mint. Strong greens are left to what players build.
 [City forest: empty, built, expand mode, 26×26, top view](assets/reference/city-forest.webp)
 
 ### Beaver mascot
