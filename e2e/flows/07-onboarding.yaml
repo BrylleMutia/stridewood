@@ -91,6 +91,9 @@ tags:
 - tapOn:
     id: goal-preset-10000
     retryTapIfNoChange: false
+- assertVisible:
+    id: goal-earnings
+    text: "About 1,000 Wood a day, enough for 3 packs of buildings."
 - waitForAnimationToEnd:
     timeout: 3000
 - takeScreenshot: 07-goal

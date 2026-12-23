@@ -1,7 +1,7 @@
 import { Feather } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import React, { useState } from 'react';
-import { View } from 'react-native';
+import { View, useWindowDimensions } from 'react-native';
 
 import { SetupScreen } from '../../components/onboarding/SetupScreen';
 import { AnimatedCounter } from '../../components/ui/AnimatedCounter';
@@ -9,6 +9,7 @@ import { AppText } from '../../components/ui/AppText';
 import { Card, PillButton, formatNumber } from '../../components/ui/kit';
 import { ProgressRing } from '../../components/ui/ProgressRing';
 import { Tap } from '../../components/ui/Tap';
+import { goalEarnings, goalEarningsText } from '../../state/gameLogic';
 import { useGameStore } from '../../state/useGameStore';
 import { colors } from '../../theme/tokens';
 
@@ -17,9 +18,11 @@ const STEP = 500;
 // Same bounds the store and the server enforce.
 const MIN = 1000;
 const MAX = 30000;
+const EARNINGS_LINE = 20;
 
 /** Second useful action: pick a daily goal and see today's progress against it. */
 export default function OnboardingGoal() {
+  const { fontScale } = useWindowDimensions();
   const stepsToday = useGameStore((s) => s.stepsToday);
   const setGoal = useGameStore((s) => s.setGoal);
   const [goal, setLocal] = useState(() => useGameStore.getState().goal);
@@ -61,6 +64,19 @@ export default function OnboardingGoal() {
           </AppText>
         </View>
       </Card>
+
+      {/* Room for two lines at any goal: a longer sentence must not push the presets away mid-tap. */}
+      <View className="mt-3 justify-center" style={{ minHeight: 2 * EARNINGS_LINE * fontScale }}>
+        <AppText
+          accessible
+          weight="semi"
+          className="text-sm text-center"
+          style={{ lineHeight: EARNINGS_LINE }}
+          testID="goal-earnings"
+        >
+          {goalEarningsText(goalEarnings(goal))}
+        </AppText>
+      </View>
 
       <View className="flex-row justify-between mt-4" style={{ gap: 8 }}>
         {PRESETS.map((p) => {
