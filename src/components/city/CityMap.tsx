@@ -1,4 +1,4 @@
-import { Canvas, DashPathEffect, Group, Path, PathOp, Skia, rrect, rect, vec, type SkPath } from '@shopify/react-native-skia';
+import { Atlas, Canvas, DashPathEffect, Group, Path, PathOp, Skia, rrect, rect, vec, type SkPath } from '@shopify/react-native-skia';
 import React, { forwardRef, memo, useCallback, useEffect, useImperativeHandle, useMemo, useState } from 'react';
 import { View, type LayoutChangeEvent } from 'react-native';
 import {
@@ -27,6 +27,7 @@ import { RARITY_COLOR } from '../../data/rarity';
 import type { ItemId } from '../../data/sets/types';
 import { haptic } from '../../lib/haptics';
 import { depthOrder } from '../../logic/depthOrder';
+import { FOREST_GAP, floorPath, forestTrees } from '../../logic/cityForest';
 import { cityView, keyX, keyY, lotKey, SLAB, TILE, type CityView } from '../../logic/cityGeometry';
 import { panToKeep } from '../../logic/placePreview';
 import {
@@ -45,6 +46,7 @@ import { project, shade, type Shape } from '../items/iso';
 import { ItemArt } from '../items/ItemArt';
 import { getItemArt, type ArtPiece } from '../items/itemShapes';
 import { getPathShapes, isPathId } from '../items/pathShapes';
+import { forestSheet, forestStamps } from './forestSheet';
 
 const C = 0.8660254;
 const MIN_ZOOM = 0.7;
@@ -160,6 +162,14 @@ interface Fit {
   ox: number;
   oy: number;
 }
+
+/** The forest floor, outermost first: [lots past the lawn, colour]. */
+const FOREST_FLOOR = [
+  [17, shade(colors.mint.DEFAULT, 0.36)],
+  [11, shade(colors.mint.DEFAULT, 0.16)],
+] as const;
+/** The clearing between the trees and the lawn: the panel's own colour. */
+const CLEARING = colors.mint.soft;
 
 const NO_SIDES: readonly CitySide[] = [];
 /** How far below its place a new row of land starts (drawing units), and the delay between rows. */
@@ -440,6 +450,17 @@ export const CityMap = memo(
       () => strips.map(({ side, rect }) => { const g = buildGround(rect); return { side, fill: g.a + g.b, edge: rectOutline(rect) }; }),
       [strips],
     );
+    // The town is a clearing: pines all around the lawn, off the strips on sale. One still
+    // layer under everything, so it costs nothing until the camera moves.
+    const forest = useMemo(() => {
+      const cleared = [bounds, ...strips.map((g) => g.rect)];
+      return {
+        floor: FOREST_FLOOR.map(([lots, color]) => ({ color, path: floorPath(bounds, lots) })),
+        clearing: cleared.map((r) => floorPath(r, FOREST_GAP - 0.4)).join(' '),
+        ...forestStamps(forestTrees(cleared)),
+        sheet: forestSheet(),
+      };
+    }, [bounds, strips]);
     /** What the zoom-1 view frames: the lawn, plus the ghost strips in expand mode. */
     const frameGeo = useMemo(
       () => (strips.length > 0 ? cityView(union([bounds, ...strips.map((g) => g.rect)])) : geo),
@@ -930,6 +951,13 @@ export const CityMap = memo(
               <Group transform={camera}>
                 <Group transform={fitAnim ? fitMoving : fitStatic}>
                   <Group transform={fitTop}>
+                    <Group opacity={isoLayer}>
+                      {forest.floor.map((f) => (
+                        <Path key={f.color} path={f.path} color={f.color} />
+                      ))}
+                      <Path path={forest.clearing} color={CLEARING} />
+                      <Atlas image={forest.sheet} sprites={forest.sprites} transforms={forest.transforms} />
+                    </Group>
                     <Group transform={groundMorph}>
                       {growthLayers?.behind &&
                         growthLayers.rows.map((r) => (
