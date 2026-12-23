@@ -19,6 +19,7 @@ executionOrder:
     - 10-cities
     - 13-stats
     - 15-pulls
+    - 16-recycle
     - 06-components
     - 07-onboarding
     - 14-city-expand

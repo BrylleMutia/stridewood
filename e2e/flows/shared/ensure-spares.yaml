@@ -1,0 +1,45 @@
+# Makes sure the player has a spare card to recycle: while Profile's Collection
+# header shows no "N spares" chip, buys a Cozy Downtown pack (300 Wood, topped
+# up first if needed) and closes it sealed. Two packs are nearly always enough.
+# Ends on Profile with the chip in view.
+appId: host.exp.exponent
+---
+- evalScript: ${output.hasSpares = false}
+- repeat:
+    while:
+      true: ${!output.hasSpares}
+    times: 6
+    commands:
+      - tapOn:
+          id: tab-profile
+          waitToSettleTimeoutMs: 1500
+      # An earlier flow may have left Profile scrolled down.
+      - scrollUntilVisible:
+          element:
+            id: edit-name
+          direction: UP
+      - scrollUntilVisible:
+          element:
+            id: collection-total
+          direction: DOWN
+          centerElement: true
+      - runFlow:
+          when:
+            visible:
+              id: open-recycle
+          commands:
+            - evalScript: ${output.hasSpares = true}
+      - runFlow:
+          when:
+            true: ${!output.hasSpares}
+          commands:
+            - runFlow:
+                file: ensure-wood.yaml
+                env:
+                  MIN: "300"
+            - runFlow:
+                file: buy-and-close-pack.yaml
+                env:
+                  SET: cozy-downtown
+- assertVisible:
+    id: open-recycle

@@ -82,6 +82,8 @@ export default function RootLayout() {
           <Stack.Screen name="stats" />
           {/* Shop → Booster packs → "Pull history". */}
           <Stack.Screen name="pulls" />
+          {/* Spare cards for Wood: from the City's detail card and Profile's Collection. */}
+          <Stack.Screen name="recycle" />
           {/* City switcher, from the town name on the City tab. */}
           <Stack.Screen
             name="cities"

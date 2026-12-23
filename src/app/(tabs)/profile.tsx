@@ -19,7 +19,7 @@ import { RARITY_COLOR } from '../../data/rarity';
 import { PLAYABLE_SETS } from '../../data/sets';
 import { formatReminderTime } from '../../logic/reminders';
 import { levelProgress } from '../../logic/stats';
-import { foilCount, foilsOwned, isFoilComplete, streak, uniqueOwned } from '../../state/gameLogic';
+import { foilCount, foilsOwned, isFoilComplete, spareTotal, streak, uniqueOwned } from '../../state/gameLogic';
 import { useGameStore } from '../../state/useGameStore';
 import { cardShadow, colors } from '../../theme/tokens';
 
@@ -66,6 +66,7 @@ export default function ProfileScreen() {
       refreshAll: st.refreshAll,
     })),
   );
+  const spares = useGameStore(spareTotal);
   const { width, fontScale } = useWindowDimensions();
   const largeText = fontScale > 1;
   // Screen padding 24×2, card padding 12×2, 4 gaps of 8 between 5 columns.
@@ -159,8 +160,8 @@ export default function ProfileScreen() {
 
       {/* collection */}
       <View className="mt-7">
-        <SectionHeader title="Collection" />
-        {/* Under the title, not beside it: the header's right side stays free for a button. */}
+        <SectionHeader title="Collection" right={spares > 0 ? <SparesChip count={spares} /> : undefined} />
+        {/* Under the title, not beside it: the header's right side is for the spares. */}
         <AppText weight="semi" tone="soft" className="text-sm -mt-3 mb-3" testID="collection-total">
           {owned}/{total} collected · {foilsOwned(s)} foil
         </AppText>
@@ -323,6 +324,25 @@ export default function ProfileScreen() {
           without the server's is_tester flag. */}
       {__DEV__ && <TestingSection s={s} confirmReset={confirmReset} />}
     </Screen>
+  );
+}
+
+/** Cards the player could hand in for Wood (`/recycle`). */
+function SparesChip({ count }: { count: number }) {
+  return (
+    <Tap
+      onPress={() => router.push('/recycle')}
+      haptics="tick"
+      hitSlop={10}
+      testID="open-recycle"
+      accessibilityLabel={`Recycle, ${count} spare ${count === 1 ? 'card' : 'cards'}`}
+      className="flex-row items-center bg-primary-soft rounded-chip px-3 py-1.5"
+    >
+      <MaterialCommunityIcons name="recycle" size={15} color={colors.primary.dark} />
+      <AppText weight="strong" tone="primary" className="text-xs ml-1.5">
+        {count} {count === 1 ? 'spare' : 'spares'}
+      </AppText>
+    </Tap>
   );
 }
 
