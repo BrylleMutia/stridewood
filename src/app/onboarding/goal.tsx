@@ -9,7 +9,8 @@ import { AppText } from '../../components/ui/AppText';
 import { Card, PillButton, formatNumber } from '../../components/ui/kit';
 import { ProgressRing } from '../../components/ui/ProgressRing';
 import { Tap } from '../../components/ui/Tap';
-import { goalEarnings, goalEarningsText } from '../../state/gameLogic';
+import { WoodIcon } from '../../components/ui/WoodIcon';
+import { goalEarnings, goalEarningsParts, goalEarningsText } from '../../state/gameLogic';
 import { useGameStore } from '../../state/useGameStore';
 import { colors } from '../../theme/tokens';
 
@@ -19,6 +20,8 @@ const STEP = 500;
 const MIN = 1000;
 const MAX = 30000;
 const EARNINGS_LINE = 20;
+const LOG_SIZE = 16;
+const NBSP = '\u00A0';
 
 /** Second useful action: pick a daily goal and see today's progress against it. */
 export default function OnboardingGoal() {
@@ -29,6 +32,8 @@ export default function OnboardingGoal() {
 
   const change = (g: number) => setLocal(Math.min(MAX, Math.max(MIN, g)));
   const toGo = Math.max(0, goal - stepsToday);
+  const earnings = goalEarnings(goal);
+  const line = goalEarningsParts(earnings);
 
   return (
     <SetupScreen
@@ -69,12 +74,17 @@ export default function OnboardingGoal() {
       <View className="mt-3 justify-center" style={{ minHeight: 2 * EARNINGS_LINE * fontScale }}>
         <AppText
           accessible
+          accessibilityLabel={goalEarningsText(earnings)}
           weight="semi"
           className="text-sm text-center"
           style={{ lineHeight: EARNINGS_LINE }}
           testID="goal-earnings"
         >
-          {goalEarningsText(goalEarnings(goal))}
+          {line.amount}
+          {NBSP}
+          <WoodIcon size={LOG_SIZE * fontScale} style={{ transform: [{ translateY: 3 * fontScale }] }} />
+          {NBSP}
+          {line.rest}
         </AppText>
       </View>
 

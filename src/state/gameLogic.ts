@@ -269,14 +269,20 @@ export function goalEarnings(goal: number, packPrice = cheapestListing()?.price 
 
 /**
  * `goalEarnings` as a sentence. No set name: during onboarding the player hasn't
- * met any set yet, and may have skipped the slide that explains packs.
+ * met any set yet, and may have skipped the slide that explains packs. In two
+ * parts, because the screen draws the log right before the word "Wood".
  */
-export function goalEarningsText({ wood, packs, daysPerPack }: GoalEarnings): string {
+export function goalEarningsParts({ wood, packs, daysPerPack }: GoalEarnings): { amount: string; rest: string } {
   const buys =
     packs > 0
       ? `${packs} ${packs === 1 ? 'pack' : 'packs'} of buildings`
       : `a pack of buildings every ${daysPerPack} days`;
-  return `About ${wood.toLocaleString('en-US')} Wood a day, enough for ${buys}.`;
+  return { amount: `About ${wood.toLocaleString('en-US')}`, rest: `Wood a day, enough for ${buys}.` };
+}
+
+export function goalEarningsText(earnings: GoalEarnings): string {
+  const { amount, rest } = goalEarningsParts(earnings);
+  return `${amount} ${rest}`;
 }
 
 /** Returns null when the balance is too low; never lets it go negative. */
