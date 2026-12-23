@@ -2,7 +2,7 @@ import { Feather } from '@expo/vector-icons';
 import React, { useEffect, useState } from 'react';
 import Animated, { FadeIn, FadeOut } from 'react-native-reanimated';
 
-import { useGameStore } from '../../state/useGameStore';
+import { useScreenStore } from '../../state/useScreenStore';
 import { entrance } from '../../theme/motion';
 import { colors } from '../../theme/tokens';
 import { AppText } from './AppText';
@@ -17,8 +17,8 @@ const CONNECTING_GRACE_MS = 1500;
  * works, and a tap retries.
  */
 export function ConnectionChip({ className = '' }: { className?: string }) {
-  const cloud = useGameStore((s) => s.cloud);
-  const connect = useGameStore((s) => s.connect);
+  const cloud = useScreenStore((s) => s.cloud);
+  const connect = useScreenStore((s) => s.connect);
   const [slow, setSlow] = useState(false);
 
   useEffect(() => {

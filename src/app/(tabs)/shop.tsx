@@ -23,15 +23,15 @@ import {
 } from '../../data/sets';
 import { pityOf, shopPityTag, type PityBySet } from '../../logic/pity';
 import { collectedCount, setBadge } from '../../state/gameLogic';
-import { useGameStore } from '../../state/useGameStore';
+import { useScreenStore } from '../../state/useScreenStore';
 import { cardShadow, colors } from '../../theme/tokens';
 
 export default function ShopScreen() {
   const { width } = useWindowDimensions();
-  const balance = useGameStore((s) => s.balance);
-  const collection = useGameStore((s) => s.collection);
-  const pity = useGameStore((s) => s.pity);
-  const refreshAll = useGameStore((s) => s.refreshAll);
+  const balance = useScreenStore((s) => s.balance);
+  const collection = useScreenStore((s) => s.collection);
+  const pity = useScreenStore((s) => s.pity);
+  const refreshAll = useScreenStore((s) => s.refreshAll);
   const cardW = Math.min(190, width * 0.46);
 
   return (
@@ -118,7 +118,7 @@ function FeaturedCarousel({ estimatedWidth }: { estimatedWidth: number }) {
   // window-based guess can be a few dp off, which would show a sliver of the next slide.
   const [width, setWidth] = useState(estimatedWidth);
   const focused = useIsFocused();
-  const collection = useGameStore((s) => s.collection);
+  const collection = useScreenStore((s) => s.collection);
   const height = Math.round(width / SHOP_BANNER_RATIO);
 
   return (
