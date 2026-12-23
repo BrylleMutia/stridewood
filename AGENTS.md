@@ -413,7 +413,7 @@ The visual language follows a travel-app reference: **mint background, white rou
 
 ## 6. Decisions & preferences (don't undo without asking)
 
-- **Expo Go + an Android development build** (EAS cloud, `development` profile). No iOS build, no store/production build yet. Keep every screen working in Expo Go.
+- **Expo Go + an Android development build** (EAS cloud, `development` profile). No iOS build, no store/production build yet (release order: "Release constraints" below). Keep every screen working in Expo Go.
 - **Tilt is touch-driven** (press and drag). The gyroscope tilt was tried and **removed** as too cumbersome — don't re-add it.
 - Pack-opening screen uses the **light mint theme** (outlined glitter so pale colours stay visible).
 - Pack is **≈70% of screen width**; while tearing, the pack body **slides down** so the flap never overlaps the header.
@@ -429,6 +429,19 @@ The visual language follows a travel-app reference: **mint background, white rou
   - The skills live in `~/.claude/skills/` (Claude Code) and `~/.agents/skills/` (Codex); keep both copies identical.
   - **`main` is protected on GitHub** (2026-11-30, admins included): changes land only through a PR whose CI check `Typecheck, lint, unit tests` passes; no direct pushes, force-pushes or deletion. No approval is required (solo repo). If that job is renamed in `ci.yml`, update the required check too, or every PR blocks.
 - Only commit when the user asks (asking to merge or open a PR counts). Push only as part of `gh-pull`.
+
+### Release constraints (decided 2026-12-23)
+- **Order:** Google Play first, the App Store after it. No iOS build or store work until the Play release is out, but **keep the way open**: a new feature works on iOS too or has a planned iOS path, and an Android-only part (like Health Connect) sits behind a guard with a fallback.
+- **Running costs:** free tiers only, apart from the stores' own developer fees. Ask before adding a paid service or plan.
+- **Out of scope for v1:** tablet layouts, trading, social features, real-money purchases.
+- **Google Play is done when:** walk → Wood → pack → build works in a release build on a real phone; the `privacy` and `feedback` links in `src/data/links.ts` are set; players can delete their account and data, in the app and from a web page; custom SMTP, the store upload key and the Health Connect declaration are in place.
+- **The App Store also needs:** an iOS build (EAS cloud or a Mac, not this Windows PC), steps and reminders checked on a real iPhone, push set up for iOS (only Android is today), a decision on `ios.supportsTablet` in `app.json` (it's `true`, so the app must work on iPad), and Sign in with Apple or an equivalent if Google sign-in is offered. Check Apple's current review guidelines before starting.
+
+### Working rules
+- If a request conflicts with a decision in this file, say so before building.
+- If something missing would change the architecture, cost or scope, ask. Otherwise take the simplest option and state the assumption.
+- For a new subjective choice (key layout, a set's theme, art direction), show 3 options that fit `DESIGN.md` before building one.
+- List every change to player data, sign-in, RLS or payments in the PR under **Review closely**.
 
 ---
 
