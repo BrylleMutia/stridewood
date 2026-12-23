@@ -2,6 +2,7 @@ import type { AudioPlayer } from 'expo-audio';
 
 import type { Rarity } from '../data/rarity';
 import { rippleDelays, TILE_VARIANTS } from '../logic/buildRipple';
+import type { PackSound } from '../logic/packSounds';
 import { FOIL_FX, REVEAL_FX } from '../logic/revealFx';
 
 /**
@@ -41,6 +42,8 @@ type SoundId = keyof typeof SOURCES;
 const TEAR_GRAINS: SoundId[] = ['tear-grain-1', 'tear-grain-2', 'tear-grain-3'];
 /** A fling crosses many tear steps per frame: at most one grain this often, so it rips instead of buzzing. */
 const GRAIN_MIN_GAP_MS = 28;
+/** Room between two loads for taps and animation callbacks: each load holds the JS thread for ~0.1 s. */
+const LOAD_GAP_MS = 50;
 /** Lowest pitch first: `rippleDelays` picks them by index. */
 const TILE_CLICKS: SoundId[] = ['build-tile-1', 'build-tile-2', 'build-tile-3'];
 
@@ -81,7 +84,7 @@ export function setSoundEnabled(value: boolean) {
 
 /**
  * Sets the audio mode once, before the first player: mix with the player's music,
- * respect the iOS silent switch. Here rather than in `preload`, so the City's
+ * respect the iOS silent switch. Here rather than in `preparePack`, so the City's
  * sounds behave the same when no pack was opened this session.
  */
 function ensureMode(a: ExpoAudio) {
@@ -117,9 +120,23 @@ function play(id: SoundId, volume: number, fromMs = 0) {
 }
 
 export const sound = {
-  /** Loads the sounds so the first tear and reveal play without a delay; payouts wait for `preparePayout`. */
-  preload: () => {
-    for (const id of Object.keys(SOURCES) as SoundId[]) if (!id.startsWith('payout-')) player(id);
+  /**
+   * Loads a pack's sounds one at a time, in the order given (`packSounds`). Call it
+   * once the pack is on screen: loaded before, they kept it away for over a second
+   * (#231). A sound needed before its turn loads when it plays. Returns a function
+   * that stops loading.
+   */
+  preparePack: (ids: readonly PackSound[]) => {
+    const waiting = ids.filter((id) => !players[id]);
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const next = () => {
+      const id = waiting.shift();
+      if (!id) return;
+      player(id);
+      timer = setTimeout(next, LOAD_GAP_MS);
+    };
+    timer = setTimeout(next, 0);
+    return () => clearTimeout(timer);
   },
 
   /** The rarity's reveal chime. */
@@ -136,14 +153,6 @@ export const sound = {
   payout: (rarity: Rarity, fromMs = 0) => {
     payout = `payout-${rarity}`;
     play(payout, 1, fromMs);
-  },
-
-  /**
-   * Loads the payouts of a pack's foils, once the pack is on screen: loading holds the
-   * JS thread, and all five with `preload` kept the pack away ~0.4 s longer.
-   */
-  preparePayout: (rarities: Iterable<Rarity>) => {
-    for (const r of rarities) player(`payout-${r}`);
   },
 
   /** The player moved on: cut it, so it can't run into the next card's chime. */
