@@ -52,6 +52,7 @@ export default function HomeScreen() {
       avatarId: st.avatarId,
       sensor: st.sensor,
       stepSourceEmpty: st.stepSourceEmpty,
+      healthAccessOff: st.healthAccessOff,
       unread: unreadCount(st.notifications),
       addSteps: st.addSteps,
       refreshAll: st.refreshAll,
@@ -149,9 +150,9 @@ export default function HomeScreen() {
       {/* Simulated steps (Expo Go on Android has no step sensor) exist only in
           dev builds: in a release they would hand testers free Wood from the
           server and make any pacing feedback meaningless. */}
-      {(__DEV__ || s.sensor !== 'live' || s.stepSourceEmpty) && (
+      {(__DEV__ || s.sensor !== 'live' || s.stepSourceEmpty || s.healthAccessOff) && (
         <View className="flex-row items-center justify-between mt-4">
-          <SensorNote sensor={s.sensor} sourceEmpty={s.stepSourceEmpty} />
+          <SensorNote sensor={s.sensor} sourceEmpty={s.stepSourceEmpty} accessOff={s.healthAccessOff} />
           {__DEV__ && (
             <Tap
               onPress={() => s.addSteps(500)}
@@ -205,22 +206,24 @@ function StreakChip({ days }: { days: number }) {
  * Where steps come from, when that needs saying: a problem says how to fix it,
  * and a tap opens the settings that fix it.
  */
-function SensorNote({ sensor, sourceEmpty }: { sensor: string; sourceEmpty: boolean }) {
-  const fixable = sensor === 'denied' || (sensor === 'live' && sourceEmpty);
+function SensorNote({ sensor, sourceEmpty, accessOff }: { sensor: string; sourceEmpty: boolean; accessOff: boolean }) {
+  const fixable = sensor === 'denied' || accessOff || (sensor === 'live' && sourceEmpty);
   const text =
     sensor === 'live'
-      ? sourceEmpty
-        ? 'No steps recorded this week. Tap to check that Google Fit or your health app is counting them.'
-        : 'Counting with your phone'
+      ? accessOff
+        ? 'Steps only count while the app is open. Tap to allow Health Connect.'
+        : sourceEmpty
+          ? 'No steps recorded this week. Tap to check that Google Fit or your health app is counting them.'
+          : 'Counting with your phone'
       : sensor === 'checking'
         ? 'Looking for your step counter…'
-        : sensor === 'denied'
+        : sensor === 'denied' || accessOff
           ? 'Step counting is off. Tap to allow it.'
           : 'This phone can’t share its steps with the app yet';
   const note = (
     <>
       <View
-        className={`w-2 h-2 rounded-full mr-2 ${sensor === 'live' && !sourceEmpty ? 'bg-primary' : fixable ? 'bg-accent' : 'bg-muted'}`}
+        className={`w-2 h-2 rounded-full mr-2 ${fixable ? 'bg-accent' : sensor === 'live' ? 'bg-primary' : 'bg-muted'}`}
       />
       <AppText tone="soft" className="text-xs flex-1">
         {text}
