@@ -11,6 +11,7 @@ import { RecycleModal } from '../components/recycle/RecycleModal';
 import { SpareRow } from '../components/recycle/SpareRow';
 import { AppText } from '../components/ui/AppText';
 import { Card, IconButton, PillButton, WoodPill } from '../components/ui/kit';
+import { PineScene } from '../components/ui/PineScene';
 import { Tap } from '../components/ui/Tap';
 import { toast } from '../components/ui/toast';
 import { useFitsBeside } from '../components/ui/useFitsBeside';
@@ -248,14 +249,14 @@ function SmallButton({
 
 function EmptyState() {
   return (
-    <Card className="px-5 py-6 items-center" testID="recycle-empty">
-      <View className="w-12 h-12 rounded-full bg-accent-soft items-center justify-center">
-        <MaterialCommunityIcons name="recycle" size={24} color={colors.accent.DEFAULT} />
-      </View>
-      <AppText weight="heavy" className="text-lg mt-3 text-center" accessible>
+    <Card className="px-2.5 pt-2.5 pb-6 items-center" testID="recycle-empty">
+      <PineScene>
+        <MaterialCommunityIcons name="recycle" size={30} color={colors.accent.dark} />
+      </PineScene>
+      <AppText weight="heavy" className="text-lg mt-3 px-2.5 text-center" accessible>
         No spare cards yet
       </AppText>
-      <AppText tone="soft" className="text-sm mt-1 text-center" accessible>
+      <AppText tone="soft" className="text-sm mt-1 px-2.5 text-center" accessible>
         A spare is an extra copy that isn’t a foil and isn’t built in a city.
       </AppText>
     </Card>
