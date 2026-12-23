@@ -1,5 +1,5 @@
 # Delete the account for good (#213): Profile -> Settings -> "Delete account". Cancel
-# first, then really delete the guest on the server, which brings back the intro slides,
+# first, then really delete the guest on the server, which brings back the opening scene,
 # and start over as a new guest with nothing of the old one. Offline, a lost answer and
 # an account deleted on another phone are in src/state/useGameStore.test.ts.
 appId: host.exp.exponent
@@ -43,9 +43,9 @@ tags:
     retryTapIfNoChange: false
 - extendedWaitUntil:
     visible:
-      id: onboarding-skip
+      id: opening-start
     timeout: 20000
-- takeScreenshot: 17-intro-again
+- takeScreenshot: 17-opening-again
 
 # A new guest: the starting Wood, no steps and no cards.
 - runFlow: shared/finish-onboarding.yaml

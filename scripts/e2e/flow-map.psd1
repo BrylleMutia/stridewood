@@ -75,7 +75,8 @@
     # Onboarding and accounts (reminder settings show in both).
     @{ Glob = 'src/app/onboarding/**'; Tags = 'onboarding' }
     @{ Glob = 'src/components/onboarding/**'; Tags = 'onboarding' }
-    @{ Glob = 'src/logic/packFan.ts'; Tags = 'onboarding' }
+    @{ Glob = 'src/logic/{packFan,openingScene}.ts'; Tags = 'onboarding' }
+    @{ Glob = 'assets/splash-icon.png'; Tags = 'onboarding' }
     @{ Glob = 'assets/onboarding*'; Tags = 'onboarding' }
     @{ Glob = 'assets/onboarding/**'; Tags = 'onboarding' }
     @{ Glob = 'src/app/{account/**,save-progress.tsx}'; Tags = 'onboarding,account' }

@@ -1,4 +1,4 @@
-# First-run onboarding, replayed from Profile -> Testing: intro slides, name,
+# First-run onboarding, replayed from Profile -> Testing: opening scene, intro slides, name,
 # step counting (unavailable on the emulator, so a test walk), goal, and the
 # save-progress step (Apple/Google still coming soon).
 appId: host.exp.exponent
@@ -20,6 +20,19 @@ tags:
 - tapOn:
     id: replay-onboarding
     retryTapIfNoChange: false
+
+# Opening scene: the forest rises around the name, a tap goes on to the slides.
+- extendedWaitUntil:
+    visible:
+      id: opening-start
+    timeout: 10000
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: 07-opening
+- tapOn:
+    id: opening-start
+    retryTapIfNoChange: false
+    waitToSettleTimeoutMs: 1500
 
 # Intro slides: swipe through all three.
 - extendedWaitUntil:
