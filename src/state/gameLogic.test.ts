@@ -1,4 +1,5 @@
 import { RECYCLE_WOOD } from '../data/rarity';
+import { cheapestListing } from '../data/sets';
 import {
   DIR,
   START_GRID,
@@ -50,6 +51,8 @@ import {
   isFoilComplete,
   walkGraph,
   goalCelebrationDue,
+  goalEarnings,
+  goalEarningsText,
   goalOn,
   raisePastDays,
   notInTown,
@@ -242,6 +245,32 @@ describe('spending', () => {
     expect(stepsForWood(37)).toBe(370);
     expect(stepsForWood(0)).toBe(0);
     expect(stepsForWood(-5)).toBe(0);
+  });
+});
+
+describe('what a daily goal earns (onboarding)', () => {
+  const PRICE = 300;
+
+  it('counts whole packs a day', () => {
+    expect(goalEarnings(12000, PRICE)).toMatchObject({ wood: 1200, packs: 4 });
+    expect(goalEarnings(6000, PRICE)).toMatchObject({ wood: 600, packs: 2 });
+    expect(goalEarnings(5000, PRICE)).toMatchObject({ wood: 500, packs: 1 });
+  });
+
+  it('counts days per pack, rounded up, when a day is not enough for one', () => {
+    expect(goalEarnings(2500, PRICE)).toEqual({ wood: 250, packs: 0, daysPerPack: 2 });
+    expect(goalEarnings(1000, PRICE)).toEqual({ wood: 100, packs: 0, daysPerPack: 3 });
+  });
+
+  it('prices packs from the cheapest set', () => {
+    expect(goalEarnings(6000)).toEqual(goalEarnings(6000, cheapestListing()!.price));
+  });
+
+  it('says it in one sentence', () => {
+    const text = (goal: number) => goalEarningsText(goalEarnings(goal, PRICE));
+    expect(text(12000)).toBe('About 1,200 Wood a day, enough for 4 packs of buildings.');
+    expect(text(5000)).toBe('About 500 Wood a day, enough for 1 pack of buildings.');
+    expect(text(2500)).toBe('About 250 Wood a day, enough for a pack of buildings every 2 days.');
   });
 });
 

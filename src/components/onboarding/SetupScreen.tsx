@@ -24,6 +24,7 @@ export function SetupScreen({
   footer,
   onBack = () => router.back(),
   backIcon = 'arrow-left',
+  artShare = ART_SHARE,
   testID,
 }: {
   scene: OnboardingScene;
@@ -35,6 +36,8 @@ export function SetupScreen({
   footer: React.ReactNode;
   onBack?: () => void;
   backIcon?: 'arrow-left' | 'x';
+  /** For a step that needs the room: a shorter panel crops the art's sky first. */
+  artShare?: number;
   testID?: string;
 }) {
   // The root frame, not useWindowDimensions: on Android that leaves out the
@@ -54,7 +57,7 @@ export function SetupScreen({
         bounces={false}
         keyboardShouldPersistTaps="handled"
       >
-        <OnboardingArt scene={scene} width={width} height={Math.round(height * ART_SHARE)} />
+        <OnboardingArt scene={scene} width={width} height={Math.round(height * artShare)} />
         <View className="px-7 mt-5">
           {eyebrow ? <View className="items-center mb-2">{eyebrow}</View> : null}
           <AppText weight="heavy" className="text-center" accessibilityRole="header" style={{ fontSize: 28, lineHeight: 36 }}>

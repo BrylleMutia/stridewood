@@ -86,11 +86,21 @@ tags:
 - tapOn:
     id: steps-continue
 
-# Goal: pick 10k.
+# Goal: 12k shows a wider fan of packs, then pick 10k.
 - assertVisible: "Set my daily goal"
+- tapOn:
+    id: goal-preset-12000
+    retryTapIfNoChange: false
+- assertVisible:
+    id: goal-earnings
+    text: "About 1,200 Wood a day, enough for 4 packs of buildings."
+- takeScreenshot: 07-goal-12k
 - tapOn:
     id: goal-preset-10000
     retryTapIfNoChange: false
+- assertVisible:
+    id: goal-earnings
+    text: "About 1,000 Wood a day, enough for 3 packs of buildings."
 - waitForAnimationToEnd:
     timeout: 3000
 - takeScreenshot: 07-goal

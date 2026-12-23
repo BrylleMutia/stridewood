@@ -1,6 +1,7 @@
 import { cellsOf, footprintLabel, getItem, isFoilReward, isWalkable, sameFootprint, tilesPerCard } from '../data/items';
 import { DEFAULT_AVATAR, type AvatarId } from '../data/avatars';
 import { RECYCLE_WOOD } from '../data/rarity';
+import { cheapestListing } from '../data/sets';
 import type { CardSet, ItemDef, ItemId } from '../data/sets/types';
 import type { PackPity, PityBySet } from '../logic/pity';
 
@@ -250,6 +251,39 @@ export const haulReady = (h: Haul) => h.steps >= HAUL_MIN_STEPS;
 
 /** Rough steps still to walk for `wood` more Wood, for "~N steps to go" hints. */
 export const stepsForWood = (wood: number) => Math.ceil(Math.max(0, wood) / WOOD_DROP_CHANCE);
+
+export interface GoalEarnings {
+  /** Wood a day at this goal, on average: every step is its own roll. */
+  wood: number;
+  /** Whole packs of the cheapest set a day; 0 when a pack takes longer. */
+  packs: number;
+  /** Days of walking per pack, rounded up so the hint never promises one too early. */
+  daysPerPack: number;
+}
+
+/** What a daily goal is worth in the game, for the hint while picking one. */
+export function goalEarnings(goal: number, packPrice = cheapestListing()?.price ?? STARTING_WOOD): GoalEarnings {
+  const wood = Math.round(goal * WOOD_DROP_CHANCE);
+  return { wood, packs: Math.floor(wood / packPrice), daysPerPack: Math.ceil(packPrice / wood) };
+}
+
+/**
+ * `goalEarnings` as a sentence. No set name: during onboarding the player hasn't
+ * met any set yet, and may have skipped the slide that explains packs. In two
+ * parts, because the screen draws the log right before the word "Wood".
+ */
+export function goalEarningsParts({ wood, packs, daysPerPack }: GoalEarnings): { amount: string; rest: string } {
+  const buys =
+    packs > 0
+      ? `${packs} ${packs === 1 ? 'pack' : 'packs'} of buildings`
+      : `a pack of buildings every ${daysPerPack} days`;
+  return { amount: `About ${wood.toLocaleString('en-US')}`, rest: `Wood a day, enough for ${buys}.` };
+}
+
+export function goalEarningsText(earnings: GoalEarnings): string {
+  const { amount, rest } = goalEarningsParts(earnings);
+  return `${amount} ${rest}`;
+}
 
 /** Returns null when the balance is too low; never lets it go negative. */
 export function spend<T extends GameData>(s: T, cost: number): T | null {
