@@ -42,7 +42,7 @@
     @{ Glob = 'src/app/(tabs)/city.tsx'; Tags = 'city' }
     @{ Glob = 'src/app/cities.tsx'; Tags = 'city' }
     @{ Glob = 'src/components/{city,items}/**'; Tags = 'city' }
-    @{ Glob = 'src/logic/{depthOrder,cityGeometry,placePreview}.ts'; Tags = 'city' }
+    @{ Glob = 'src/logic/{depthOrder,cityGeometry,cityForest,placePreview}.ts'; Tags = 'city' }
     @{ Glob = 'src/state/gameLogic.ts'; Tags = 'city,shop,home' }
 
     # Home and steps.
