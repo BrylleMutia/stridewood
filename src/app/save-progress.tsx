@@ -28,20 +28,20 @@ export default function SaveProgress() {
   const [finishing, setFinishing] = useState(false);
   const [askSignOut, setAskSignOut] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
-  const [signedOut, setSignedOut] = useState(false);
 
   // Finishing flips the route guards; go Home once the game routes exist again.
   useEffect(() => {
     if (finishing && onboarded) router.replace('/');
   }, [finishing, onboarded]);
 
-  // Signing out turns `onboarded` off, which removes the game routes, but this
-  // screen isn't guarded and would stay on top: go to the intro slides.
+  // Signing out, or an account deleted on another phone, turns `onboarded` off,
+  // which removes the game routes, but this screen isn't guarded and would stay
+  // on top: go to the intro slides, once the dialog is closed.
   useEffect(() => {
-    if (!signedOut || onboarded) return;
+    if (!fromProfile || onboarded || signingOut) return;
     if (router.canDismiss()) router.dismissAll();
     router.replace('/onboarding');
-  }, [signedOut, onboarded]);
+  }, [fromProfile, onboarded, signingOut]);
 
   const signOut = async () => {
     setSigningOut(true);
@@ -50,7 +50,6 @@ export default function SaveProgress() {
     if (result === 'ok') {
       haptic.success();
       setAskSignOut(false);
-      setSignedOut(true);
     } else if (result === 'unsynced') {
       haptic.warning();
       toast.warning('Some changes haven’t synced yet', {
