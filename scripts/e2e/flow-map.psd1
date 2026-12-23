@@ -23,11 +23,14 @@
     @{ Glob = 'src/components/ui/{TabBar,Screen,Tap,AppText,kit}.tsx'; Tags = 'ALL' }
     @{ Glob = 'e2e/flows/config.yaml'; Tags = 'ALL' }
 
+    # What a covered screen shows when it comes back (tabs, set page, the sheets over City and Profile).
+    @{ Glob = 'src/{state/useScreenStore,logic/heldStore}.ts'; Tags = 'smoke,city,recycle' }
+
     # Pack opening.
     @{ Glob = 'src/screens/**'; Tags = 'pack' }
     @{ Glob = 'src/app/open-pack.tsx'; Tags = 'pack' }
     @{ Glob = 'src/components/{pack,card,effects}/**'; Tags = 'pack' }
-    @{ Glob = 'src/logic/{openPack,revealFx,foilReveal,foilPayout}.ts'; Tags = 'pack' }
+    @{ Glob = 'src/logic/{openPack,packSounds,revealFx,foilReveal,foilPayout}.ts'; Tags = 'pack' }
     @{ Glob = 'src/lib/sound.ts'; Tags = 'pack' }
 
     # Shop and sets (a set's items also show in the city).
