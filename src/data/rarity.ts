@@ -38,6 +38,18 @@ export const FOIL_WOOD: Record<Rarity, number> = {
 /** Wood paid once per set for owning every foil in it. Must match `game_config.foil_set_wood`; display only. */
 export const FOIL_SET_WOOD = 1000;
 
+/**
+ * Wood paid for each spare card a player recycles. Must match `rarities.recycle_wood`.
+ * For display only: the server pays it, and its balance already includes it.
+ */
+export const RECYCLE_WOOD: Record<Rarity, number> = {
+  common: 2,
+  uncommon: 5,
+  rare: 10,
+  epic: 30,
+  legendary: 75,
+};
+
 export const CARDS_PER_PACK = 5;
 
 export const RARITY_LABEL: Record<Rarity, string> = {

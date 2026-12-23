@@ -1,5 +1,6 @@
 import { cellsOf, footprintLabel, getItem, isFoilReward, isWalkable, sameFootprint, tilesPerCard } from '../data/items';
 import { DEFAULT_AVATAR, type AvatarId } from '../data/avatars';
+import { RECYCLE_WOOD } from '../data/rarity';
 import type { CardSet, ItemDef, ItemId } from '../data/sets/types';
 import type { PackPity, PityBySet } from '../logic/pity';
 
@@ -280,6 +281,54 @@ export function placedCount(s: Pick<GameData, 'city'>, itemId: ItemId): number {
 /** Copies of an item that are owned but not standing in this city or any other. */
 export function available(s: Pick<GameData, 'collection' | 'city' | 'placedElsewhere'>, itemId: ItemId): number {
   return (s.collection[itemId]?.count ?? 0) - placedCount(s, itemId) - (s.placedElsewhere[itemId] ?? 0);
+}
+
+// ── Recycling ────────────────────────────────────────────────────────────────
+
+/** Spare cards of one item to hand in for Wood. Whole cards, also for paths. */
+export interface RecyclePick {
+  itemId: ItemId;
+  cards: number;
+}
+
+type OwnedAndPlaced = Pick<GameData, 'collection' | 'city' | 'placedElsewhere'>;
+
+/**
+ * Whole cards of an item that can be recycled: not placed in any city, and beyond the copies the
+ * player always keeps (one card, or every foil card if there are more). Must match `recycle_cards`.
+ */
+export function spareCards(s: OwnedAndPlaced, itemId: ItemId): number {
+  const owned = s.collection[itemId];
+  if (!owned || isFoilReward(itemId)) return 0;
+  const tiles = tilesPerCard(itemId);
+  const beyondKept = owned.count - Math.max(1, owned.foil) * tiles;
+  return Math.max(0, Math.floor(Math.min(available(s, itemId), beyondKept) / tiles));
+}
+
+const sparePicks = (s: OwnedAndPlaced): RecyclePick[] =>
+  (Object.keys(s.collection) as ItemId[])
+    .map((itemId) => ({ itemId, cards: spareCards(s, itemId) }))
+    .filter((p) => p.cards > 0);
+
+/** All spare cards, of every set. */
+export function spareTotal(s: OwnedAndPlaced): number {
+  return sparePicks(s).reduce((n, p) => n + p.cards, 0);
+}
+
+/** Every common, uncommon and rare spare. Epics and legendaries are only ever picked by hand. */
+export function quickPicks(s: OwnedAndPlaced): RecyclePick[] {
+  return sparePicks(s).filter(({ itemId }) => {
+    const rarity = getItem(itemId)?.rarity;
+    return rarity === 'common' || rarity === 'uncommon' || rarity === 'rare';
+  });
+}
+
+/** What the server pays for these cards. */
+export function recycleWood(picks: readonly RecyclePick[]): number {
+  return picks.reduce((wood, { itemId, cards }) => {
+    const item = getItem(itemId);
+    return item ? wood + cards * RECYCLE_WOOD[item.rarity] : wood;
+  }, 0);
 }
 
 // ── Cities ───────────────────────────────────────────────────────────────────

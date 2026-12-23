@@ -1,3 +1,4 @@
+import { RECYCLE_WOOD } from '../data/rarity';
 import {
   DIR,
   START_GRID,
@@ -40,6 +41,10 @@ import {
   stepsForWood,
   streak,
   uniqueOwned,
+  spareCards,
+  spareTotal,
+  quickPicks,
+  recycleWood,
   foilCount,
   foilSetA11yLabel,
   isFoilComplete,
@@ -73,6 +78,7 @@ import {
   ownedLabel,
   type CitySide,
   setBadge,
+  type GameData,
 } from './gameLogic';
 import { getItem } from '../data/items';
 import { cozyDowntown } from '../data/sets/cozyDowntown';
@@ -771,6 +777,74 @@ describe('several cities (shared pool)', () => {
 
   it('counts the lots a city covers', () => {
     expect(lotsCovered([{ itemId: 'grand-theater', x: 0, y: 0 }, { itemId: 'lamp-post', x: 5, y: 5 }])).toBe(7);
+  });
+});
+
+describe('recycling spare cards', () => {
+  const owning = (collection: GameData['collection'], more: Partial<GameData> = {}): GameData => ({
+    ...initialData(),
+    collection,
+    ...more,
+  });
+
+  it('keeps one card of every item', () => {
+    expect(spareCards(owning({}), 'bakery')).toBe(0);
+    expect(spareCards(owning({ bakery: { count: 1, foil: 0 } }), 'bakery')).toBe(0);
+    expect(spareCards(owning({ bakery: { count: 4, foil: 0 } }), 'bakery')).toBe(3);
+  });
+
+  it('keeps every foil', () => {
+    expect(spareCards(owning({ bakery: { count: 4, foil: 1 } }), 'bakery')).toBe(3);
+    expect(spareCards(owning({ bakery: { count: 4, foil: 3 } }), 'bakery')).toBe(1);
+    expect(spareCards(owning({ bakery: { count: 2, foil: 2 } }), 'bakery')).toBe(0);
+  });
+
+  it('leaves everything that is built alone, in every city', () => {
+    const bakery = { bakery: { count: 5, foil: 0 } };
+    // The kept card may be one that stands in a city.
+    expect(spareCards(owning(bakery, { city: [{ itemId: 'bakery', x: 0, y: 0 }] }), 'bakery')).toBe(4);
+    expect(
+      spareCards(owning(bakery, { city: [{ itemId: 'bakery', x: 0, y: 0 }], placedElsewhere: { bakery: 2 } }), 'bakery'),
+    ).toBe(2);
+    expect(spareCards(owning(bakery, { placedElsewhere: { bakery: 5 } }), 'bakery')).toBe(0);
+  });
+
+  it('counts paths in whole cards', () => {
+    const street = (count: number, placed = 0) =>
+      owning({ 'cobblestone-street': { count, foil: 0 } }, { placedElsewhere: { 'cobblestone-street': placed } });
+    expect(spareCards(street(4), 'cobblestone-street')).toBe(0);
+    expect(spareCards(street(12), 'cobblestone-street')).toBe(2);
+    // 12 tiles, 5 laid: 7 are free, which is one whole card.
+    expect(spareCards(street(12, 5), 'cobblestone-street')).toBe(1);
+  });
+
+  it('never offers a foil reward', () => {
+    expect(spareCards(owning({ 'golden-carousel': { count: 3, foil: 0 } }), 'golden-carousel')).toBe(0);
+  });
+
+  it('adds up the spares, and picks only common to rare ones by itself', () => {
+    const s = owning({
+      'cobblestone-street': { count: 12, foil: 0 },
+      bakery: { count: 3, foil: 0 },
+      bookshop: { count: 2, foil: 0 },
+      'clock-tower': { count: 3, foil: 0 },
+      'grand-theater': { count: 2, foil: 0 },
+      'lamp-post': { count: 1, foil: 0 },
+    });
+    expect(spareTotal(s)).toBe(2 + 2 + 1 + 2 + 1);
+    expect(quickPicks(s)).toEqual([
+      { itemId: 'cobblestone-street', cards: 2 },
+      { itemId: 'bakery', cards: 2 },
+      { itemId: 'bookshop', cards: 1 },
+    ]);
+    expect(recycleWood(quickPicks(s))).toBe(2 * 2 + 2 * 5 + 10);
+  });
+
+  it('pays the same rates as the server', () => {
+    // `rarities.recycle_wood`, migration `recycle_cards`.
+    expect(RECYCLE_WOOD).toEqual({ common: 2, uncommon: 5, rare: 10, epic: 30, legendary: 75 });
+    expect(recycleWood([])).toBe(0);
+    expect(recycleWood([{ itemId: 'clock-tower', cards: 2 }, { itemId: 'grand-theater', cards: 1 }])).toBe(135);
   });
 });
 
