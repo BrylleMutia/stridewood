@@ -57,7 +57,8 @@ export default function OnboardingOpening() {
     const from = SPLASH_NAME_W / nameW;
     return { transform: [{ translateY: (NAME_AT - 0.5) * height * p }, { scale: from + (1 - from) * p }] };
   });
-  const hintStyle = useAnimatedStyle(() => ({ opacity: hintOpacity(time.value) }));
+  // White text needs the hill behind it, and with reduced motion `time` doesn't wait for the canvas.
+  const hintStyle = useAnimatedStyle(() => ({ opacity: drawn.value * hintOpacity(time.value) }));
 
   // A second tap during the fade must not replace the slides with themselves.
   const left = useRef(false);
