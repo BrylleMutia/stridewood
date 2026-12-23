@@ -51,6 +51,7 @@ export default function ProfileScreen() {
       cloud: st.cloud,
       pendingCount: st.pendingCity.length,
       sensor: st.sensor,
+      healthAccessOff: st.healthAccessOff,
       hapticsOn: st.hapticsOn,
       soundOn: st.soundOn,
       forceLegendary: st.forceLegendary,
@@ -297,12 +298,14 @@ export default function ProfileScreen() {
           </AppText>
         </Row>
         <Row icon="activity" label="Step sensor" last={!LINKS.feedback && !LINKS.privacy}>
-          <AppText weight="semi" tone={s.sensor === 'live' ? 'primary' : 'soft'} className="text-sm">
+          <AppText weight="semi" tone={s.sensor === 'live' && !s.healthAccessOff ? 'primary' : 'soft'} className="text-sm">
             {s.sensor === 'live'
-              ? 'Connected'
+              ? s.healthAccessOff
+                ? 'Only while open'
+                : 'Connected'
               : s.sensor === 'checking'
                 ? 'Checking…'
-                : s.sensor === 'denied'
+                : s.sensor === 'denied' || s.healthAccessOff
                   ? 'Off in phone settings'
                   : 'Not available'}
           </AppText>
