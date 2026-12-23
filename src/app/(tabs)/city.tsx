@@ -42,6 +42,7 @@ import {
   inventoryA11yLabel,
   lotsCovered,
   objectAt,
+  spareCards,
   tileAt,
   type CitySide,
 } from '../../state/gameLogic';
@@ -216,15 +217,16 @@ export default function CityScreen() {
     map.current?.recenter();
   }, [activeCity]);
 
-  // Leaving the tab ends expand mode and takes the ghost away (the card stays picked).
+  // Leaving the tab ends expand mode and takes the ghost away (the card stays picked,
+  // unless its last free copies were recycled meanwhile).
   useFocusEffect(
-    useCallback(
-      () => () => {
+    useCallback(() => {
+      setSel((cur) => (cur?.kind === 'item' && available(useGameStore.getState(), cur.itemId) <= 0 ? null : cur));
+      return () => {
         setExpand(null);
         setSel(withoutGhost);
-      },
-      [],
-    ),
+      };
+    }, []),
   );
   useEffect(() => {
     if (!woodShown) return;
@@ -635,7 +637,7 @@ export default function CityScreen() {
                   <AppText tone="soft" className="text-xs mt-0.5" numberOfLines={2}>
                     {RARITY_LABEL[focusItem.rarity]} · {focusItem.flavor}
                   </AppText>
-                  <View className="flex-row mt-2">
+                  <View className="flex-row flex-wrap mt-2" style={{ gap: 8 }}>
                     {moving ? (
                       <Chip icon="x" label="Cancel move" onPress={() => selectedTile && setSel({ kind: 'tile', ...selectedTile })} testID="cancel-move" />
                     ) : tileBuilding ? (
@@ -646,15 +648,24 @@ export default function CityScreen() {
                           onPress={() => selectedTile && setSel({ kind: 'moving', ...selectedTile })}
                           testID="move-building"
                         />
-                        <View className="w-2" />
                         <Chip icon="corner-up-left" label="Put away" onPress={removeSelected} testID="remove-building" />
                       </>
                     ) : (
-                      <Chip
-                        icon="map-pin"
-                        label={`${available(state, focusItem.id)}${focusItem.kind === 'path' ? ' tiles' : ''} left to place`}
-                        onPress={() => setSel(null)}
-                      />
+                      <>
+                        <Chip
+                          icon="map-pin"
+                          label={`${available(state, focusItem.id)}${focusItem.kind === 'path' ? ' tiles' : ''} left to place`}
+                          onPress={() => setSel(null)}
+                        />
+                        {spareCards(state, focusItem.id) > 0 && (
+                          <Chip
+                            icon="refresh-cw"
+                            label="Recycle"
+                            onPress={() => router.push(`/recycle?item=${focusItem.id}`)}
+                            testID="city-recycle"
+                          />
+                        )}
+                      </>
                     )}
                   </View>
                 </View>
@@ -740,7 +751,14 @@ function Chip({
   testID?: string;
 }) {
   return (
-    <Tap onPress={onPress} testID={testID} haptics="tick" className="flex-row items-center bg-accent-soft rounded-chip px-3 py-1.5">
+    <Tap
+      onPress={onPress}
+      testID={testID}
+      haptics="tick"
+      // Without it a screen reader also reads the icon's glyph.
+      accessibilityLabel={label}
+      className="flex-row items-center bg-accent-soft rounded-chip px-3 py-1.5"
+    >
       <Feather name={icon} size={13} color={colors.accent.DEFAULT} />
       <AppText weight="strong" className="text-xs ml-1.5">
         {label}
