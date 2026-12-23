@@ -28,7 +28,7 @@ import type { ItemId } from '../../data/sets/types';
 import { haptic } from '../../lib/haptics';
 import { depthOrder } from '../../logic/depthOrder';
 import { FOREST_GAP, floorPath, forestTrees } from '../../logic/cityForest';
-import { cityView, keyX, keyY, lotKey, SLAB, TILE, type CityView } from '../../logic/cityGeometry';
+import { cityView, FRONT_ROOM, keyX, keyY, lotKey, TILE, type CityView } from '../../logic/cityGeometry';
 import { panToKeep } from '../../logic/placePreview';
 import {
   expandStrip,
@@ -59,9 +59,8 @@ const CLOSE_ENOUGH = 0.75;
 const CAMERA_SPRING = { stiffness: 220, damping: 24, mass: 0.8 } as const;
 const VIEW_SPRING = { stiffness: 150, damping: 20, mass: 0.9 } as const;
 
-const GRASS_A = '#A3DC86';
-const GRASS_B = '#96D479';
-const SOIL = '#C79B6B';
+/** How far the pale line around the land reaches past it, in lots. */
+const EDGE = 0.12;
 
 /**
  * Top-down view. The iso projection is the plan squashed to half height, so
@@ -135,8 +134,8 @@ interface Props {
   /** Top view: an object was dragged so its anchor moves from one lot to another (same shape there = swap). */
   onMove: (fx: number, fy: number, tx: number, ty: number) => void;
   /**
-   * The city on screen. The lawn's framing eases and a bought strip rises into
-   * place only while it stays the same city (a switch shows the new one at once).
+   * The city on screen. The lawn's framing eases and a bought strip fades
+   * in only while it stays the same city (a switch shows the new one at once).
    */
   cityId?: string | null;
   /**
@@ -172,9 +171,12 @@ const FOREST_FLOOR = [
 const CLEARING = colors.mint.soft;
 
 const NO_SIDES: readonly CitySide[] = [];
-/** How far below its place a new row of land starts (drawing units), and the delay between rows. */
-const RISE = 5;
+/** How far below its place a new row of land starts (drawing units): barely, level ground has nothing to rise out of. */
+const RISE = 1.2;
+/** The delay between rows. */
 const RISE_STAGGER = 70;
+/** How long the pale edge takes to show around bought land. */
+const EDGE_MS = 320;
 
 const fmt = (v: number) => Math.round(v * 1000) / 1000;
 
@@ -243,7 +245,7 @@ function tokenPath(itemId: ItemId): SkPath {
   return path!;
 }
 
-/** Static ground geometry: two checker colours plus the slab's side faces (the front edges). */
+/** The lots of a piece of land as two checker colours. */
 function buildGround(lawn: Bounds) {
   let a = '';
   let b = '';
@@ -254,13 +256,14 @@ function buildGround(lawn: Bounds) {
       else b += diamond(x, y);
     }
   }
-  const pt = (x: number, y: number, z: number) => project(x, y, z).map(fmt).join(' ');
-  const [X0, Y0] = [lawn.x * TILE, lawn.y * TILE];
-  const [X1, Y1] = [(lawn.x + lawn.w) * TILE, (lawn.y + lawn.h) * TILE];
-  const left = `M${pt(X0, Y1, 0)} L${pt(X1, Y1, 0)} L${pt(X1, Y1, -SLAB)} L${pt(X0, Y1, -SLAB)} Z`;
-  const right = `M${pt(X1, Y0, 0)} L${pt(X1, Y1, 0)} L${pt(X1, Y1, -SLAB)} L${pt(X1, Y0, -SLAB)} Z`;
-  return { a, b, left, right };
+  return { a, b };
 }
+
+/**
+ * The land and a little more, drawn under the lots: what sticks out is the pale line around
+ * it. A filled shape, not a stroke, so the line stays even when the top view turns the ground.
+ */
+const landEdge = ({ x, y, w, h }: Bounds): string => rectOutline({ x: x - EDGE, y: y - EDGE, w: w + EDGE * 2, h: h + EDGE * 2 });
 
 /** The four edges of a rectangle of lots on the ground. */
 function rectOutline(r: Bounds): string {
@@ -279,9 +282,9 @@ function union(rects: readonly Bounds[]): Bounds {
 }
 
 /**
- * One row of a freshly bought strip: its lots (and slab edge) rise into place
- * and fade in, `index` rows after the first. Invisible until its spring starts,
- * so the new land never flashes in at full size.
+ * One row of a freshly bought strip: its lots fade in with a small lift, `index`
+ * rows after the first. Invisible until its spring starts, so the new land never
+ * flashes in at full size.
  */
 const RisingRow = memo(function RisingRow({
   ground,
@@ -306,12 +309,19 @@ const RisingRow = memo(function RisingRow({
   const transform = useDerivedValue(() => [{ translateY: (1 - p.value) * RISE }]);
   return (
     <Group transform={transform} opacity={p}>
-      <Path path={ground.left} color={shade(SOIL, 0.08)} />
-      <Path path={ground.right} color={shade(SOIL, -0.15)} />
-      <Path path={ground.a} color={GRASS_A} />
-      <Path path={ground.b} color={GRASS_B} />
+      <Path path={ground.a} color={colors.ground.DEFAULT} />
+      <Path path={ground.b} color={colors.ground.alt} />
     </Group>
   );
+});
+
+/** The pale line around bought land, once its first rows are in. Lies under the lots. */
+const NewEdge = memo(function NewEdge({ path, delay }: { path: string; delay: number }) {
+  const opacity = useSharedValue(0);
+  useEffect(() => {
+    opacity.set(withDelay(delay, withTiming(1, { duration: EDGE_MS })));
+  }, [opacity, delay]);
+  return <Path path={path} color={colors.ground.edge} opacity={opacity} />;
 });
 
 /**
@@ -435,6 +445,7 @@ export const CityMap = memo(
   ) {
     const [size, setSize] = useState({ w: 0, h: 0 });
     const ground = useMemo(() => buildGround(bounds), [bounds]);
+    const edge = useMemo(() => landEdge(bounds), [bounds]);
     const geo = useMemo(() => cityView(bounds), [bounds]);
 
     // Ghost strips belong to the lawn they were shown for: once it grows (our
@@ -558,12 +569,12 @@ export const CityMap = memo(
       return {
         unit,
         ox: size.w / 2 - g.cx * unit,
-        oy: (h - (g.lawnH + SLAB) * unit) / 2 + 4 * unit - g.top * unit,
+        oy: (h - (g.lawnH + FRONT_ROOM) * unit) / 2 + 4 * unit - g.top * unit,
       };
     }, [size, frameGeo, strips, insetBottom]);
 
     // Within one city, a new frame (expand mode on or off, a bought strip)
-    // eases over from the old one, and a strip that was just bought rises in
+    // eases over from the old one, and a strip that was just bought fades in
     // row by row. Both start while rendering, so the first frame drawn with the
     // new lawn still shows the old framing and no new land yet.
     const [seen, setSeen] = useState({ cityId, bounds, fit, size });
@@ -618,7 +629,7 @@ export const CityMap = memo(
       const rows = stripRows(growing.from, growing.side).map((r, i) => ({ ground: buildGround(r), index: i }));
       // Draw back to front: north and west strips lie behind the old lawn, their farthest row first.
       const behind = growing.side === 'north' || growing.side === 'west';
-      return { old: buildGround(growing.from), behind, last: rows.length - 1, rows: behind ? [...rows].reverse() : rows };
+      return { old: buildGround(growing.from), oldEdge: landEdge(growing.from), behind, last: rows.length - 1, rows: behind ? [...rows].reverse() : rows };
     }, [growing]);
     const endGrowth = useCallback(() => setGrowth(null), []);
     // The picked strip breathes, softer than the selection (it's a big area).
@@ -655,7 +666,6 @@ export const CityMap = memo(
       return [{ translateX: g.cx }, { translateY: g.cy }, { scale: topScale() }, { translateX: -g.cx }, { translateY: -g.cy }];
     });
     const isoLayer = useDerivedValue(() => interpolate(top.value, [0, 0.45], [1, 0], 'clamp'));
-    const sideFaces = useDerivedValue(() => interpolate(top.value, [0, 0.6], [1, 0], 'clamp'));
     const tokenLayer = useDerivedValue(() => interpolate(top.value, [0.5, 1], [0, 1], 'clamp'));
 
     useImperativeHandle(
@@ -959,16 +969,14 @@ export const CityMap = memo(
                       <Atlas image={forest.sheet} sprites={forest.sprites} transforms={forest.transforms} />
                     </Group>
                     <Group transform={groundMorph}>
+                      {growthLayers && <NewEdge path={edge} delay={growthLayers.last * RISE_STAGGER} />}
+                      <Path path={growthLayers?.oldEdge ?? edge} color={colors.ground.edge} />
                       {growthLayers?.behind &&
                         growthLayers.rows.map((r) => (
                           <RisingRow key={r.index} ground={r.ground} index={r.index} onDone={r.index === growthLayers.last ? endGrowth : undefined} />
                         ))}
-                      <Group opacity={sideFaces}>
-                        <Path path={(growthLayers?.old ?? ground).left} color={shade(SOIL, 0.08)} />
-                        <Path path={(growthLayers?.old ?? ground).right} color={shade(SOIL, -0.15)} />
-                      </Group>
-                      <Path path={(growthLayers?.old ?? ground).a} color={GRASS_A} />
-                      <Path path={(growthLayers?.old ?? ground).b} color={GRASS_B} />
+                      <Path path={(growthLayers?.old ?? ground).a} color={colors.ground.DEFAULT} />
+                      <Path path={(growthLayers?.old ?? ground).b} color={colors.ground.alt} />
                       {growthLayers &&
                         !growthLayers.behind &&
                         growthLayers.rows.map((r) => (
@@ -978,7 +986,7 @@ export const CityMap = memo(
                         const on = g.side === picked;
                         return (
                           <Group key={g.side}>
-                            <Path path={g.fill} color={on ? colors.primary.DEFAULT : colors.mint.deep} opacity={on ? ghostPulse : 0.6} />
+                            <Path path={g.fill} color={on ? colors.primary.DEFAULT : colors.ground.edge} opacity={on ? ghostPulse : 0.75} />
                             <Path path={g.edge} style="stroke" strokeWidth={on ? 0.45 : 0.3} strokeJoin="round" color={on ? colors.primary.dark : colors.primary.DEFAULT}>
                               {!on && <DashPathEffect intervals={[1.2, 0.9]} />}
                             </Path>
@@ -1021,7 +1029,7 @@ export const CityMap = memo(
                         {placingPaths.map((g) => (
                           <Group key={g.color}>
                             <Path path={g.fill} color={g.color} opacity={pulse} />
-                            {/* The white edge keeps the green readable on grass. */}
+                            {/* The white edge keeps the green readable on the mint ground. */}
                             <Path path={g.edge} style="stroke" strokeWidth={1} strokeCap="round" color="#FFFFFF" />
                             <Path path={g.edge} style="stroke" strokeWidth={0.45} strokeCap="round" color={g.color} />
                           </Group>
