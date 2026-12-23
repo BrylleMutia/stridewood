@@ -127,6 +127,7 @@ export type Database = {
       }
       clear_city: { Args: { p_city_id: string }; Returns: Json }
       create_city: { Args: { p_name?: string }; Returns: Json }
+      delete_account: { Args: never; Returns: undefined }
       delete_city: { Args: { p_city_id: string }; Returns: Json }
       // Service role only (push-news receipts, #43), guarded by the Vault secret.
       due_push_tickets: { Args: { p_limit?: number; p_secret: string }; Returns: { id: string }[] }

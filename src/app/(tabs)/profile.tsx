@@ -1,10 +1,11 @@
 import { Feather, MaterialCommunityIcons } from '@expo/vector-icons';
 import { Canvas } from '@shopify/react-native-skia';
 import { router } from 'expo-router';
-import React, { useMemo } from 'react';
+import React, { useMemo, useState } from 'react';
 import { Alert, Linking, Switch, View, useWindowDimensions } from 'react-native';
 import { useShallow } from 'zustand/react/shallow';
 
+import { DeleteAccountModal } from '../../components/account/DeleteAccountModal';
 import { ItemArt } from '../../components/items/ItemArt';
 import { useReminderSwitch } from '../../components/reminders/useReminderSwitch';
 import { Beaver } from '../../components/mascot/Beaver';
@@ -17,9 +18,11 @@ import { toast } from '../../components/ui/toast';
 import { LINKS } from '../../data/links';
 import { RARITY_COLOR } from '../../data/rarity';
 import { PLAYABLE_SETS } from '../../data/sets';
+import { haptic } from '../../lib/haptics';
 import { formatReminderTime } from '../../logic/reminders';
 import { levelProgress } from '../../logic/stats';
 import { foilCount, foilsOwned, isFoilComplete, spareTotal, streak, uniqueOwned } from '../../state/gameLogic';
+import { DELETE_ACCOUNT_ERRORS } from '../../state/messages';
 import { useGameStore } from '../../state/useGameStore';
 import { cardShadow, colors } from '../../theme/tokens';
 
@@ -297,7 +300,7 @@ export default function ProfileScreen() {
               : ''}
           </AppText>
         </Row>
-        <Row icon="activity" label="Step sensor" last={!LINKS.feedback && !LINKS.privacy}>
+        <Row icon="activity" label="Step sensor">
           <AppText weight="semi" tone={s.sensor === 'live' && !s.healthAccessOff ? 'primary' : 'soft'} className="text-sm">
             {s.sensor === 'live'
               ? s.healthAccessOff
@@ -311,15 +314,16 @@ export default function ProfileScreen() {
           </AppText>
         </Row>
         {LINKS.feedback && (
-          <Row icon="message-circle" label="Send feedback" last={!LINKS.privacy}>
+          <Row icon="message-circle" label="Send feedback">
             <LinkChip url={LINKS.feedback} label="Write" testID="send-feedback" />
           </Row>
         )}
         {LINKS.privacy && (
-          <Row icon="shield" label="Privacy policy" last>
+          <Row icon="shield" label="Privacy policy">
             <LinkChip url={LINKS.privacy} label="Read" testID="privacy-policy" />
           </Row>
         )}
+        <DeleteAccountRow email={s.accountEmail} />
       </Card>
 
       {/* Developer tools: dev builds only. In a release they'd hand testers free
@@ -472,6 +476,48 @@ function NotificationsRow() {
         <Feather name="chevron-right" size={16} color={colors.muted} />
       </Row>
     </Tap>
+  );
+}
+
+/** Last in Settings, for guests and email accounts. Once deleted, the route guard brings back the intro slides. */
+function DeleteAccountRow({ email }: { email: string | null }) {
+  const [asking, setAsking] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const confirm = async () => {
+    setDeleting(true);
+    const result = await useGameStore.getState().deleteAccount();
+    setDeleting(false);
+    setAsking(false);
+    if (result === 'ok') {
+      haptic.success();
+      toast.success('Your account was deleted', { id: 'delete-account' });
+    } else {
+      const { title, description } = DELETE_ACCOUNT_ERRORS[result];
+      haptic.warning();
+      toast.warning(title, { id: 'delete-account', description });
+    }
+  };
+  return (
+    <Row icon="trash-2" label="Delete account" last danger>
+      <Tap
+        onPress={() => setAsking(true)}
+        testID="delete-account"
+        haptics="medium"
+        accessibilityLabel="Delete account"
+        className="bg-accent-soft rounded-chip px-3 py-1.5"
+      >
+        <AppText weight="strong" tone="accent" className="text-xs">
+          Delete
+        </AppText>
+      </Tap>
+      <DeleteAccountModal
+        email={email}
+        visible={asking}
+        busy={deleting}
+        onConfirm={confirm}
+        onCancel={() => setAsking(false)}
+      />
+    </Row>
   );
 }
 

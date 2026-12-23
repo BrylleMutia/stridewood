@@ -34,6 +34,8 @@ export type BackendReason =
   | 'invalid_push_token'
   // reset_progress on an email account (only guests can be reset, #132)
   | 'not_guest'
+  // The player's account no longer exists (deleted here or on another phone, #213)
+  | 'profile_missing'
   // Email sign-up (guest -> email account)
   | 'email_invalid'
   | 'email_taken'
@@ -70,6 +72,7 @@ const KNOWN: BackendReason[] = [
   'stale_inventory',
   'invalid_push_token',
   'not_guest',
+  'profile_missing',
   'not_authenticated',
 ];
 
@@ -205,9 +208,15 @@ async function rpc<T>(call: PromiseLike<{ data: unknown; error: unknown }>): Pro
   }
 }
 
-/** Everything about the player, with the tiles of `cityId` only (the first city when null). */
-export function fetchState(cityId: string | null = null): Promise<ServerState> {
-  return rpc<ServerState>(supabase.rpc('get_my_state', cityId ? { p_city_id: cityId } : {}));
+/**
+ * Everything about the player, with the tiles of `cityId` only (the first city when null).
+ * Only a signed-in player may ask, and every account has a profile from the start, so an
+ * answer without one means the account was deleted.
+ */
+export async function fetchState(cityId: string | null = null): Promise<ServerState> {
+  const state = await rpc<ServerState>(supabase.rpc('get_my_state', cityId ? { p_city_id: cityId } : {}));
+  if (!state.profile) throw new BackendError('profile_missing');
+  return state;
 }
 
 /** All-time stats (every day and pack, not just the cached 30 days). Read-only. */
@@ -366,6 +375,11 @@ export function registerPushToken(token: string, platform: string, news: boolean
 /** Forgets this phone's push token for the signed-in player (sign-out). */
 export function unregisterPushToken(token: string) {
   return rpc<boolean>(supabase.rpc('unregister_push_token', { p_token: token }));
+}
+
+/** Deletes the signed-in player's account and everything in it, for good. Harmless to repeat. */
+export function deleteAccount() {
+  return rpc<void>(supabase.rpc('delete_account'));
 }
 
 export function resetProgress() {

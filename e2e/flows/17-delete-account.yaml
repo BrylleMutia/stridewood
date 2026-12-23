@@ -1,0 +1,64 @@
+# Delete the account for good (#213): Profile -> Settings -> "Delete account". Cancel
+# first, then really delete the guest on the server, which brings back the intro slides,
+# and start over as a new guest with nothing of the old one. Offline, a lost answer and
+# an account deleted on another phone are in src/state/useGameStore.test.ts.
+appId: host.exp.exponent
+tags:
+  - account
+---
+- runFlow: shared/ensure-open.yaml
+# Something to lose, so the fresh numbers at the end mean something.
+- runFlow: shared/ensure-cards.yaml
+
+- tapOn:
+    id: tab-profile
+    waitToSettleTimeoutMs: 1500
+- scrollUntilVisible:
+    element:
+      id: delete-account
+    centerElement: true
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: 17-settings-row
+
+# Keep the account: nothing happens.
+- tapOn:
+    id: delete-account
+- assertVisible: "Delete your account?"
+- assertVisible: "This can.t be undone."
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: 17-delete-dialog
+- tapOn:
+    id: delete-account-cancel
+- assertNotVisible:
+    id: delete-account-modal
+- assertVisible:
+    id: delete-account
+
+- tapOn:
+    id: delete-account
+- tapOn:
+    id: delete-account-confirm
+    retryTapIfNoChange: false
+- extendedWaitUntil:
+    visible:
+      id: onboarding-skip
+    timeout: 20000
+- takeScreenshot: 17-intro-again
+
+# A new guest: the starting Wood, no steps and no cards.
+- runFlow: shared/finish-onboarding.yaml
+- runFlow: shared/ensure-open.yaml
+- assertVisible:
+    id: steps-today
+    text: "0"
+- tapOn:
+    id: tab-profile
+    waitToSettleTimeoutMs: 1500
+- assertVisible:
+    id: profile-name
+    text: "Walker"
+- scrollUntilVisible:
+    element: "0/39 collected.*"
+- takeScreenshot: 17-new-guest

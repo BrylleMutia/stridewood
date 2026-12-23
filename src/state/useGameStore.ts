@@ -80,6 +80,11 @@ export type PackResult = { ok: true } | { ok: false; reason: PackFailure };
  * changes on this phone couldn't reach the server (offline), so nothing happened.
  */
 export type SignOutResult = 'ok' | 'guest' | 'unsynced';
+/**
+ * `offline` / `failed`: the account is still there and nothing changed on this
+ * phone. `unconfirmed`: the answer was lost and the server couldn't be asked.
+ */
+export type DeleteAccountResult = 'ok' | 'offline' | 'failed' | 'unconfirmed';
 
 interface GameStore extends G.GameData, Settings {
   /** Not persisted. */
@@ -193,6 +198,12 @@ interface GameStore extends G.GameData, Settings {
    * created behind them, as on a first launch.
    */
   signOut: () => Promise<SignOutResult>;
+  /**
+   * Deletes the player's account, guest or email, and everything in it for good.
+   * This phone forgets it only once it's known to be gone, then starts over like
+   * a first launch.
+   */
+  deleteAccount: () => Promise<DeleteAccountResult>;
   requestStepTracking: () => void;
   completeOnboarding: () => void;
   /** Testing: shows the first-run flow again. */
@@ -449,6 +460,8 @@ export const useGameStore = create<GameStore>()(
           return true;
         } catch (e) {
           if (e instanceof BackendError && e.reason === 'offline') set({ cloud: 'offline' });
+          // Deleted on another phone: connect finds the same and starts over.
+          if (e instanceof BackendError && e.reason === 'profile_missing') void get().connect();
           return false;
         }
       };
@@ -649,6 +662,37 @@ export const useGameStore = create<GameStore>()(
         });
       };
 
+      /**
+       * Back to a first launch, without an account: the intro slides (the route
+       * guard follows `onboarded`) and the steps permission step. Settings stay.
+       * No session is left, so the next connect signs in a new anonymous guest.
+       */
+      const startOver = async () => {
+        get().pauseLive();
+        await api.signOutDevice();
+        clearAccountData({
+          accountEmail: null,
+          onboarded: false,
+          stepTrackingRequested: false,
+          sensor: 'checking',
+          goalCelebratedDay: null,
+          cityHintSeen: false,
+          cloud: 'connecting',
+        });
+      };
+
+      /** The delete request failed: is the account gone anyway? `ok` when it is. */
+      const deleteFailure = async (e: unknown): Promise<DeleteAccountResult> => {
+        const reason = e instanceof BackendError ? e.reason : 'unknown';
+        if (reason !== 'offline' && reason !== 'unknown') return 'failed';
+        try {
+          await api.fetchState();
+          return 'failed';
+        } catch (check) {
+          return check instanceof BackendError && check.reason === 'profile_missing' ? 'ok' : 'unconfirmed';
+        }
+      };
+
       /** Anything on this phone the server doesn't have yet (sign-out must not drop it). */
       const hasUnsynced = () => {
         const s = get();
@@ -694,6 +738,7 @@ export const useGameStore = create<GameStore>()(
 
         connect: () => {
           connecting ??= (async () => {
+            let reconnect = false;
             set({ cloud: 'connecting' });
             try {
               const userId = await api.ensureSession();
@@ -738,10 +783,24 @@ export const useGameStore = create<GameStore>()(
               requestReschedule();
             } catch (e) {
               const reason = e instanceof BackendError ? e.reason : 'unknown';
-              set({ cloud: reason === 'anonymous_disabled' ? 'signin_disabled' : 'offline' });
+              if (reason === 'profile_missing') {
+                // The account was deleted: on another phone, or here with the answer lost.
+                // Only once in a row (starting over ends `onboarded`): if new guests had
+                // no profile either, this would create accounts forever.
+                reconnect = get().onboarded;
+                await startOver();
+                if (!reconnect) set({ cloud: 'offline' });
+                toast.info('This account was deleted', {
+                  id: 'account-deleted',
+                  description: 'You’re starting over as a new guest.',
+                });
+              } else {
+                set({ cloud: reason === 'anonymous_disabled' ? 'signin_disabled' : 'offline' });
+              }
             } finally {
               connecting = null;
             }
+            if (reconnect) void get().connect();
           })();
           return connecting;
         },
@@ -849,21 +908,40 @@ export const useGameStore = create<GameStore>()(
           // the new guest's registration moves the token away anyway.
           const token = get().pushSent?.token ?? (await pushToken());
           if (token) await api.unregisterPushToken(token).catch(() => {});
-          await api.signOutDevice();
-          // Back to a first launch: the intro slides (the route guard follows
-          // `onboarded`) and the steps permission step. Settings stay.
-          clearAccountData({
-            accountEmail: null,
-            onboarded: false,
-            stepTrackingRequested: false,
-            sensor: 'checking',
-            goalCelebratedDay: null,
-            cityHintSeen: false,
-            cloud: 'connecting',
-          });
-          // No session is left, so this signs in a new anonymous guest.
+          await startOver();
           void get().connect();
           return 'ok';
+        },
+        deleteAccount: async () => {
+          const account = accountGen;
+          const online = await ensureOnline();
+          // Connecting found it already gone and started over: don't delete the new guest.
+          if (account !== accountGen) return 'ok';
+          if (!online) return 'offline';
+          await quietSync();
+          // Not `online` meanwhile, so steps walked now aren't sent.
+          set({ cloud: 'connecting' });
+          const run = (async (): Promise<DeleteAccountResult> => {
+            try {
+              await api.deleteAccount();
+            } catch (e) {
+              const result = await deleteFailure(e);
+              if (result !== 'ok') return result;
+            }
+            await startOver();
+            return 'ok';
+          })();
+          // Takes connect's place, so coming back to the app halfway waits for this
+          // instead of signing in a new guest that the rest of it would sign out.
+          connecting = run
+            .then(() => {})
+            .finally(() => {
+              connecting = null;
+            });
+          await connecting;
+          // A new guest, or the same account's sync again.
+          void get().connect();
+          return run;
         },
         requestStepTracking: () => set({ stepTrackingRequested: true }),
         completeOnboarding: () => set({ onboarded: true }),

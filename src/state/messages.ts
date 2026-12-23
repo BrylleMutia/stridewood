@@ -1,5 +1,5 @@
 import type { BackendReason } from './backend';
-import type { PackFailure, PurchaseFailure } from './useGameStore';
+import type { DeleteAccountResult, PackFailure, PurchaseFailure } from './useGameStore';
 
 const UNCONFIRMED = 'We couldn’t confirm the purchase. Check your Wood before you try again.';
 
@@ -88,6 +88,18 @@ const ACCOUNT_ERRORS: Partial<Record<BackendReason, string>> = {
 const ACCOUNT_FALLBACK = {
   send: 'Couldn’t send the code. Try again in a moment.',
   check: 'Couldn’t check the code. Try again, or send a new one.',
+};
+
+const NOT_DELETED = 'Your account wasn’t deleted';
+
+/** Player-facing explanation for an account that wasn't deleted, or may not have been. */
+export const DELETE_ACCOUNT_ERRORS: Record<Exclude<DeleteAccountResult, 'ok'>, { title: string; description: string }> = {
+  offline: { title: NOT_DELETED, description: 'Connect to the internet and try again.' },
+  failed: { title: NOT_DELETED, description: 'Something went wrong. Try again in a moment.' },
+  unconfirmed: {
+    title: 'We couldn’t confirm it',
+    description: 'Your account may already be deleted. Check your connection and try again.',
+  },
 };
 
 export const accountErrorMessage = (action: keyof typeof ACCOUNT_FALLBACK, reason: BackendReason) =>
