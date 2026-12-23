@@ -1,7 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Modal, View } from 'react-native';
+import { Modal, StyleSheet, View } from 'react-native';
 import Animated, {
   Easing,
+  useAnimatedReaction,
   useAnimatedStyle,
   useSharedValue,
   withDelay,
@@ -15,16 +16,16 @@ import { pickCheer } from '../../data/cheers';
 import { haptic } from '../../lib/haptics';
 import { ChipBurst } from '../effects/ChipBurst';
 import { useGameStore } from '../../state/useGameStore';
-import { SPRING } from '../../theme/motion';
+import { REDUCE_MOTION, SPRING } from '../../theme/motion';
 import { colors } from '../../theme/tokens';
 import { AnimatedCounter } from '../ui/AnimatedCounter';
 import { AppText } from '../ui/AppText';
+import { CardForest, REWARD_CARD } from '../ui/CardForest';
 import { Card, PillButton, formatNumber } from '../ui/kit';
 import { WoodIcon } from '../ui/WoodIcon';
 
-const BURST_W = 240;
-const BURST_H = 150;
 const ICON = 92;
+const RISE_MS = 300;
 const CHIP_COLORS = [colors.wood.DEFAULT, colors.wood.light, colors.wood.grain, colors.wood.dark];
 
 /**
@@ -37,7 +38,10 @@ export function WoodHaulModal() {
   const { visible, dismissHaul } = useGameStore(useShallow((s) => ({ visible: s.showHaul, dismissHaul: s.dismissHaul })));
   return (
     <Modal visible={visible} transparent animationType="fade" statusBarTranslucent onRequestClose={dismissHaul}>
-      <View className="flex-1 items-center justify-center px-6" style={{ backgroundColor: colors.scrim }}>
+      <View
+        className="flex-1 items-center justify-center"
+        style={{ paddingHorizontal: REWARD_CARD.screenPad, backgroundColor: colors.scrim }}
+      >
         {/* Mounted per opening, so every popup starts its animation from scratch. */}
         {visible && <HaulCard onClose={dismissHaul} />}
       </View>
@@ -58,6 +62,8 @@ function HaulCard({ onClose }: { onClose: () => void }) {
   const card = useSharedValue(0);
   const icon = useSharedValue(0);
   const burst = useSharedValue(0);
+  const forest = useSharedValue(REDUCE_MOTION ? 1 : 0);
+  const forestDrawn = useSharedValue(0);
 
   useEffect(() => {
     card.set(withSpring(1, SPRING.settle));
@@ -68,6 +74,15 @@ function HaulCard({ onClose }: { onClose: () => void }) {
     const t = setTimeout(() => setCounted(shown.wood), 380);
     return () => clearTimeout(t);
   }, [card, icon, burst, shown]);
+
+  // The card never waits for the forest: this popup opens while the app is still starting,
+  // when Android can draw a canvas late (#115).
+  useAnimatedReaction(
+    () => forestDrawn.value === 1,
+    (now, before) => {
+      if (now && !before) forest.set(withTiming(1, { duration: RISE_MS, easing: Easing.out(Easing.cubic) }));
+    },
+  );
 
   const close = () => {
     if (closing.current) return;
@@ -89,11 +104,17 @@ function HaulCard({ onClose }: { onClose: () => void }) {
     transform: [{ scale: 0.6 + 0.4 * icon.value }, { rotate: `${(1 - icon.value) * -15}deg` }],
   }));
 
+  // The card may already be up, so the sky fades in instead of switching on.
+  const forestStyle = useAnimatedStyle(() => ({ opacity: Math.min(1, forest.value * 1.5) }));
+
   return (
-    <Animated.View style={[{ width: '100%', maxWidth: 360 }, cardStyle]}>
-      <Card className="items-center px-6 pt-4 pb-6" testID="wood-haul">
-        <View style={{ width: BURST_W, height: BURST_H }} className="items-center justify-center">
-          <ChipBurst t={burst} width={BURST_W} height={BURST_H} palette={CHIP_COLORS} />
+    <Animated.View style={[{ width: '100%', maxWidth: REWARD_CARD.maxWidth }, cardStyle]}>
+      <Card className="items-center px-6 pb-6" style={{ paddingTop: REWARD_CARD.padTop }} testID="wood-haul">
+        <Animated.View style={[StyleSheet.absoluteFill, forestStyle]} pointerEvents="none">
+          <CardForest rise={forest} drawn={forestDrawn} />
+        </Animated.View>
+        <View style={{ width: REWARD_CARD.headerW, height: REWARD_CARD.headerH }} className="items-center justify-center">
+          <ChipBurst t={burst} width={REWARD_CARD.headerW} height={REWARD_CARD.headerH} palette={CHIP_COLORS} />
           <Animated.View style={iconStyle}>
             <WoodIcon size={ICON} />
           </Animated.View>

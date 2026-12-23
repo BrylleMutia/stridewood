@@ -190,6 +190,9 @@ rest of the app keeps it in the distance, so it sets the place without competing
   trees fade into the panel's mint. `pine.front` is for onboarding only.
 - **Still.** Nothing in the forest loops or sways outside onboarding. It may move with the
   camera, or arrive once with the screen it belongs to.
+- **On a card, only for walking.** The forest appears when walking is rewarded (the Wood popup, the
+  daily goal), never on a question or a warning. "Foil set unlocked" stays plain too: trees would
+  blur the mystery building's silhouette.
 - **Buttons and text stay as they are.** No green theme for controls, no leaves on cards, no
   text on trees.
 

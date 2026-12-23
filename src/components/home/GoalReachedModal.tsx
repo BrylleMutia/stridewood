@@ -1,7 +1,7 @@
 import { Feather } from '@expo/vector-icons';
-import { Canvas, Group, Path, Skia, type CanvasRef } from '@shopify/react-native-skia';
-import React, { memo, useEffect, useMemo, useRef } from 'react';
-import { Modal, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { Canvas, Group, Path, Skia } from '@shopify/react-native-skia';
+import React, { useEffect, useRef } from 'react';
+import { Modal, StyleSheet, View } from 'react-native';
 import Animated, {
   Easing,
   useAnimatedReaction,
@@ -24,22 +24,10 @@ import { useGameStore } from '../../state/useGameStore';
 import { REDUCE_MOTION, SPRING } from '../../theme/motion';
 import { colors } from '../../theme/tokens';
 import { ChipBurst, type ChipPiece } from '../effects/ChipBurst';
-import { CanvasRecorded, useCanvasReady } from '../effects/useCanvasReady';
 import { AppText } from '../ui/AppText';
+import { CardForest, REWARD_CARD } from '../ui/CardForest';
 import { Card, PillButton, formatNumber } from '../ui/kit';
-import { PineBackdrop, pineRows } from '../ui/PineScene';
 import { GoalRing } from './GoalRing';
-
-const BURST_W = 240;
-const BURST_H = 150;
-const CARD_MAX_W = 360;
-// The same as `px-6` and `pt-4`: NativeWind's rem is 14, not 16.
-/** Room beside the card on a narrow phone. */
-const SCREEN_PAD = 21;
-const CARD_PAD_TOP = 14;
-/** The forest ends where the title begins, so no text stands on trees. The ring sits on its moon. */
-const SCENE_H = CARD_PAD_TOP + BURST_H;
-const MOON_Y = CARD_PAD_TOP + BURST_H / 2;
 
 // Counted from the card's entrance, which waits for the ring (and the forest) to be on
 // screen: on Android its canvas can draw after the whole fill has run (#115), leaving a ring
@@ -89,7 +77,7 @@ export function GoalReachedModal() {
   return (
     <Modal visible={visible} transparent animationType="fade" statusBarTranslucent onRequestClose={markGoalCelebrated}>
       <Animated.View style={[StyleSheet.absoluteFill, { backgroundColor: colors.scrim }, scrimStyle]} />
-      <View className="flex-1 items-center justify-center" style={{ paddingHorizontal: SCREEN_PAD }}>
+      <View className="flex-1 items-center justify-center" style={{ paddingHorizontal: REWARD_CARD.screenPad }}>
         {visible && <GoalCard scrim={scrim} onClose={markGoalCelebrated} />}
       </View>
     </Modal>
@@ -180,12 +168,14 @@ function GoalCard({ scrim, onClose }: { scrim: SharedValue<number>; onClose: () 
     // Android still taps a view at opacity 0: a stray tap would close the popup before it was seen.
     <Animated.View
       pointerEvents={entered ? 'auto' : 'none'}
-      style={[{ width: '100%', maxWidth: CARD_MAX_W }, cardStyle]}
+      style={[{ width: '100%', maxWidth: REWARD_CARD.maxWidth }, cardStyle]}
     >
-      <Card className="items-center px-6 pb-6" style={{ paddingTop: CARD_PAD_TOP }} testID="goal-reached">
-        <Forest rise={forest} drawn={forestDrawn} />
-        <View style={{ width: BURST_W, height: BURST_H }} className="items-center justify-center">
-          {!reduceMotion && <ChipBurst t={burst} width={BURST_W} height={BURST_H} palette={PIECES} count={20} />}
+      <Card className="items-center px-6 pb-6" style={{ paddingTop: REWARD_CARD.padTop }} testID="goal-reached">
+        <CardForest rise={forest} drawn={forestDrawn} />
+        <View style={{ width: REWARD_CARD.headerW, height: REWARD_CARD.headerH }} className="items-center justify-center">
+          {!reduceMotion && (
+            <ChipBurst t={burst} width={REWARD_CARD.headerW} height={REWARD_CARD.headerH} palette={PIECES} count={20} />
+          )}
           <GoalRing
             size={96}
             stroke={12}
@@ -228,39 +218,6 @@ function GoalCard({ scrim, onClose }: { scrim: SharedValue<number>; onClose: () 
     </Animated.View>
   );
 }
-
-/** The pine forest behind the ring, at the top of the card. Memoized: the card re-renders just as it enters. */
-const Forest = memo(function Forest({ rise, drawn }: { rise: SharedValue<number>; drawn: SharedValue<number> }) {
-  const canvas = useRef<CanvasRef>(null);
-  // From the screen, not `onLayout`: measuring first would mount this canvas after the ring's.
-  const width = Math.min(CARD_MAX_W, useWindowDimensions().width - SCREEN_PAD * 2);
-  const rows = useMemo(() => pineRows(width), [width]);
-  const recorded = useCanvasReady(canvas, drawn);
-  return (
-    <View
-      className="absolute left-0 right-0 top-0 rounded-t-card overflow-hidden"
-      style={{ height: SCENE_H }}
-      pointerEvents="none"
-      accessibilityElementsHidden
-      importantForAccessibility="no-hide-descendants"
-    >
-      <Canvas ref={canvas} style={StyleSheet.absoluteFill}>
-        <PineBackdrop
-          width={width}
-          height={SCENE_H}
-          rows={rows}
-          moonY={MOON_Y}
-          moonR={62}
-          clearR={47}
-          dy={16}
-          rise={rise}
-          fadeTo={colors.card}
-        />
-        <CanvasRecorded recorded={recorded} />
-      </Canvas>
-    </View>
-  );
-});
 
 /** A check drawn like a pen stroke, from its short leg to its long one (`drawn` 0..1). */
 function DrawnCheck({ drawn }: { drawn: SharedValue<number> }) {

@@ -75,6 +75,9 @@
     # The quiet forest on the empty states of those three pages.
     @{ Glob = 'src/components/ui/PineScene.tsx'; Tags = 'notifications,stats,recycle' }
 
+    # The forest on the Wood popup (05 opens it) and the daily goal card.
+    @{ Glob = 'src/components/ui/CardForest.tsx'; Tags = 'home' }
+
     # Onboarding and accounts (reminder settings show in both).
     @{ Glob = 'src/app/onboarding/**'; Tags = 'onboarding' }
     @{ Glob = 'src/components/onboarding/**'; Tags = 'onboarding' }
