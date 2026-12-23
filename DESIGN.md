@@ -214,7 +214,7 @@ readable stride and a balanced tail. When it handles a pack or building, give it
 natural forelimbs with bent elbows and paws that visibly grip or support the object. Keep
 the helmet, face and paddle tail recognisable across poses. Keep fur, tools and hatching
 simple enough to read at the size of the header.
-[Cleaned Home hero](assets/beaver-long-stride-city-card-clean.svg)
+[Home hero](assets/beaver-long-stride-forest-card.svg)
 
 ### Onboarding overview
 
