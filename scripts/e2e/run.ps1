@@ -192,7 +192,7 @@ function Get-AdbText([string[]]$AdbArgs, [int]$TimeoutSec = 15) {
 }
 
 # pidof exits 1 when the app isn't running: that's an empty answer, not an error.
-function Get-AppPid { return (Invoke-Adb -AdbArgs @('-s', $serial, 'shell', 'pidof', 'host.exp.exponent')).Output }
+function Get-AppPid { return (Invoke-Adb -AdbArgs @('-s', $serial, 'shell', 'pidof', $ExpoGo)).Output }
 
 $code = 1
 $restored = $true
@@ -240,6 +240,7 @@ try {
       --no-ansi | Out-Null
     return ($LASTEXITCODE -eq 0)
   }
+  Stop-InstalledApp $serial
   $appPid = Get-AppPid
   $last = if (Test-Path $appState) { (Get-Content $appState -Raw).Trim() } else { '' }
   $preflight = 'guest-check'
@@ -258,6 +259,12 @@ try {
     $preflight = 'offline-restart'
     $ok = Invoke-Preflight $preflight -Cold
     if (-not $ok -and (Test-AppOffline "$preflight-offline")) { throw ($offlineMsg -f $preflight) }
+  }
+  # Before the guest message: another app in front would make that one misleading.
+  $front = Get-FrontApp $serial
+  if ($front -ne $ExpoGo) {
+    $frontName = if ($front) { $front } else { 'no app' }
+    throw "Stopped before any flow: $frontName is in front on the emulator instead of Expo Go ($ExpoGo), and the flows would run there. Close it and run again. See $preflight in the artifacts."
   }
   if (-not $ok) { throw ($guestMsg -f $preflight) }
 

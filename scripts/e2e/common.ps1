@@ -155,6 +155,30 @@ function Assert-NoMaestroRun {
   }
 }
 
+# --- Expo Go in front (#209) ------------------------------------------------
+# Maestro reads whatever app is on screen: a flow's appId doesn't limit its
+# selectors. An installed Stridewood build has the same testIDs and greeting, so
+# ensure-open.yaml takes it for Expo Go, even on a cold start (the greeting is
+# already there while Expo Go is still launching).
+$ExpoGo = 'host.exp.exponent'
+$InstalledApp = 'com.stridewood.app'
+
+# Force-stops the installed build when it is running. Never uninstall it or clear
+# its data: it can hold a guest player whose sign-in exists nowhere else.
+function Stop-InstalledApp([string]$Serial) {
+  # pidof exits 1 when the app isn't running.
+  if (-not (Invoke-Adb -AdbArgs @('-s', $Serial, 'shell', 'pidof', $InstalledApp)).Output) { return }
+  [void](Invoke-AdbChecked -AdbArgs @('-s', $Serial, 'shell', 'am', 'force-stop', $InstalledApp))
+  Write-Host "Closed the installed Stridewood app ($InstalledApp) so the flows run in Expo Go. Its data is untouched."
+}
+
+# The package of the app in front, or $null when Android names none.
+function Get-FrontApp([string]$Serial) {
+  $dump = Invoke-AdbChecked -AdbArgs @('-s', $Serial, 'shell', 'dumpsys', 'activity', 'activities') -TimeoutSec 30
+  if ($dump -match 'topResumedActivity=ActivityRecord\{\S+ \S+ ([^/\s]+)/') { return $Matches[1] }
+  return $null
+}
+
 # --- Animation scales (run.ps1's reduced motion) ----------------------------
 $ScaleNames = 'animator_duration_scale', 'transition_animation_scale', 'window_animation_scale'
 
