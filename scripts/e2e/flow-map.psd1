@@ -72,6 +72,9 @@
     @{ Glob = 'src/components/recycle/**'; Tags = 'recycle' }
     @{ Glob = 'src/logic/recycle.ts'; Tags = 'recycle' }
 
+    # The quiet forest on the empty states of those three pages.
+    @{ Glob = 'src/components/ui/PineScene.tsx'; Tags = 'notifications,stats,recycle' }
+
     # Onboarding and accounts (reminder settings show in both).
     @{ Glob = 'src/app/onboarding/**'; Tags = 'onboarding' }
     @{ Glob = 'src/components/onboarding/**'; Tags = 'onboarding' }

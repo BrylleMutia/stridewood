@@ -7,6 +7,7 @@ import { useShallow } from 'zustand/react/shallow';
 
 import { AppText } from '../components/ui/AppText';
 import { IconButton, PillButton, TextButton, formatNumber } from '../components/ui/kit';
+import { PineScene } from '../components/ui/PineScene';
 import { Screen } from '../components/ui/Screen';
 import { Tap } from '../components/ui/Tap';
 import { SET_LISTINGS } from '../data/sets';
@@ -270,14 +271,14 @@ function WelcomeGuide() {
 /** Before the first sync the list is empty only because it hasn't loaded yet: say so instead of "nothing here". */
 function EmptyState({ loading }: { loading: boolean }) {
   return (
-    <View className="items-center mt-24 px-6" testID="notifications-empty">
-      <View className="w-20 h-20 rounded-full bg-accent-soft items-center justify-center">
-        <MaterialCommunityIcons name={loading ? 'bell-ring-outline' : 'bell-sleep-outline'} size={38} color={colors.accent.dark} />
-      </View>
+    <View className="items-center mt-6" testID="notifications-empty">
+      <PineScene height={196}>
+        <MaterialCommunityIcons name={loading ? 'bell-ring-outline' : 'bell-sleep-outline'} size={34} color={colors.accent.dark} />
+      </PineScene>
       <AppText weight="heavy" className="text-lg mt-5">
         {loading ? 'Checking for news…' : 'No notifications yet'}
       </AppText>
-      <AppText tone="soft" className="text-sm text-center mt-1.5 leading-5">
+      <AppText tone="soft" className="text-sm text-center mt-1.5 px-6 leading-5">
         {loading ? 'Your town’s news will be here in a moment.' : 'We’ll let you know when something happens in your town.'}
       </AppText>
     </View>

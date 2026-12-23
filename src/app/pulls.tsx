@@ -6,6 +6,7 @@ import Animated from 'react-native-reanimated';
 
 import { AppText } from '../components/ui/AppText';
 import { Card, IconButton, PillButton, TextButton } from '../components/ui/kit';
+import { PineScene } from '../components/ui/PineScene';
 import { Screen } from '../components/ui/Screen';
 import { Tap } from '../components/ui/Tap';
 import { getItem } from '../data/items';
@@ -290,14 +291,14 @@ function LoadingRows() {
 function EmptyState({ filter }: { filter: string | null }) {
   const name = filter ? setName(filter) : null;
   return (
-    <Card className="px-5 pt-6 pb-2 items-center" testID="pulls-empty">
-      <View className="w-12 h-12 rounded-full bg-accent-soft items-center justify-center">
-        <MaterialCommunityIcons name="cards-outline" size={24} color={colors.accent.DEFAULT} />
-      </View>
-      <AppText weight="heavy" className="text-lg mt-3 text-center">
+    <Card className="px-2.5 pt-2.5 pb-2 items-center" testID="pulls-empty">
+      <PineScene>
+        <MaterialCommunityIcons name="cards-outline" size={30} color={colors.accent.dark} />
+      </PineScene>
+      <AppText weight="heavy" className="text-lg mt-3 px-2.5 text-center">
         {name ? `No ${name} pulls yet` : 'No packs opened yet'}
       </AppText>
-      <AppText tone="soft" className="text-sm mt-1 text-center">
+      <AppText tone="soft" className="text-sm mt-1 px-2.5 text-center">
         {name
           ? 'Open one of its packs and every card you pull shows up here.'
           : 'Every card you pull from a pack shows up here, newest first.'}
