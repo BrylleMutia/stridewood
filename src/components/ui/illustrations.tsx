@@ -98,12 +98,14 @@ export const Avatar = memo(function Avatar({ size = 52, variant = DEFAULT_AVATAR
 });
 
 /**
- * Home hero artwork (assets/beaver-long-stride-city-card-clean.svg: the
- * mascot carrying timber along the promenade). The file *is* the whole hero
- * card: a rounded card body (y ≥ 344) plus a band above it where the skyline
- * and the beaver stick out, both clipped inside the SVG itself.
+ * Home hero artwork (assets/beaver-long-stride-forest-card.svg, written by
+ * scripts/art/make-home-forest.py: the mascot carrying timber past a town at
+ * the edge of the forest). The file *is* the whole hero card: a rounded card
+ * body (y ≥ 344) plus a band above it where the pines and the beaver stick
+ * out, both clipped inside the SVG itself. It has no sky: Home's background
+ * shows through.
  */
-const HERO_SVG = require('../../../assets/beaver-long-stride-city-card-clean.svg');
+const HERO_SVG = require('../../../assets/beaver-long-stride-forest-card.svg');
 /** The artwork's viewBox is 0 0 1348 1100. */
 const HERO_VW = 1348;
 const HERO_VH = 1100;
