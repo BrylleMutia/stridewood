@@ -7,6 +7,7 @@ import {
   PlusJakartaSans_800ExtraBold,
   useFonts,
 } from '@expo-google-fonts/plus-jakarta-sans';
+import { isRunningInExpoGo } from 'expo';
 import { Stack } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
@@ -23,6 +24,9 @@ import { useStepTracker } from '../state/useStepTracker';
 import { colors } from '../theme/tokens';
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
+// Half the default fade, so the app is there sooner. `fade` is iOS only (Android always fades).
+// Expo Go has its own loading screen and only logs a warning here.
+if (!isRunningInExpoGo()) SplashScreen.setOptions({ duration: 200, fade: true });
 
 /** A screen that throws while rendering shows a "Try again" screen instead of closing the app. */
 export { CrashScreen as ErrorBoundary } from '../components/ui/CrashScreen';
