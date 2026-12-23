@@ -13,7 +13,17 @@ export type HealthSteps = {
   readPastDays: (days: number) => Promise<{ start: Date; steps: number }[]>;
 };
 
-/** Set once Health Connect's permission sheet has been shown on this install. */
+/**
+ * - `connected`: step access, ready to read.
+ * - `no_access`: Health Connect is on the phone, but the player hasn't allowed steps.
+ * - `unavailable`: Expo Go, iOS, or Health Connect missing or out of date.
+ */
+export type HealthConnection =
+  | { status: 'connected'; health: HealthSteps }
+  | { status: 'no_access' }
+  | { status: 'unavailable' };
+
+/** The install (its install time) on which Health Connect's permission sheet was last shown. */
 const ASKED_KEY = 'stridewood/health-connect-asked';
 
 type HealthConnect = typeof import('react-native-health-connect');
@@ -34,10 +44,33 @@ function library(): HealthConnect | null {
 }
 
 /**
- * Android development build only: connects to Health Connect and checks for
- * read access to steps. Returns null in Expo Go, on iOS, when Health Connect
- * is missing or out of date, or without access; the step tracker then falls
- * back to the live sensor (or the simulate buttons in Expo Go).
+ * When this copy of the app was installed: new after a reinstall, unchanged by an
+ * update. Null when the build has no expo-application (the dev APK until its next rebuild).
+ */
+async function installTime(): Promise<string | null> {
+  try {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports -- lazy: throws at import without its native module
+    const app = require('expo-application') as typeof import('expo-application');
+    return String((await app.getInstallationTimeAsync()).getTime());
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Was the permission sheet already shown on this install? "Something is stored" isn't
+ * enough: Android backs up AsyncStorage and restores it on a reinstall, while the
+ * permission itself is gone (#207). Builds before #207 stored '1', which matches no install.
+ */
+export function askedOnThisInstall(stored: string | null, installedAt: string | null): boolean {
+  if (stored === null) return false;
+  return installedAt === null || stored === installedAt;
+}
+
+/**
+ * Android app build only: connects to Health Connect and checks for read
+ * access to steps. Without it the step tracker falls back to the live sensor
+ * (or the simulate buttons in Expo Go).
  *
  * `ask`: show Health Connect's permission sheet if access is missing. It's
  * shown once per install at most: a player who said no isn't asked again on
@@ -51,21 +84,24 @@ function library(): HealthConnect | null {
  * is bundled with the app but only runs when called. (Not `import()`: in
  * development Metro serves that as a separate download, which hung.)
  */
-export async function connectHealthConnect({ ask }: { ask: boolean }): Promise<HealthSteps | null> {
+export async function connectHealthConnect({ ask }: { ask: boolean }): Promise<HealthConnection> {
   const hc = library();
-  if (!hc) return null;
+  if (!hc) return { status: 'unavailable' };
   try {
-    if ((await hc.getSdkStatus()) !== hc.SdkAvailabilityStatus.SDK_AVAILABLE) return null;
-    if (!(await hc.initialize())) return null;
+    if ((await hc.getSdkStatus()) !== hc.SdkAvailabilityStatus.SDK_AVAILABLE) return { status: 'unavailable' };
+    if (!(await hc.initialize())) return { status: 'unavailable' };
 
     // Granted lists also hold special permissions (exercise routes, history…).
     const canReadSteps = (list: readonly { recordType?: string; accessType?: string }[]) =>
       list.some((p) => p.recordType === 'Steps' && p.accessType === 'read');
     if (!canReadSteps(await hc.getGrantedPermissions())) {
-      if (!ask || (await AsyncStorage.getItem(ASKED_KEY).catch(() => null))) return null;
-      await AsyncStorage.setItem(ASKED_KEY, '1').catch(() => {});
+      if (!ask) return { status: 'no_access' };
+      const installedAt = await installTime();
+      const stored = await AsyncStorage.getItem(ASKED_KEY).catch(() => null);
+      if (askedOnThisInstall(stored, installedAt)) return { status: 'no_access' };
+      await AsyncStorage.setItem(ASKED_KEY, installedAt ?? '1').catch(() => {});
       const granted = await hc.requestPermission([{ accessType: 'read', recordType: 'Steps' }]);
-      if (!canReadSteps(granted)) return null;
+      if (!canReadSteps(granted)) return { status: 'no_access' };
     }
 
     const total = async (start: Date, end: Date): Promise<number | null> => {
@@ -80,7 +116,7 @@ export async function connectHealthConnect({ ask }: { ask: boolean }): Promise<H
       }
     };
 
-    return {
+    const health: HealthSteps = {
       readStepsSinceMidnight: () => {
         const start = new Date();
         start.setHours(0, 0, 0, 0);
@@ -102,8 +138,9 @@ export async function connectHealthConnect({ ask }: { ask: boolean }): Promise<H
         return out;
       },
     };
+    return { status: 'connected', health };
   } catch {
-    return null;
+    return { status: 'unavailable' };
   }
 }
 

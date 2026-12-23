@@ -165,6 +165,12 @@ interface GameStore extends G.GameData, Settings {
    */
   stepSourceEmpty: boolean;
   setStepSourceEmpty: (empty: boolean) => void;
+  /**
+   * Not persisted. Android: Health Connect is there but may not share steps, so
+   * steps count only while the app is open, or not at all without a live sensor.
+   */
+  healthAccessOff: boolean;
+  setHealthAccessOff: (off: boolean) => void;
   syncDay: () => void;
   /** Kept locally and re-sent on the next connect if the server can't be reached. */
   setGoal: (goal: number) => void;
@@ -784,6 +790,8 @@ export const useGameStore = create<GameStore>()(
         },
         stepSourceEmpty: false,
         setStepSourceEmpty: (stepSourceEmpty) => set({ stepSourceEmpty }),
+        healthAccessOff: false,
+        setHealthAccessOff: (healthAccessOff) => set({ healthAccessOff }),
         syncDay: () => set((s) => G.rollDay(s, G.dayKey())),
         setGoal: (goal) => {
           const next = Math.min(30000, Math.max(1000, goal));

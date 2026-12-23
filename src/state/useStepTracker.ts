@@ -81,7 +81,7 @@ export function useStepTracker() {
 
   useEffect(() => {
     if (!hydrated || !allowed) return;
-    const { addSteps, raiseStepsToday, raisePastDays, setSensor, setStepSourceEmpty } = useGameStore.getState();
+    const { addSteps, raiseStepsToday, raisePastDays, setSensor, setStepSourceEmpty, setHealthAccessOff } = useGameStore.getState();
     let cancelled = false;
     let subscription: { remove: () => void } | null = null;
     // Foreground re-sync of the daily total (iOS / Health Connect), once live.
@@ -173,11 +173,11 @@ export function useStepTracker() {
           if (pedometer !== 'ok') return setSensor(pedometer);
           await startIos();
         } else {
-          // Null in Expo Go (no native module) and without Health Connect access.
-          const health = await connectHealthConnect({ ask: true });
+          const connection = await connectHealthConnect({ ask: true });
           if (cancelled) return;
-          healthMissing = !health;
-          if (health) await startHealthConnect(health, pedometer === 'ok');
+          healthMissing = connection.status !== 'connected';
+          setHealthAccessOff(connection.status === 'no_access');
+          if (connection.status === 'connected') await startHealthConnect(connection.health, pedometer === 'ok');
           else if (pedometer === 'ok') startLiveOnly();
           else return setSensor(pedometer);
         }
@@ -194,14 +194,15 @@ export function useStepTracker() {
       if (Platform.OS === 'android' && healthMissing) {
         // Allowed in Health Connect's settings meanwhile? Switch over without asking again.
         void (async () => {
-          const health = await connectHealthConnect({ ask: false });
-          if (cancelled || !health || !healthMissing) return;
+          const connection = await connectHealthConnect({ ask: false });
+          if (cancelled || connection.status !== 'connected' || !healthMissing) return;
           healthMissing = false;
+          setHealthAccessOff(false);
           subscription?.remove();
           subscription = null;
           const pedometer = await pedometerAccess();
           if (cancelled) return;
-          await startHealthConnect(health, pedometer === 'ok');
+          await startHealthConnect(connection.health, pedometer === 'ok');
           if (!cancelled) setSensor('live');
         })();
       }
