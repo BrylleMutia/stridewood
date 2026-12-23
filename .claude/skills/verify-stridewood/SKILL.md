@@ -50,5 +50,5 @@ Before any run, tell the user the estimate (the runner prints it per flow); duri
 
 - If the user says stop, stop the run you started at once, then make sure no Maestro or `run.ps1` process of yours is left. Find them by command line, never by killing every `java` or `node` (other worktrees and the user's phone server use them).
 - A run's `finally` restores the animation scales. If it printed "Animation scales NOT restored", tell the user; the next run restores them.
-- Close a Metro you started on 8083–8099 when the worktree is done, then `adb reverse --remove tcp:<port>` (a closed Metro that Expo Go still uses hangs adb). Keep `e2e-artifacts/` (git-ignored).
+- Check the running servers and stop the ones no longer needed (AGENTS.md §7 "Always check the running servers"): first `adb reverse --remove tcp:<port>`, then the Metro (a closed Metro that Expo Go still uses hangs adb). Keep `e2e-artifacts/` (git-ignored).
 - Never `adb emu avd snapshot save` (froze the emulator).

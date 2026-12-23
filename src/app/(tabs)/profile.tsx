@@ -74,8 +74,10 @@ export default function ProfileScreen() {
   const spares = useScreenStore(spareTotal);
   const { width, fontScale } = useWindowDimensions();
   const largeText = fontScale > 1;
-  // Screen padding 24×2, card padding 12×2, 4 gaps of 8 between 5 columns.
-  const tile = Math.floor((width - 48 - 24 - 4 * GRID_GAP) / GRID_COLUMNS);
+  // Measured, as on Home: `width - 48` is a few dp narrower than the page's real content, which
+  // left the tiles short of the counts' right edge.
+  const [gridW, setGridW] = useState(width - 48);
+  const tile = Math.floor((gridW - (GRID_COLUMNS - 1) * GRID_GAP) / GRID_COLUMNS);
   const today = useMemo(() => new Date(), []);
   const level = levelProgress(s.lifetimeSteps);
   const owned = uniqueOwned(s);
@@ -156,15 +158,15 @@ export default function ProfileScreen() {
           <Feather name="chevron-right" size={18} color={colors.muted} />
         </View>
         {/* Three across only at the normal font size: a third of the card can't hold a bigger "123,456". */}
-        <View className={`mt-3 ${largeText ? '' : 'flex-row'}`} style={{ gap: 8 }}>
-          <MiniStat value={formatNumber(s.lifetimeSteps)} label="Lifetime steps" row={largeText} />
+        <View className={largeText ? 'mt-1' : 'mt-3 flex-row'}>
+          <MiniStat value={formatNumber(s.lifetimeSteps)} label="Lifetime steps" row={largeText} first />
           <MiniStat value={`${streak(s, today)}`} label="Day streak" row={largeText} />
           <MiniStat value={`${s.packsOpened}`} label="Packs opened" row={largeText} />
         </View>
       </Tap>
 
       {/* collection */}
-      <View className="mt-7">
+      <View className="mt-7" onLayout={(e) => setGridW(e.nativeEvent.layout.width)}>
         <SectionHeader title="Collection" right={spares > 0 ? <SparesChip count={spares} /> : undefined} />
         {/* Under the title, not beside it: the header's right side is for the spares. */}
         <AppText weight="semi" tone="soft" className="text-sm -mt-3 mb-3" testID="collection-total">
@@ -172,10 +174,10 @@ export default function ProfileScreen() {
         </AppText>
       </View>
       {PLAYABLE_SETS.map((set, setIndex) => (
-        <Card key={set.id} className={`p-3 ${setIndex > 0 ? 'mt-3' : ''}`}>
-          {/* One grid per set, rarest first */}
+        <View key={set.id} className={setIndex > 0 ? 'mt-6' : ''}>
+          {/* One grid per set, rarest first, straight on the page: the tiles are the frames (DESIGN.md §4). */}
           {/* Wraps: with large text the counts go under the name instead of breaking it mid-word. */}
-          <View className="flex-row flex-wrap items-center justify-between px-1 mb-2.5" style={{ columnGap: 8 }}>
+          <View className="flex-row flex-wrap items-center justify-between mb-2.5" style={{ columnGap: 8 }}>
             <AppText weight="strong" className="text-sm">
               {set.name}
             </AppText>
@@ -195,7 +197,7 @@ export default function ProfileScreen() {
               </AppText>
             </View>
           </View>
-          <View className="flex-row flex-wrap justify-center" style={{ gap: GRID_GAP }}>
+          <View className="flex-row flex-wrap" style={{ gap: GRID_GAP }}>
             {/* The foil reward shows only once it's won: the set page is where it's a mystery to chase. */}
             {isFoilComplete(s, set) && (
               <View
@@ -215,18 +217,20 @@ export default function ProfileScreen() {
               return (
                 <View
                   key={item.id}
-                  className="rounded-chip items-center justify-center"
-                  style={{
-                    width: tile,
-                    height: tile,
-                    backgroundColor: have ? RARITY_COLOR[item.rarity].light + '88' : colors.line,
-                    opacity: have ? 1 : 0.5,
-                  }}
+                  className={`rounded-chip overflow-hidden items-center justify-center ${have ? 'bg-card' : 'bg-line'}`}
+                  style={{ width: tile, height: tile }}
                 >
                   {have ? (
-                    <Canvas style={{ width: tile, height: tile }}>
-                      <ItemArt id={item.id} x={4} y={4} width={tile - 8} height={tile - 8} />
-                    </Canvas>
+                    <>
+                      {/* The tint lies on white: straight on the page's mint a common's pale tint can't be seen. */}
+                      <View
+                        className="absolute inset-0"
+                        style={{ backgroundColor: RARITY_COLOR[item.rarity].light + '88' }}
+                      />
+                      <Canvas style={{ width: tile, height: tile }}>
+                        <ItemArt id={item.id} x={4} y={4} width={tile - 8} height={tile - 8} />
+                      </Canvas>
+                    </>
                   ) : (
                     <Feather name="help-circle" size={20} color={colors.muted} />
                   )}
@@ -234,7 +238,7 @@ export default function ProfileScreen() {
               );
             })}
           </View>
-        </Card>
+        </View>
       ))}
 
       {/* settings */}
@@ -541,11 +545,11 @@ function LinkChip({ url, label, testID }: { url: string; label: string; testID: 
   );
 }
 
-/** One number inside the "Your stats" card: a tint, not a second card (no stacked shadows). */
-function MiniStat({ value, label, row }: { value: string; label: string; row?: boolean }) {
+/** One number inside the "Your stats" card, set apart by a divider: a card takes no boxes inside (DESIGN.md §4). */
+function MiniStat({ value, label, row, first }: { value: string; label: string; row?: boolean; first?: boolean }) {
   if (row) {
     return (
-      <View className="flex-row items-center justify-between bg-mint-soft rounded-tile px-3 py-2.5">
+      <View className={`flex-row items-center justify-between py-2.5 ${first ? '' : 'border-t border-line'}`}>
         <AppText tone="soft" className="text-xs shrink mr-3">
           {label}
         </AppText>
@@ -556,7 +560,7 @@ function MiniStat({ value, label, row }: { value: string; label: string; row?: b
     );
   }
   return (
-    <View className="flex-1 bg-mint-soft rounded-tile px-3 py-2.5">
+    <View className={`flex-1 pr-2 ${first ? '' : 'pl-3 border-l border-line'}`}>
       <AppText weight="heavy" className="text-lg" numberOfLines={1}>
         {value}
       </AppText>
