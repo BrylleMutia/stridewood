@@ -91,8 +91,18 @@ purchase says whether the Wood was spent, or to check it when we can’t know.
 ## 4. Shape
 
 Radii from `tokens.json`: **`card` 28** (cards, sheets, the tab bar's top) · **`tile` 20** (tiles, inner art panels,
-popovers) · **`chip` 14** (badges, price tags). Pills and icon buttons are `rounded-full`. Inner panels sit
-inside a card with ~10 dp padding so the radii nest.
+popovers) · **`chip` 14** (badges, price tags). Pills and icon buttons are `rounded-full`.
+
+**One frame per thing.** Inside a card, group with space, type or a `line` divider, never another box: a box in a
+card reads as two frames around one thing. A filled shape inside a card is only for:
+- **artwork**, which runs to the card's edges when it leads the card (a small picture beside text keeps its own tile)
+- **a control or a status chip**
+- **a temporary state**, such as a highlighted row
+
+Tiles that are frames themselves (`StatTile`, the collection grid) sit straight on the page, with no card around them.
+
+**Nested corners.** Where a shape does sit inside a card, its radius ≈ the card's radius − the padding between them,
+rounded to the nearest token: ~10 dp of padding in a `card` takes `tile`, ~16 dp takes `chip`.
 
 ## 5. Elevation (default for every component)
 
@@ -108,8 +118,8 @@ Stridewood uses **one subtle shadow** for everything that floats. It replaced th
 Rules:
 - **Use `boxShadow` only.** Never `elevation` or `shadowColor/Opacity/Radius/Offset` for UI surfaces. On Android
   those ignore opacity and blur and draw a fixed grey shadow, which is what made the old cards look heavy.
-- **Don't stack shadows.** A card inside a card, or a pill on a tinted panel, takes no extra depth beyond
-  `cardShadow`; let colour separate it.
+- **Don't stack shadows.** A control on a card, or a pill on a tinted panel, takes no depth of its own; let colour
+  separate it. A card never goes inside a card (§4).
 - **Need it on top?** Use tree order or `zIndex`, not `elevation` (on Android, `elevation` also changes which
   sibling draws on top; we no longer rely on that anywhere).
 - **New shadows are a design decision.** Use the tokens; if a surface truly needs another depth, add a token
@@ -128,11 +138,11 @@ Reuse the kit (`src/components/ui/`) before making anything new; new shared UI g
 
 | Need | Use | Notes |
 |---|---|---|
-| A floating white surface | `Card` | `rounded-card`, `cardShadow` built in |
+| A floating white surface | `Card` | `rounded-card`, `cardShadow` built in. No boxes inside: dividers and space (§4) |
 | Anything tappable | `Tap` (or a kit button on it) | Press spring, soft release (one small settle), haptic. Display-only cards are a plain `View`, never a `Tap` with no action |
 | The main action | `PillButton` (filled) | **One per screen.** Secondary: `PillButton variant="outline"` or `TextButton`; Wood costs via `price` |
 | Section title + right side | `SectionHeader` | `action` for a link, or `right` for a status chip (e.g. Home's streak) |
-| Stats side by side | `StatTile` | Soft tint, white icon chip, number + unit on one line, `soft` label |
+| Stats side by side | `StatTile` | Soft tint, white icon chip, number + unit on one line, `soft` label. On the page, not inside a card |
 | Wood balance | `WoodPill` | Tappable with `onPress`; `canBuy` adds the shopping-bag cue |
 | Progress to a goal | `ProgressRing` | Track `primary.soft`, arc `primary` (`primary.dark` when met). The daily goal's ring (`GoalRing`: Home's steps card and the goal popup) alone uses `laps`: a `primary.dark` to `primary.light` gradient whose second lap overlaps past the goal |
 | Animated numbers | `AnimatedCounter` | Odometer for balances and totals |
