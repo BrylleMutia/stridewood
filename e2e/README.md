@@ -105,6 +105,7 @@ Measured 2026-12-05 with reduced motion (#72); the same table is in AGENTS.md §
 | `09-all-packs` | 141 s | 114 s | 116 s | 377–386 s |
 | `10-cities` | 139 s | 163 s | 141–148 s | 188 s |
 | `13-stats` | 100 s | 124 s | 117–131 s | 48 s |
+| `16-recycle` | 69 s | — | 115 s (scrolls to a card at the end of the City's inventory row) | — |
 | `06-components` | 99 s | 87 s | 101 s | 165 s |
 | `07-onboarding` | 137 s | 127 s | 192 s | 185 s |
 | **full suite** (`npm run e2e`, 14 flows) | **17 min 42 s** (flows 1,039 s) | | | ~25 min |
@@ -113,7 +114,7 @@ Measured 2026-12-05 with reduced motion (#72); the same table is in AGENTS.md §
 
 **Every flow runs alone** (`-Flow`), from a fresh player or after any other flow. Each starts with `shared/ensure-open.yaml` and sets up the state it needs with sub-flows that do nothing when the state is already there. In `config.yaml`'s order (the full suite) each flow mostly finds what it needs left by the one before, so the setup costs a few seconds there. Flows that check exact numbers either reset only when the state isn't fresh (`02`, `11`) or compare against what they recorded at their start (`03`, `05`, `10`).
 
-Tags in each flow's header group them by area: `home`, `shop`, `pack`, `city`, `onboarding`, `account` (the Profile tab: name, settings), `notifications`, `stats`, `components`, `persistence`. `smoke` marks the quick core (`00`–`04`), and `motion` marks flows to also run with `-FullMotion` after an animation change (`03`, `12`). `-Tags` / `-Smoke` select by tag (the runner reads the headers and also passes `--include-tags` to Maestro); `-Changed` gets its tags from `scripts/e2e/flow-map.psd1`.
+Tags in each flow's header group them by area: `home`, `shop`, `pack`, `city`, `onboarding`, `account` (the Profile tab: name, settings), `notifications`, `stats`, `components`, `persistence`, `recycle` (the Recycle page alone). `smoke` marks the quick core (`00`–`04`), and `motion` marks flows to also run with `-FullMotion` after an animation change (`03`, `12`). `-Tags` / `-Smoke` select by tag (the runner reads the headers and also passes `--include-tags` to Maestro); `-Changed` gets its tags from `scripts/e2e/flow-map.psd1`.
 
 | Flow | Tags | Sets up | Checks |
 |---|---|---|---|
@@ -129,6 +130,7 @@ Tags in each flow's header group them by area: `home`, `shop`, `pack`, `city`, `
 | `09-all-packs` | shop, pack | 1,000+ Wood | Shop lists "3 sets"; buys a Neon Harbor and a Blossom Gardens pack and closes each while still sealed ("Your cards are safe"; `shared/buy-and-close-pack.yaml`, `SET` env; 03 covers the opening); each set's Profile collection shows 1–13 of 13 |
 | `10-cities` | city | A card left, 1,000+ Wood | City switcher: deletes a leftover second city, buys "Town 2", builds in it from the shared pool, switches back (first town untouched) and forth, renames it "Harbor Side", clears and deletes it |
 | `13-stats` | stats | Steps today, a card | Profile → "Your stats" card (`open-stats`): the steps chart switches 7D → 30D → 7D (`stats-range-*`, screenshots of both), the page shows the Walking section (lifetime steps, streak, last 30 days, goal days), Collection & town (set progress, packs) and All time, and the back button returns to Profile. The numbers themselves are unit-tested (`logic/stats.test.ts`); tap/drag selection on the chart is checked by hand (`adb shell input swipe` across the bars) |
+| `16-recycle` | city, shop, recycle | A spare card (buys Cozy Downtown packs until there is one) | Profile's "N spares" chip opens the page; the City's "Recycle" chip opens it on the picked item; stepper, cancel; then a real recycle: the balance grows by exactly the Wood the dialog promised |
 | `06-components` | components | — | UI gallery (Profile → Testing): counter, toast stack, bell, delete, password |
 | `07-onboarding` | onboarding, account | A real restart | Replay onboarding (Profile → Testing): swipe 3 slides → Get started → name "Bry" (Home greets Bry) → count steps (unavailable on the emulator → test walk) → pick 10k → Skip for now → goal is 10,000 → rename back to Walker from Profile |
 
@@ -144,6 +146,7 @@ Tags in each flow's header group them by area: `home`, `shop`, `pack`, `city`, `
 | `ensure-wood` | `env: { MIN: "<n>" }`: taps +5,000 steps as often as needed (~500 Wood each, 400 counted) and waits for the server's balance. Leaves `output.wood`. Steps per day are capped at 60,000 (12 taps), so many runs on one day without a reset can run out. |
 | `ensure-cards` | A card left to build in the City inventory; otherwise buys and closes a Cozy Downtown pack. |
 | `ensure-built` | Something built in the active city; otherwise builds the first card on the map centre (lot 7,7). |
+| `ensure-spares` | A spare card to recycle; otherwise buys and closes Cozy Downtown packs until Profile shows its "N spares" chip. Ends on Profile. |
 | `empty-city` | Clears the first city (Cities sheet → Clear) when it has lots built. |
 | `open-set` | `env: { SET: <set id> }`: Shop → that set's page, rewinding the Booster packs row first. |
 | `buy-and-close-pack`, `buy-and-open-pack` | Buy one pack of `SET` and close it sealed, or open it all the way. |

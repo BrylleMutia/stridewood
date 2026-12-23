@@ -67,6 +67,11 @@
     @{ Glob = 'src/app/pulls.tsx'; Tags = 'pack,stats' }
     @{ Glob = 'src/{logic/pulls,state/pullsState}.ts'; Tags = 'pack,stats' }
 
+    # Recycle page (its ways in are on the City tab and Profile).
+    @{ Glob = 'src/app/recycle.tsx'; Tags = 'recycle' }
+    @{ Glob = 'src/components/recycle/**'; Tags = 'recycle' }
+    @{ Glob = 'src/logic/recycle.ts'; Tags = 'recycle' }
+
     # Onboarding and accounts (reminder settings show in both).
     @{ Glob = 'src/app/onboarding/**'; Tags = 'onboarding' }
     @{ Glob = 'src/components/onboarding/**'; Tags = 'onboarding' }
@@ -75,7 +80,7 @@
     @{ Glob = 'src/app/{account/**,save-progress.tsx}'; Tags = 'onboarding,account' }
     @{ Glob = 'src/components/{account,reminders}/**'; Tags = 'onboarding,account' }
     @{ Glob = 'src/app/notification-settings.tsx'; Tags = 'onboarding,account,notifications' }
-    @{ Glob = 'src/app/(tabs)/profile.tsx'; Tags = 'account' }
+    @{ Glob = 'src/app/(tabs)/profile.tsx'; Tags = 'account,recycle' }
     @{ Glob = 'src/app/edit-name.tsx'; Tags = 'account' }
 
     # The UI kit gallery (dev screens) and the kit itself.
@@ -108,6 +113,7 @@
     '10-cities'          = @(139, 163)
     '13-stats'           = @(100, 131)
     '15-pulls'           = @(182, 163)
+    '16-recycle'         = @(69, 115)
     '06-components'      = @(99, 157)
     '07-onboarding'      = @(137, 192)
     '14-city-expand'     = @(200, 215)

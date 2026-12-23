@@ -1,0 +1,181 @@
+# Recycle spare cards for Wood (#203): from Profile's "N spares" chip and from
+# the City's detail card, then a real recycle on the server. Packs are random,
+# so it buys Cozy Downtown packs until something is spare, and reads which item
+# from the page. Which cards are spare, the picks' limits and the texts are in
+# src/state/gameLogic.test.ts and src/logic/recycle.test.ts; the server's rules in #201.
+appId: host.exp.exponent
+tags:
+  - city
+  - shop
+  - recycle
+---
+- runFlow: shared/ensure-open.yaml
+- runFlow: shared/ensure-spares.yaml
+
+# Way in 1: Profile -> Collection -> "N spares".
+- tapOn:
+    id: open-recycle
+- extendedWaitUntil:
+    visible:
+      id: recycle-submit
+    timeout: 5000
+- assertVisible: "Pick cards to recycle"
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: 16-recycle-page
+# "Bakery, uncommon, 5 spare cards, 5 Wood each" -> "Bakery"
+- copyTextFrom:
+    id: "recycle-row-.*"
+    index: 0
+- evalScript: ${output.spare = maestro.copiedText.split(',')[0]}
+- tapOn:
+    id: recycle-back
+
+# Way in 2: City -> pick that item -> "Recycle" on its card.
+- tapOn:
+    id: tab-city
+    waitToSettleTimeoutMs: 1500
+- evalScript: ${output.tileShown = false}
+- repeat:
+    while:
+      true: ${!output.tileShown}
+    times: 12
+    commands:
+      - runFlow:
+          when:
+            visible:
+              text: "${output.spare}, .*left"
+          commands:
+            - evalScript: ${output.tileShown = true}
+      - runFlow:
+          when:
+            true: ${!output.tileShown}
+          commands:
+            - swipe:
+                from:
+                  id: "inventory-.*"
+                  index: 2
+                direction: LEFT
+                duration: 400
+                waitToSettleTimeoutMs: 1500
+- tapOn:
+    text: "${output.spare}, .*left"
+    retryTapIfNoChange: false
+# It may have been picked already ("Go to my city" does that): the tap put it down.
+- evalScript: ${output.cardUp = false}
+- runFlow:
+    when:
+      visible:
+        id: city-recycle
+    commands:
+      - evalScript: ${output.cardUp = true}
+- runFlow:
+    when:
+      true: ${!output.cardUp}
+    commands:
+      - tapOn:
+          text: "${output.spare}, .*left"
+          retryTapIfNoChange: false
+- assertVisible:
+    id: city-recycle
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: 16-city-chip
+- tapOn:
+    id: city-recycle
+
+# The page opens on that item's row, with nothing picked.
+- extendedWaitUntil:
+    visible:
+      text: "${output.spare}, .* spare cards?, .*"
+    timeout: 5000
+- assertVisible: "Pick cards to recycle"
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: 16-recycle-linked
+
+# One card up and down again; the dialog can be cancelled.
+- tapOn:
+    id: "recycle-plus-.*"
+    index: 0
+    retryTapIfNoChange: false
+- assertVisible: "Recycle 1 card · \\+[0-9]+ Wood"
+- tapOn:
+    id: recycle-submit
+    retryTapIfNoChange: false
+- assertVisible: "Recycle 1 card\\?"
+- tapOn:
+    id: recycle-cancel
+    retryTapIfNoChange: false
+- assertVisible: "Recycle 1 card · \\+[0-9]+ Wood"
+- tapOn:
+    id: "recycle-minus-.*"
+    index: 0
+    retryTapIfNoChange: false
+- assertVisible: "Pick cards to recycle"
+
+# One of the first row for real: the balance grows by exactly what the dialog said.
+- tapOn:
+    id: "recycle-plus-.*"
+    index: 0
+    retryTapIfNoChange: false
+# Common to rare spares too, when there are any.
+- runFlow:
+    when:
+      visible:
+        id: recycle-select
+    commands:
+      - tapOn:
+          id: recycle-select
+          retryTapIfNoChange: false
+- scrollUntilVisible:
+    element:
+      id: wood-balance
+    direction: UP
+- copyTextFrom:
+    id: wood-balance
+- evalScript: ${output.before = parseInt(maestro.copiedText.replace(/[^0-9]/g, ''), 10)}
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: 16-recycle-picked
+- tapOn:
+    id: recycle-submit
+    retryTapIfNoChange: false
+- extendedWaitUntil:
+    visible:
+      id: recycle-modal-wood
+    timeout: 5000
+- copyTextFrom:
+    id: recycle-modal-wood
+- evalScript: ${output.promised = parseInt(maestro.copiedText.replace(/[^0-9]/g, ''), 10)}
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: 16-recycle-confirm
+- tapOn:
+    id: recycle-confirm
+    retryTapIfNoChange: false
+- extendedWaitUntil:
+    notVisible:
+      id: recycle-confirm
+    timeout: 15000
+- assertNotVisible: "Couldn’t recycle.*"
+- copyTextFrom:
+    id: wood-balance
+- evalScript: ${output.after = parseInt(maestro.copiedText.replace(/[^0-9]/g, ''), 10)}
+- assertTrue:
+    condition: ${output.promised > 0 && output.after == output.before + output.promised}
+    label: The balance grew by the Wood the dialog promised
+# Nothing stays picked: the empty state, or the button waiting for new picks.
+- assertVisible: "No spare cards yet|Pick cards to recycle"
+- takeScreenshot: 16-recycle-done
+- tapOn:
+    id: recycle-back
+- assertVisible:
+    id: city-map
+# Put the card down again (unless recycling took its last free copy): a path
+# still in hand changes what the next flow's taps on the lawn do.
+- runFlow:
+    when:
+      visible: ".* left to place"
+    commands:
+      - tapOn: ".* left to place"
