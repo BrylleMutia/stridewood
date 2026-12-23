@@ -57,6 +57,22 @@ const EXPAND_ERRORS: Partial<Record<PurchaseFailure, string>> = {
 export const expandErrorMessage = (reason: PurchaseFailure) =>
   EXPAND_ERRORS[reason] ?? 'Couldn’t buy the land. Your Wood wasn’t spent, so try again.';
 
+const CARDS_CHANGED = 'Your cards changed in the meantime. They’re up to date now, so pick again.';
+
+/** Player-facing explanation for spare cards that weren't recycled. */
+const RECYCLE_ERRORS: Partial<Record<PurchaseFailure, string>> = {
+  offline: 'Connect to the internet to recycle cards.',
+  anonymous_disabled: 'Cards can’t be recycled right now. Try again later.',
+  not_configured: 'Cards can’t be recycled in this build.',
+  stale_inventory: CARDS_CHANGED,
+  none_available: CARDS_CHANGED,
+  unconfirmed: 'We couldn’t confirm it. Check your cards and Wood before you try again.',
+};
+
+/** The fallback can promise the cards are safe: `recycleCards` checked, or returned `unconfirmed`. */
+export const recycleErrorMessage = (reason: PurchaseFailure) =>
+  RECYCLE_ERRORS[reason] ?? 'Couldn’t recycle your cards. Nothing was recycled, so try again.';
+
 /** Player-facing explanation for a failed step of saving or signing in with an email. */
 const ACCOUNT_ERRORS: Partial<Record<BackendReason, string>> = {
   offline: 'Can’t reach the server. Check your connection and try again.',

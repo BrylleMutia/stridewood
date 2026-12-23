@@ -27,6 +27,9 @@ export type BackendReason =
   | 'invalid_name'
   | 'max_size'
   | 'bad_side'
+  // Recycling
+  | 'bad_items'
+  | 'stale_inventory'
   // Push tokens
   | 'invalid_push_token'
   // reset_progress on an email account (only guests can be reset, #132)
@@ -63,6 +66,8 @@ const KNOWN: BackendReason[] = [
   'invalid_name',
   'max_size',
   'bad_side',
+  'bad_items',
+  'stale_inventory',
   'invalid_push_token',
   'not_guest',
   'not_authenticated',
@@ -272,6 +277,16 @@ export function moveItem(cityId: CityId, fx: number, fy: number, tx: number, ty:
 export function removeItem(cityId: CityId, x: number, y: number) {
   return rpc<{ x: number; y: number; item_id: string }>(
     supabase.rpc('remove_item', { p_city_id: cityId as string, p_x: x, p_y: y }),
+  );
+}
+
+/**
+ * Hands in spare cards for Wood (`recycle_cards`), all or nothing. `have` is the quantity this
+ * phone last saw: the server refuses with `stale_inventory` when it has changed since.
+ */
+export function recycleCards(items: { item_id: string; cards: number; have: number }[]) {
+  return rpc<{ wood: number; balance: number; inventory: Record<string, number> }>(
+    supabase.rpc('recycle_cards', { p_items: items }),
   );
 }
 
