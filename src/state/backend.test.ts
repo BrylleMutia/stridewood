@@ -1,9 +1,17 @@
-import { toBackendError } from './backend';
-import { accountErrorMessage, buyErrorMessage, cityErrorMessage, expandErrorMessage, recycleErrorMessage } from './messages';
+import { supabase } from '../lib/supabase';
+import { fetchState, toBackendError } from './backend';
+import {
+  accountErrorMessage,
+  buyErrorMessage,
+  cityErrorMessage,
+  DELETE_ACCOUNT_ERRORS,
+  expandErrorMessage,
+  recycleErrorMessage,
+} from './messages';
 import type { PurchaseFailure } from './useGameStore';
 
 // The Supabase client isn't needed to test the error mapping.
-jest.mock('../lib/supabase', () => ({ backendConfigured: true, supabase: {} }));
+jest.mock('../lib/supabase', () => ({ backendConfigured: true, supabase: { rpc: jest.fn() } }));
 
 const authError = (code: string, message = '') => ({ name: 'AuthApiError', code, message, status: 400 });
 
@@ -53,6 +61,27 @@ describe('toBackendError (city land)', () => {
       expect(expandErrorMessage(r)).not.toBe(expandErrorMessage('unknown'));
     }
     expect(expandErrorMessage('offline')).toBe('Connect to the internet to expand.');
+  });
+});
+
+describe('a deleted account (#213)', () => {
+  const rpc = supabase.rpc as unknown as jest.Mock;
+
+  it('reads a state without a profile, or a game function that finds none, as profile_missing', async () => {
+    rpc.mockResolvedValueOnce({ data: { profile: null, steps: {}, inventory: {}, city: [] }, error: null });
+    await expect(fetchState()).rejects.toMatchObject({ reason: 'profile_missing' });
+    expect(toBackendError({ code: 'P0001', message: 'profile_missing' }).reason).toBe('profile_missing');
+  });
+
+  it("doesn't mistake a lost connection for a deleted account", async () => {
+    rpc.mockResolvedValueOnce({ data: null, error: new TypeError('Network request failed') });
+    await expect(fetchState()).rejects.toMatchObject({ reason: 'offline' });
+  });
+
+  it("says the account wasn't deleted only when that's known", () => {
+    expect(DELETE_ACCOUNT_ERRORS.offline.title).toContain('wasn’t deleted');
+    expect(DELETE_ACCOUNT_ERRORS.failed.title).toContain('wasn’t deleted');
+    expect(DELETE_ACCOUNT_ERRORS.unconfirmed.title).not.toContain('wasn’t deleted');
   });
 });
 

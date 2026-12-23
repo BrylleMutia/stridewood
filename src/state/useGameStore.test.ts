@@ -55,6 +55,7 @@ jest.mock('./backend', () => {
     buyPack: jest.fn(),
     updateProfile: jest.fn(),
     resetProgress: jest.fn(),
+    deleteAccount: jest.fn(),
     markNotificationsRead: jest.fn(),
     registerPushToken: jest.fn(async () => null),
     unregisterPushToken: jest.fn(async () => true),
@@ -615,6 +616,159 @@ describe('sign out', () => {
     expect(mocked.signOutDevice).not.toHaveBeenCalled();
     expect(useGameStore.getState()).toMatchObject({ accountEmail: 'bry@example.com', onboarded: true });
     expect(useGameStore.getState().pendingCity).toHaveLength(1);
+  });
+});
+
+describe('delete account', () => {
+  const backendError = (reason: string) => new (api.BackendError as unknown as new (r: string) => Error)(reason);
+  const kept = { onboarded: true, displayName: 'Bry', stepsToday: 700, packsOpened: 3 };
+
+  beforeEach(() => {
+    mocked.deleteAccount.mockReset();
+    mocked.deleteAccount.mockResolvedValue(undefined);
+    useGameStore.setState({
+      cloud: 'online',
+      accountEmail: null,
+      stepTrackingRequested: true,
+      hapticsOn: false,
+      displayName: 'Bry',
+      stepsToday: 700,
+      packsOpened: 3,
+      city: [{ itemId: 'lamp-post', x: 5, y: 5 }],
+      pendingCity: [{ cityId: null, op: 'place', itemId: 'bakery', x: 1, y: 1 }],
+      profilePending: true,
+    });
+  });
+  afterEach(() => useGameStore.getState().pauseLive());
+
+  /** The phone forgot the account and a new guest got nothing of it. */
+  const expectStartedOver = () => {
+    expect(useGameStore.getState()).toMatchObject({
+      accountEmail: null,
+      onboarded: false,
+      stepTrackingRequested: false,
+      displayName: initialData().displayName,
+      stepsToday: 0,
+      packsOpened: 0,
+      city: [],
+      pendingCity: [],
+      profilePending: false,
+      hapticsOn: false, // a device setting, not account data
+    });
+    expect(mocked.syncSteps).not.toHaveBeenCalled();
+    expect(mocked.placeItem).not.toHaveBeenCalled();
+    expect(mocked.updateProfile).not.toHaveBeenCalled();
+  };
+
+  it.each([null, 'bry@example.com'])('deletes the account and starts over as a new guest (email: %s)', async (email) => {
+    useGameStore.setState({ accountEmail: email });
+    mocked.ensureSession.mockResolvedValue('guest-2');
+
+    await expect(useGameStore.getState().deleteAccount()).resolves.toBe('ok');
+    await flush();
+
+    // The old session goes only after the server confirmed, and before the new guest signs in.
+    const order = [mocked.deleteAccount, mocked.signOutDevice, mocked.ensureSession].map(
+      (f) => (f as jest.Mock).mock.invocationCallOrder[0],
+    );
+    expect(order).toEqual([...order].sort((a, b) => a - b));
+    expectStartedOver();
+    expect(useGameStore.getState().cloud).toBe('online');
+  });
+
+  it('changes nothing while offline', async () => {
+    useGameStore.setState({ cloud: 'offline' });
+    mocked.ensureSession.mockRejectedValue(offline());
+
+    await expect(useGameStore.getState().deleteAccount()).resolves.toBe('offline');
+
+    expect(mocked.deleteAccount).not.toHaveBeenCalled();
+    expect(mocked.signOutDevice).not.toHaveBeenCalled();
+    expect(useGameStore.getState()).toMatchObject(kept);
+    expect(useGameStore.getState().pendingCity).toHaveLength(1);
+  });
+
+  it.each(['not_authenticated', 'unknown', 'offline'])('keeps everything when it failed (%s) and the account is still there', async (reason) => {
+    mocked.deleteAccount.mockRejectedValue(backendError(reason));
+
+    await expect(useGameStore.getState().deleteAccount()).resolves.toBe('failed');
+
+    expect(mocked.signOutDevice).not.toHaveBeenCalled();
+    expect(useGameStore.getState()).toMatchObject(kept);
+    await flush();
+    await flush();
+    // Syncing again.
+    expect(useGameStore.getState().cloud).toBe('online');
+  });
+
+  it('finishes when only the answer was lost', async () => {
+    mocked.deleteAccount.mockRejectedValue(offline());
+    mocked.fetchState.mockRejectedValueOnce(backendError('profile_missing'));
+
+    await expect(useGameStore.getState().deleteAccount()).resolves.toBe('ok');
+    await flush();
+
+    expect(mocked.signOutDevice).toHaveBeenCalledTimes(1);
+    expectStartedOver();
+  });
+
+  it("keeps everything and says so when the server can't be asked", async () => {
+    mocked.deleteAccount.mockRejectedValue(offline());
+    mocked.fetchState.mockRejectedValue(offline());
+
+    await expect(useGameStore.getState().deleteAccount()).resolves.toBe('unconfirmed');
+
+    expect(mocked.signOutDevice).not.toHaveBeenCalled();
+    expect(useGameStore.getState()).toMatchObject(kept);
+  });
+
+  it('makes a connect during the request wait, so no guest is signed in halfway', async () => {
+    let answer = () => {};
+    mocked.deleteAccount.mockReturnValue(new Promise<void>((resolve) => (answer = resolve)));
+
+    const deleting = useGameStore.getState().deleteAccount();
+    await flush();
+    const foreground = useGameStore.getState().connect();
+    await flush();
+    expect(mocked.ensureSession).not.toHaveBeenCalled();
+
+    answer();
+    await Promise.all([deleting, foreground]);
+    await flush();
+    expect(mocked.signOutDevice).toHaveBeenCalledTimes(1);
+    expect(mocked.ensureSession).toHaveBeenCalledTimes(1);
+  });
+
+  it('starts over when connecting finds the account deleted elsewhere', async () => {
+    useGameStore.setState({ stepsToday: 0, pendingCity: [], profilePending: false });
+    mocked.fetchState.mockRejectedValueOnce(backendError('profile_missing'));
+
+    await useGameStore.getState().connect();
+    await flush();
+
+    expect(mocked.signOutDevice).toHaveBeenCalledTimes(1);
+    expect(mocked.ensureSession).toHaveBeenCalledTimes(2);
+    expectStartedOver();
+    expect(useGameStore.getState().cloud).toBe('online');
+  });
+
+  it("doesn't delete the new guest when connecting first finds the account already gone", async () => {
+    useGameStore.setState({ cloud: 'offline', stepsToday: 0, pendingCity: [] });
+    mocked.fetchState.mockRejectedValueOnce(backendError('profile_missing'));
+
+    await expect(useGameStore.getState().deleteAccount()).resolves.toBe('ok');
+
+    expect(mocked.deleteAccount).not.toHaveBeenCalled();
+  });
+
+  it('never creates guests in a loop when new accounts have no profile either', async () => {
+    mocked.fetchState.mockRejectedValue(backendError('profile_missing'));
+
+    await useGameStore.getState().connect();
+    for (let i = 0; i < 5; i++) await flush();
+
+    expect(mocked.ensureSession).toHaveBeenCalledTimes(2);
+    expect(useGameStore.getState().cloud).toBe('offline');
   });
 });
 
