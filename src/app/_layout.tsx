@@ -70,7 +70,11 @@ export default function RootLayout() {
           "/" falls back to.
         */}
         <Stack.Protected guard={!onboarded}>
-          <Stack.Screen name="onboarding" options={{ animation: 'fade' }} />
+          {/* Mint from the first frame: it takes over from the launch splash. */}
+          <Stack.Screen
+            name="onboarding"
+            options={{ animation: 'fade', contentStyle: { backgroundColor: colors.mint.DEFAULT } }}
+          />
         </Stack.Protected>
         <Stack.Protected guard={onboarded}>
           <Stack.Screen name="(tabs)" options={{ animation: 'fade' }} />

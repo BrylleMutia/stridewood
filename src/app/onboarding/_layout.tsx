@@ -3,7 +3,7 @@ import React from 'react';
 
 import { colors } from '../../theme/tokens';
 
-/** First-run flow: intro slides → name → steps → goal → reminders (then /save-progress). */
+/** First-run flow: opening scene → intro slides → name → steps → goal → reminders (then /save-progress). */
 export default function OnboardingLayout() {
   return (
     <Stack
@@ -13,8 +13,10 @@ export default function OnboardingLayout() {
         contentStyle: { backgroundColor: colors.card },
       }}
     >
-      {/* Nothing to go back to from the first slide. */}
-      <Stack.Screen name="index" options={{ gestureEnabled: false }} />
+      {/* The opening scene, on the launch splash's sky. */}
+      <Stack.Screen name="index" options={{ contentStyle: { backgroundColor: colors.mint.DEFAULT } }} />
+      {/* Replaces the scene, so there is nothing to go back to from the first slide. */}
+      <Stack.Screen name="intro" options={{ animation: 'fade', gestureEnabled: false }} />
       <Stack.Screen name="name" />
       <Stack.Screen name="steps" />
       <Stack.Screen name="goal" />
