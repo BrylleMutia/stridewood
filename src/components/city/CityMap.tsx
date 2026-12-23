@@ -28,7 +28,7 @@ import type { ItemId } from '../../data/sets/types';
 import { haptic } from '../../lib/haptics';
 import { depthOrder } from '../../logic/depthOrder';
 import { FOREST_GAP, floorPath, forestTrees } from '../../logic/cityForest';
-import { cityView, keyX, keyY, lotKey, SLAB, TILE, type CityView } from '../../logic/cityGeometry';
+import { cityView, FRONT_ROOM, keyX, keyY, lotKey, TILE, type CityView } from '../../logic/cityGeometry';
 import { panToKeep } from '../../logic/placePreview';
 import {
   expandStrip,
@@ -61,7 +61,6 @@ const VIEW_SPRING = { stiffness: 150, damping: 20, mass: 0.9 } as const;
 
 const GRASS_A = '#A3DC86';
 const GRASS_B = '#96D479';
-const SOIL = '#C79B6B';
 
 /**
  * Top-down view. The iso projection is the plan squashed to half height, so
@@ -135,8 +134,8 @@ interface Props {
   /** Top view: an object was dragged so its anchor moves from one lot to another (same shape there = swap). */
   onMove: (fx: number, fy: number, tx: number, ty: number) => void;
   /**
-   * The city on screen. The lawn's framing eases and a bought strip rises into
-   * place only while it stays the same city (a switch shows the new one at once).
+   * The city on screen. The lawn's framing eases and a bought strip fades
+   * in only while it stays the same city (a switch shows the new one at once).
    */
   cityId?: string | null;
   /**
@@ -172,8 +171,9 @@ const FOREST_FLOOR = [
 const CLEARING = colors.mint.soft;
 
 const NO_SIDES: readonly CitySide[] = [];
-/** How far below its place a new row of land starts (drawing units), and the delay between rows. */
-const RISE = 5;
+/** How far below its place a new row of land starts (drawing units): barely, level ground has nothing to rise out of. */
+const RISE = 1.2;
+/** The delay between rows. */
 const RISE_STAGGER = 70;
 
 const fmt = (v: number) => Math.round(v * 1000) / 1000;
@@ -243,7 +243,7 @@ function tokenPath(itemId: ItemId): SkPath {
   return path!;
 }
 
-/** Static ground geometry: two checker colours plus the slab's side faces (the front edges). */
+/** The lots of a piece of land as two checker colours. */
 function buildGround(lawn: Bounds) {
   let a = '';
   let b = '';
@@ -254,12 +254,7 @@ function buildGround(lawn: Bounds) {
       else b += diamond(x, y);
     }
   }
-  const pt = (x: number, y: number, z: number) => project(x, y, z).map(fmt).join(' ');
-  const [X0, Y0] = [lawn.x * TILE, lawn.y * TILE];
-  const [X1, Y1] = [(lawn.x + lawn.w) * TILE, (lawn.y + lawn.h) * TILE];
-  const left = `M${pt(X0, Y1, 0)} L${pt(X1, Y1, 0)} L${pt(X1, Y1, -SLAB)} L${pt(X0, Y1, -SLAB)} Z`;
-  const right = `M${pt(X1, Y0, 0)} L${pt(X1, Y1, 0)} L${pt(X1, Y1, -SLAB)} L${pt(X1, Y0, -SLAB)} Z`;
-  return { a, b, left, right };
+  return { a, b };
 }
 
 /** The four edges of a rectangle of lots on the ground. */
@@ -279,9 +274,9 @@ function union(rects: readonly Bounds[]): Bounds {
 }
 
 /**
- * One row of a freshly bought strip: its lots (and slab edge) rise into place
- * and fade in, `index` rows after the first. Invisible until its spring starts,
- * so the new land never flashes in at full size.
+ * One row of a freshly bought strip: its lots fade in with a small lift, `index`
+ * rows after the first. Invisible until its spring starts, so the new land never
+ * flashes in at full size.
  */
 const RisingRow = memo(function RisingRow({
   ground,
@@ -306,8 +301,6 @@ const RisingRow = memo(function RisingRow({
   const transform = useDerivedValue(() => [{ translateY: (1 - p.value) * RISE }]);
   return (
     <Group transform={transform} opacity={p}>
-      <Path path={ground.left} color={shade(SOIL, 0.08)} />
-      <Path path={ground.right} color={shade(SOIL, -0.15)} />
       <Path path={ground.a} color={GRASS_A} />
       <Path path={ground.b} color={GRASS_B} />
     </Group>
@@ -558,12 +551,12 @@ export const CityMap = memo(
       return {
         unit,
         ox: size.w / 2 - g.cx * unit,
-        oy: (h - (g.lawnH + SLAB) * unit) / 2 + 4 * unit - g.top * unit,
+        oy: (h - (g.lawnH + FRONT_ROOM) * unit) / 2 + 4 * unit - g.top * unit,
       };
     }, [size, frameGeo, strips, insetBottom]);
 
     // Within one city, a new frame (expand mode on or off, a bought strip)
-    // eases over from the old one, and a strip that was just bought rises in
+    // eases over from the old one, and a strip that was just bought fades in
     // row by row. Both start while rendering, so the first frame drawn with the
     // new lawn still shows the old framing and no new land yet.
     const [seen, setSeen] = useState({ cityId, bounds, fit, size });
@@ -655,7 +648,6 @@ export const CityMap = memo(
       return [{ translateX: g.cx }, { translateY: g.cy }, { scale: topScale() }, { translateX: -g.cx }, { translateY: -g.cy }];
     });
     const isoLayer = useDerivedValue(() => interpolate(top.value, [0, 0.45], [1, 0], 'clamp'));
-    const sideFaces = useDerivedValue(() => interpolate(top.value, [0, 0.6], [1, 0], 'clamp'));
     const tokenLayer = useDerivedValue(() => interpolate(top.value, [0.5, 1], [0, 1], 'clamp'));
 
     useImperativeHandle(
@@ -963,10 +955,6 @@ export const CityMap = memo(
                         growthLayers.rows.map((r) => (
                           <RisingRow key={r.index} ground={r.ground} index={r.index} onDone={r.index === growthLayers.last ? endGrowth : undefined} />
                         ))}
-                      <Group opacity={sideFaces}>
-                        <Path path={(growthLayers?.old ?? ground).left} color={shade(SOIL, 0.08)} />
-                        <Path path={(growthLayers?.old ?? ground).right} color={shade(SOIL, -0.15)} />
-                      </Group>
                       <Path path={(growthLayers?.old ?? ground).a} color={GRASS_A} />
                       <Path path={(growthLayers?.old ?? ground).b} color={GRASS_B} />
                       {growthLayers &&

@@ -10,8 +10,8 @@ import { LOT_MAX, LOT_MIN, START_GRID, type Bounds } from '../state/gameLogic';
 /** One lot spans this many iso units (the item drawings use a 4×4 footprint). */
 export const TILE = 4;
 export const COS30 = 0.8660254;
-/** Depth of the soil slab under the lawn. */
-export const SLAB = 1.6;
+/** Room kept free below the front edges: in the zoom-1 fit, and above the trees standing there. */
+export const FRONT_ROOM = 1.6;
 /** Headroom above the lawn for tall buildings, in the zoom-1 fit. */
 const HEADROOM = 10;
 /** Max zoom on a 16×16 lawn: ≈2.6 × 16/12 keeps the biggest building as large as on the old 12×12 lawn. */
@@ -30,7 +30,7 @@ export interface CityView {
   /** Top corner of the lawn diamond in the drawing, and the diamond's height. */
   top: number;
   lawnH: number;
-  /** The box fitted into the view at zoom 1 (lawn + slab + headroom). */
+  /** The box fitted into the view at zoom 1 (lawn + front room + headroom). */
   worldW: number;
   worldH: number;
   /**
@@ -45,7 +45,7 @@ export interface CityView {
 }
 
 function box(w: number, h: number) {
-  return { worldW: (w + h) * TILE * COS30, worldH: ((w + h) * TILE) / 2 + SLAB + HEADROOM };
+  return { worldW: (w + h) * TILE * COS30, worldH: ((w + h) * TILE) / 2 + FRONT_ROOM + HEADROOM };
 }
 
 const START_BOX = box(START_GRID, START_GRID);

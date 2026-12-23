@@ -194,7 +194,8 @@ rest of the app keeps it in the distance, so it sets the place without competing
   text on trees.
 
 On the City tab the town is a clearing: two lots stay open around the lawn, and the trees thin
-out into the mint. The top view is a plan, so it shows no forest.
+out into the mint. The lawn lies level with the clearing: a green checker with no sides or
+thickness. The top view is a plan, so it shows no forest.
 [City forest: empty, built, expand mode, 26×26, top view](assets/reference/city-forest.webp)
 
 ### Beaver mascot

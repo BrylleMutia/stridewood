@@ -1,6 +1,6 @@
 import type { Bounds } from '../state/gameLogic';
 import { project } from '../components/items/iso';
-import { SLAB, TILE } from './cityGeometry';
+import { FRONT_ROOM, TILE } from './cityGeometry';
 
 /**
  * The pine forest around a city's lawn: the town is a clearing in it. Pure
@@ -72,7 +72,7 @@ function roomAbove(r: Bounds, x: number, y: number, half: number): number {
   let room = Infinity;
   for (const dx of [-half, -half / 2, 0, half / 2, half]) {
     const lawn = lawnAt(r, x + dx);
-    if (lawn && y > lawn.back) room = Math.min(room, y - lawn.front - SLAB);
+    if (lawn && y > lawn.back) room = Math.min(room, y - lawn.front - FRONT_ROOM);
   }
   return room;
 }
