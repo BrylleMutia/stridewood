@@ -31,7 +31,7 @@ in a component; add a token instead.
 | `ink` / `ink.soft` | `#2B2E4A` / `#5B6078` | Headings and numbers / secondary text |
 | `muted` | `#9AA0B4` | Hints, placeholders, disabled |
 | `sky` / `.soft` / `.dark` | `#6CC5F5` / `#CFEFFF` / `#2F8FCF` | Third tint (time, info) |
-| `pine.ink` / `.front` / `.near` / `.mid` / `.far` | `#17483B` / `#1A7658` / `#4DB995` / `#86D8BC` / `#B0E8D4` | The name on the launch splash and its forest: `.ink` for the name on `mint` (8.5:1), then the tree layers from front to back. White text only on `.front` (5.6:1) |
+| `pine.ink` / `.front` / `.near` / `.mid` / `.far` | `#17483B` / `#1A7658` / `#4DB995` / `#86D8BC` / `#B0E8D4` | The name on the launch splash and every forest (§8 "Woodland"): `.ink` for the name on `mint` (8.5:1), then the tree layers from front to back; `.front` only in onboarding. White text only on `.front` (5.6:1) |
 | `line` | `#EEF1F5` | Dividers, hairlines |
 | `wood.*`, `sun`, `butter`, `petal`, `danger` | | Currency art, illustration, errors |
 
@@ -175,6 +175,27 @@ blush for warmth, and soft sky blue or subdued teal for contrast. Wood reads as 
 bark and a pale cut end with a simple ring. Use the illustration palette inside the artwork.
 Use §2 tokens for app surfaces, icons, text and controls.
 [Wood currency reference](assets/log-currency.svg)
+
+### Woodland
+
+Stridewood is a town in a pine forest. The first-open scene shows the forest up close; the
+rest of the app keeps it in the distance, so it sets the place without competing with it.
+
+- **Scenery, behind things.** The forest stands behind or around the subject and never covers
+  a building, a number or a control. Where trees stand in front of something, they stay short
+  enough not to reach over it.
+- **Flat shapes, no outlines.** A pine is one plain silhouette with a slightly darker side
+  away from the light. Outlines belong to the subjects: buildings, props and the mascot.
+- **Paler with distance.** `pine.near`, then `.mid`, then `.far`, then tints of `.far` until the
+  trees fade into the panel's mint. `pine.front` is for onboarding only.
+- **Still.** Nothing in the forest loops or sways outside onboarding. It may move with the
+  camera, or arrive once with the screen it belongs to.
+- **Buttons and text stay as they are.** No green theme for controls, no leaves on cards, no
+  text on trees.
+
+On the City tab the town is a clearing: two lots stay open around the lawn, and the trees thin
+out into the mint. The top view is a plan, so it shows no forest.
+[City forest: empty, built, expand mode, 26×26, top view](assets/reference/city-forest.webp)
 
 ### Beaver mascot
 
