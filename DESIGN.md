@@ -31,6 +31,7 @@ in a component; add a token instead.
 | `ink` / `ink.soft` | `#2B2E4A` / `#5B6078` | Headings and numbers / secondary text |
 | `muted` | `#9AA0B4` | Hints, placeholders, disabled |
 | `sky` / `.soft` / `.dark` | `#6CC5F5` / `#CFEFFF` / `#2F8FCF` | Third tint (time, info) |
+| `pine.ink` / `.front` / `.near` / `.mid` / `.far` | `#17483B` / `#1A7658` / `#4DB995` / `#86D8BC` / `#B0E8D4` | The name on the launch splash and its forest: `.ink` for the name on `mint` (8.5:1), then the tree layers from front to back. White text only on `.front` (5.6:1) |
 | `line` | `#EEF1F5` | Dividers, hairlines |
 | `wood.*`, `sun`, `butter`, `petal`, `danger` | | Currency art, illustration, errors |
 
