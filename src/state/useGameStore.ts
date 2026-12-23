@@ -64,9 +64,9 @@ export type BuyResult = { ok: true } | { ok: false; reason: BackendReason };
 /** `unconfirmed`: it failed and the server couldn't be asked whether it charged. */
 export type PurchaseFailure = BackendReason | 'unconfirmed';
 /**
- * Land or a new city. `late`: the answer was lost, but the server did charge it
- * and what was bought is in the store, so it's a success (a pack isn't: its
- * reveal is gone).
+ * Land, a new city or recycled cards. `late`: the answer was lost, but the
+ * server did go through with it and the result is in the store, so it's a
+ * success (a pack isn't: its reveal is gone).
  */
 export type PurchaseResult = { ok: true; late?: true } | { ok: false; reason: PurchaseFailure };
 /**
@@ -218,6 +218,11 @@ interface GameStore extends G.GameData, Settings {
    * (it costs Wood, like a pack): nothing changes on this phone until it answers.
    */
   expandCity: (side: G.CitySide) => Promise<PurchaseResult>;
+  /**
+   * Hands in spare cards for Wood. Waits for the server, like `expandCity`. A lost
+   * answer is checked, never sent again: a repeat could recycle a second time.
+   */
+  recycleCards: (picks: readonly G.RecyclePick[]) => Promise<PurchaseResult>;
   /** Fetches a city's tiles for its preview when this phone hasn't seen them. */
   loadCityTiles: (id: string) => Promise<void>;
   setSetting: <K extends keyof Settings>(key: K, value: Settings[K]) => void;
@@ -265,6 +270,8 @@ let liveRefreshTimer: ReturnType<typeof setTimeout> | null = null;
 let flushingSteps = false;
 /** City changes sent to the server but not answered yet. */
 let inflightCity: G.CityOp[] = [];
+/** The same changes as promises, for what must wait until the server has them (recycling). */
+const cityCalls = new Set<Promise<void>>();
 /** The "saved for later" toast shows once per offline stretch, not on every placement. */
 let offlineNoticeShown = false;
 /** Purchases in progress: a refresh then could undo the cards being granted. */
@@ -511,8 +518,9 @@ export const useGameStore = create<GameStore>()(
       };
 
       /**
-       * A failed purchase of land or a city. Without a clear refusal the server
-       * may have charged it and only the answer got lost, so ask before saying
+       * A failed purchase of land or a city, or a failed recycle. Without a
+       * clear refusal the server may have gone through with it and only the
+       * answer got lost, so ask before saying
        * anything about the Wood. `unknown` then means the server says it didn't.
        * `wentThrough` must compare with what was noted before the request: a live
        * refresh can bring the purchase in before the failure gets here.
@@ -539,7 +547,7 @@ export const useGameStore = create<GameStore>()(
         const settle = () => {
           inflightCity = inflightCity.filter((o) => o !== op);
         };
-        call.then(settle, (e) => {
+        const done = call.then(settle, (e) => {
           settle();
           if (e instanceof BackendError && e.reason === 'offline') {
             set({ cloud: 'offline' });
@@ -552,6 +560,8 @@ export const useGameStore = create<GameStore>()(
             void refresh();
           }
         });
+        cityCalls.add(done);
+        void done.finally(() => cityCalls.delete(done));
       };
 
       /**
@@ -613,6 +623,7 @@ export const useGameStore = create<GameStore>()(
         accountGen++;
         statsGen++;
         inflightCity = [];
+        cityCalls.clear();
         offlineNoticeShown = false;
         set({
           ...G.initialData(),
@@ -1060,6 +1071,34 @@ export const useGameStore = create<GameStore>()(
             return { ok: true };
           } catch (e) {
             return purchaseFailure(e, () => expansions() > before);
+          }
+        },
+
+        recycleCards: async (picks) => {
+          // A building put away or placed a moment ago changes what the server counts as spare.
+          // Before the connection check: one that fails offline is queued, and connecting replays it.
+          await Promise.all(cityCalls);
+          if (!(await ensureOnline())) return { ok: false, reason: 'offline' };
+          await flushPendingSteps();
+          const count = (id: ItemId) => get().collection[id]?.count ?? 0;
+          const items = picks.map(({ itemId, cards }) => ({ itemId, cards, have: count(itemId) }));
+          try {
+            const res = await api.recycleCards(
+              items.map(({ itemId, cards, have }) => ({ item_id: itemId, cards, have })),
+            );
+            localGen++;
+            set((cur) => {
+              const collection = { ...cur.collection };
+              for (const { itemId } of items) {
+                const owned = collection[itemId];
+                if (owned) collection[itemId] = { ...owned, count: res.inventory[itemId] ?? owned.count };
+              }
+              return { balance: res.balance, collection };
+            });
+            return { ok: true };
+          } catch (e) {
+            // Lower, not just different: a pack opened on another phone only adds cards.
+            return purchaseFailure(e, () => items.some(({ itemId, have }) => count(itemId) < have));
           }
         },
 

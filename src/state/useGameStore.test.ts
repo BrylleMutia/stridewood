@@ -50,6 +50,7 @@ jest.mock('./backend', () => {
     deleteCity: jest.fn(),
     clearCity: jest.fn(),
     expandCity: jest.fn(),
+    recycleCards: jest.fn(),
     fetchCity: jest.fn(),
     buyPack: jest.fn(),
     updateProfile: jest.fn(),
@@ -1067,6 +1068,132 @@ describe('cities', () => {
     expect(mocked.placeItem).toHaveBeenLastCalledWith(B, 'lamp-post', 6, 6);
     expect(tiles[B]).toEqual([{ x: 6, y: 6, item_id: 'lamp-post' }]);
     expect(useGameStore.getState()).toMatchObject({ activeCityId: A, pendingCity: [], placedElsewhere: { 'lamp-post': 1 } });
+  });
+});
+
+describe('recycling spare cards', () => {
+  const failed = (r: string) => new (api.BackendError as unknown as new (r: string) => Error)(r);
+  const PICKS = [
+    { itemId: 'bakery', cards: 2 },
+    { itemId: 'cobblestone-street', cards: 1 },
+  ] as const;
+  const recycle = () => useGameStore.getState().recycleCards(PICKS);
+  let balance: number;
+  let bakeries: number;
+  let streets: number;
+  const recycled = () => {
+    balance += 12;
+    bakeries -= 2;
+    streets -= 4;
+    return { wood: 12, balance, inventory: { bakery: bakeries, 'cobblestone-street': streets } };
+  };
+
+  beforeEach(async () => {
+    [balance, bakeries, streets] = [3000, 4, 12];
+    mocked.fetchState.mockImplementation(
+      async () =>
+        ({
+          profile: { balance, avatar_id: 'timber' },
+          steps: {},
+          inventory: { bakery: { count: bakeries, foil: 1 }, 'cobblestone-street': { count: streets, foil: 0 } },
+          city: [...serverCity],
+        }) as unknown as ServerState,
+    );
+    mocked.recycleCards.mockReset();
+    mocked.recycleCards.mockImplementation(async () => recycled());
+    await useGameStore.getState().connect();
+  });
+
+  it('waits for the server, then takes over its balance and counts', async () => {
+    const done = recycle();
+    expect(useGameStore.getState()).toMatchObject({ balance: 3000, collection: { bakery: { count: 4 } } });
+    await expect(done).resolves.toEqual({ ok: true });
+    expect(mocked.recycleCards).toHaveBeenCalledWith([
+      { item_id: 'bakery', cards: 2, have: 4 },
+      { item_id: 'cobblestone-street', cards: 1, have: 12 },
+    ]);
+    const s = useGameStore.getState();
+    expect(s.balance).toBe(3012);
+    expect(s.collection).toEqual({ bakery: { count: 2, foil: 1 }, 'cobblestone-street': { count: 8, foil: 0 } });
+  });
+
+  it('waits for a building that is still being placed', async () => {
+    let answer = () => {};
+    mocked.placeItem.mockImplementationOnce(
+      (_city, item_id, x, y) =>
+        new Promise((resolve) => {
+          answer = () => {
+            serverCity.push({ x, y, item_id });
+            resolve({ city_id: 'city-1', x, y, item_id });
+          };
+        }),
+    );
+    useGameStore.getState().placeItem('bakery', 2, 2);
+    const done = recycle();
+    await flush();
+    expect(mocked.recycleCards).not.toHaveBeenCalled();
+    answer();
+    await expect(done).resolves.toEqual({ ok: true });
+    expect(useGameStore.getState().city).toEqual([{ itemId: 'bakery', x: 2, y: 2 }]);
+  });
+
+  it('replays a building whose request was cut off before it recycles', async () => {
+    mocked.placeItem.mockRejectedValueOnce(offline());
+    useGameStore.getState().placeItem('bakery', 2, 2);
+    await expect(recycle()).resolves.toEqual({ ok: true });
+    expect(mocked.placeItem).toHaveBeenCalledTimes(2);
+    expect(mocked.placeItem.mock.invocationCallOrder[1]).toBeLessThan(mocked.recycleCards.mock.invocationCallOrder[0]);
+    expect(useGameStore.getState().pendingCity).toEqual([]);
+  });
+
+  it('needs a connection', async () => {
+    useGameStore.setState({ cloud: 'offline' });
+    mocked.ensureSession.mockRejectedValueOnce(offline());
+    await expect(recycle()).resolves.toEqual({ ok: false, reason: 'offline' });
+    expect(mocked.recycleCards).not.toHaveBeenCalled();
+  });
+
+  it('passes a refusal on and refreshes the cards', async () => {
+    mocked.recycleCards.mockImplementationOnce(async () => {
+      bakeries = 3; // changed on another phone
+      throw failed('stale_inventory');
+    });
+    await expect(recycle()).resolves.toEqual({ ok: false, reason: 'stale_inventory' });
+    await flush();
+    expect(useGameStore.getState().collection.bakery?.count).toBe(3);
+  });
+
+  describe.each(['offline', 'unknown'])('when the answer is lost (%s)', (reason) => {
+    it('is a late success when the server did recycle, and is never sent again', async () => {
+      mocked.recycleCards.mockImplementationOnce(async () => {
+        recycled();
+        throw failed(reason);
+      });
+      await expect(recycle()).resolves.toEqual({ ok: true, late: true });
+      expect(useGameStore.getState()).toMatchObject({ balance: 3012, collection: { bakery: { count: 2 } } });
+      expect(mocked.recycleCards).toHaveBeenCalledTimes(1);
+    });
+
+    it('says nothing was recycled when the server says so', async () => {
+      mocked.recycleCards.mockRejectedValueOnce(failed(reason));
+      await expect(recycle()).resolves.toEqual({ ok: false, reason: 'unknown' });
+      expect(useGameStore.getState().collection.bakery?.count).toBe(4);
+    });
+
+    it('does not take new cards from another phone for a recycle', async () => {
+      mocked.recycleCards.mockImplementationOnce(async () => {
+        bakeries += 1;
+        streets += 4;
+        throw failed(reason);
+      });
+      await expect(recycle()).resolves.toEqual({ ok: false, reason: 'unknown' });
+    });
+
+    it('is unconfirmed when the server cannot be asked', async () => {
+      mocked.recycleCards.mockRejectedValueOnce(failed(reason));
+      mocked.fetchState.mockRejectedValue(failed(reason));
+      await expect(recycle()).resolves.toEqual({ ok: false, reason: 'unconfirmed' });
+    });
   });
 });
 

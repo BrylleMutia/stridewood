@@ -1,5 +1,5 @@
 import { toBackendError } from './backend';
-import { accountErrorMessage, buyErrorMessage, cityErrorMessage, expandErrorMessage } from './messages';
+import { accountErrorMessage, buyErrorMessage, cityErrorMessage, expandErrorMessage, recycleErrorMessage } from './messages';
 import type { PurchaseFailure } from './useGameStore';
 
 // The Supabase client isn't needed to test the error mapping.
@@ -56,11 +56,28 @@ describe('toBackendError (city land)', () => {
   });
 });
 
+describe('recycling errors', () => {
+  it('maps recycle_cards errors to reasons', () => {
+    for (const r of ['bad_items', 'stale_inventory', 'none_available'] as const) {
+      expect(toBackendError({ code: 'P0001', message: r }).reason).toBe(r);
+    }
+  });
+
+  it('says nothing was recycled only when the server could be asked', () => {
+    expect(recycleErrorMessage('unknown')).toContain('Nothing was recycled');
+    expect(recycleErrorMessage('unconfirmed')).not.toContain('Nothing was recycled');
+    expect(recycleErrorMessage('unconfirmed')).toContain('Check your cards');
+    expect(recycleErrorMessage('stale_inventory')).toContain('pick again');
+    expect(recycleErrorMessage('offline')).toBe('Connect to the internet to recycle cards.');
+  });
+});
+
 describe('error messages without a known reason', () => {
   it('name what failed and what to do next', () => {
     const all = [
       buyErrorMessage('unknown'),
       expandErrorMessage('unknown'),
+      recycleErrorMessage('unknown'),
       ...(['create', 'rename', 'remove', 'clear'] as const).map((a) => cityErrorMessage(a, 'unknown')),
       ...(['send', 'check'] as const).map((a) => accountErrorMessage(a, 'unknown')),
     ];
