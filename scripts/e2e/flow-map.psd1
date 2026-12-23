@@ -118,6 +118,7 @@
     '06-components'      = @(99, 157)
     '07-onboarding'      = @(137, 192)
     '14-city-expand'     = @(200, 215)
+    '17-delete-account'  = @(130, 140)
   }
 
   # Added to every run: emulator check, Metro, Expo Go (AGENTS.md section 7).

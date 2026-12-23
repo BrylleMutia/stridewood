@@ -23,3 +23,5 @@ executionOrder:
     - 06-components
     - 07-onboarding
     - 14-city-expand
+    # Last: it replaces the guest the others share.
+    - 17-delete-account

@@ -109,6 +109,7 @@ Measured 2026-12-05 with reduced motion (#72); the same table is in AGENTS.md §
 | `16-recycle` | 69 s | — | 115 s (scrolls to a card at the end of the City's inventory row) | — |
 | `06-components` | 99 s | 87 s | 101 s | 165 s |
 | `07-onboarding` | 137 s | 127 s | 192 s | 185 s |
+| `17-delete-account` | — | — | 100–139 s (buys a pack when there is no card) | — |
 | **full suite** (`npm run e2e`, 14 flows) | **17 min 42 s** (flows 1,039 s) | | | ~25 min |
 
 ## The flows (`e2e/flows/`)
@@ -134,6 +135,7 @@ Tags in each flow's header group them by area: `home`, `shop`, `pack`, `city`, `
 | `16-recycle` | city, shop, recycle | A spare card (buys Cozy Downtown packs until there is one) | Profile's "N spares" chip opens the page; the City's "Recycle" chip opens it on the picked item; stepper, cancel; then a real recycle: the balance grows by exactly the Wood the dialog promised |
 | `06-components` | components | — | UI gallery (Profile → Testing): counter, toast stack, bell, delete, password |
 | `07-onboarding` | onboarding, account | A real restart | Replay onboarding (Profile → Testing): swipe 3 slides → Get started → name "Bry" (Home greets Bry) → count steps (unavailable on the emulator → test walk) → pick 10k → Skip for now → goal is 10,000 → rename back to Walker from Profile |
+| `17-delete-account` | account | A card to lose (buys a pack when there is none) | Profile → Settings → Delete account: cancel keeps everything, confirm deletes the guest on the server and shows the intro slides; after onboarding a new guest has 0 steps and no cards. It replaces the emulator's guest, so a tester flag set on it by hand is gone, and it runs last in the suite |
 
 ### Sub-flows (`shared/`)
 
