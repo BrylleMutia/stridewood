@@ -1,8 +1,12 @@
-# Walks through the first-run onboarding with defaults: skip the slides,
+# Walks through the first-run onboarding with defaults: tap the opening scene, skip the slides,
 # name "Walker", allow step counting (unavailable in Expo Go on Android), keep the goal,
 # say "not now" to reminders, skip account creation. Ends on Home.
 appId: host.exp.exponent
 ---
+- tapOn:
+    id: opening-start
+    retryTapIfNoChange: false
+    waitToSettleTimeoutMs: 1500
 - tapOn:
     id: onboarding-skip
 - tapOn:
