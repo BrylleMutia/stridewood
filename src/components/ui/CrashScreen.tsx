@@ -9,6 +9,18 @@ import { LINKS } from '../../data/links';
 import { colors } from '../../theme/tokens';
 import { AppText } from './AppText';
 import { PillButton, TextButton } from './kit';
+import { PineScene } from './PineScene';
+
+/** The forest, or just the icon if the forest is what breaks: an error here must not break the screen that reports errors. */
+class SceneOrIcon extends React.Component<object, { broken: boolean }> {
+  state = { broken: false };
+  static getDerivedStateFromError = () => ({ broken: true });
+  render() {
+    const icon = <Feather name="alert-triangle" size={28} color={colors.accent.DEFAULT} />;
+    if (!this.state.broken) return <PineScene height={196}>{icon}</PineScene>;
+    return <View className="w-16 h-16 rounded-full bg-accent-soft items-center justify-center">{icon}</View>;
+  }
+}
 
 /**
  * Shown by the root layout's `ErrorBoundary` when a screen throws while
@@ -22,9 +34,7 @@ export function CrashScreen({ error, retry }: ErrorBoundaryProps) {
     <GestureHandlerRootView style={{ flex: 1, backgroundColor: colors.canvas }}>
       <SafeAreaView style={{ flex: 1 }}>
         <View className="flex-1 px-6 items-center justify-center" testID="crash-screen">
-          <View className="w-16 h-16 rounded-full bg-accent-soft items-center justify-center">
-            <Feather name="alert-triangle" size={28} color={colors.accent.DEFAULT} />
-          </View>
+          <SceneOrIcon />
           <AppText weight="heavy" className="text-xl mt-5 text-center">
             Something went wrong
           </AppText>
