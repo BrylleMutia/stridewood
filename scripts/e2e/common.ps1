@@ -334,7 +334,7 @@ function Get-ChangedFiles([string]$Base = 'origin/main') {
   return @($files | Sort-Object -Unique)
 }
 
-# Top-level flows that call the sub-flow $Leaf (e.g. 'ensure-wood.yaml'),
+# Top-level flows that call the sub-flow $Leaf (e.g. 'setup.yaml'),
 # directly or through other sub-flows. Sub-flows name each other by file name.
 function Get-SubflowCallers($Flows, [string]$Leaf) {
   $mentions = { param($Text, $Names) [bool]($Names | Where-Object { $Text -match ('(?<![\w-])' + [regex]::Escape($_)) }) }
