@@ -20,6 +20,7 @@ import { RARITY_COLOR, RARITY_LABEL } from '../../data/rarity';
 import type { ItemDef, ItemId } from '../../data/sets/types';
 import { haptic } from '../../lib/haptics';
 import { sound } from '../../lib/sound';
+import { cardRowRestarts } from '../../logic/cardRow';
 import {
   ghostHint,
   pathTap,
@@ -174,6 +175,16 @@ export default function CityScreen() {
         .map((i) => ({ item: i, free: available(state, i.id) })),
     [state],
   );
+
+  // Android keeps a horizontal row's offset when its content gets shorter, which
+  // left it blank past its last card. Before the pack's scroll below, which wins.
+  const shownCards = useRef(inventory.length);
+  useEffect(() => {
+    if (cardRowRestarts(shownCards.current, inventory.length)) {
+      inventoryScroll.current?.scrollTo({ x: 0, animated: false });
+    }
+    shownCards.current = inventory.length;
+  }, [inventory.length]);
 
   // Arriving from a pack: select its best building and bring it into view in
   // the inventory, so placing the new pull is one tap on the lawn away. The
