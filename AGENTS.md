@@ -237,6 +237,7 @@ src/
     (tabs)/               index (Home), city, shop, profile + _layout (custom TabBar)
     cities.tsx            city switcher (formSheet): mini-maps, new city, rename, delete
     set/[id].tsx          set detail + Buy pack
+    dev/                  dev builds only: components (UI gallery), setup (gets an e2e test player ready, see §7), signup mockups
     open-pack.tsx         full-screen pack opening (fullScreenModal)
   screens/PackSession.tsx the whole pack-opening sequence (one pack, remounted per purchase via key)
   components/
@@ -287,6 +288,7 @@ src/
   logic/packFan.ts        the goal step's fan: how many packs, where each one sits (+ tests)
   logic/pulls.ts          pull history: date/time labels, cards grouped by pack, header and row read-outs, `?set=` filter, page clamp (+ tests)
   logic/recycle.ts        Recycle page: spares by set, picks capped at what is spare, button and read-out texts (+ tests)
+  logic/testSetup.ts      the `dev/setup` screen's recipe parser, and the runner that only calls the store's actions (+ tests)
   logic/pity.ts           the Legendary meter: `PITY` (matches `game_config`), per-card/per-pack Legendary odds, packs to the
                           guarantee, the next pack's guarantee, counts after a pack, cache/server sanitizing, a11y label (+ tests)
   logic/reminders.ts      plans the next 7 days of local reminders (walk, pack ready, expiring steps) from
@@ -507,7 +509,7 @@ Measured on the `Pixel_10_Pro` emulator, Maestro 2.12.1, with `run.ps1`'s defaul
 | `09-all-packs` | 141 s | 114 s | 116 s | 377–386 s |
 | `10-cities` | 139 s | 163 s | 141–148 s | 188 s |
 | `13-stats` | 100 s | 124 s | 117–131 s | 48 s |
-| `15-pulls` | 182 s | — | 163 s (buys 3 packs) | — |
+| `15-pulls` | — | — | 51–53 s (a reset and 3 packs from the setup screen, #247; median 162 s before) | — |
 | `16-recycle` | 69 s | — | 115 s (scrolls to a card at the end of the City's inventory row) | — |
 | `06-components` | 99 s | 87 s | 157 s (with the foil rewards, #182) | 165 s |
 | `07-onboarding` | 137 s | 127 s | 192 s | 185 s |
@@ -530,7 +532,8 @@ Measured on the `Pixel_10_Pro` emulator, Maestro 2.12.1, with `run.ps1`'s defaul
   4. **How:** first `adb reverse --remove tcp:<port>` (closing Metro while Expo Go still uses it hangs adb for every session, see §8), then `taskkill /PID <pid> /T /F` on the `cmd.exe` whose command line is `npx expo start … --port <port>`; never kill every `node`. Windows can take up to a minute to free the port and memory, so check again before calling it done, and tell the user what you stopped.
 - The emulator reaches Metro via **`adb reverse tcp:<port> tcp:<port>`** and `exp://localhost:<port>` (the `10.0.2.2` alias fails to download the bundle on this image). `start-app.ps1` sets this up.
 - `start-app.ps1` installs the Expo Go version matching the SDK if the emulator has another one.
-- **Every flow runs alone** (`-Flow`, from a fresh player or after any other flow): it starts with `shared/ensure-open.yaml` and sets up its state with `shared/ensure-wood|ensure-cards|ensure-built|empty-city` (no-ops when the state is there) or compares against values it recorded; `fresh-player` (a reset) only when exact fresh numbers are checked and the state isn't fresh. `config.yaml`'s order (full suite) keeps that setup cheap. New flows follow the same rule and get area tags in their header (`home`, `shop`, `pack`, `city`, `onboarding`, `account`, `notifications`, `stats`, `components`, `persistence`, `recycle`; `smoke` = quick core `00`–`04`; `motion` = also run with `-FullMotion` after animation changes: `03`, `12`). See `e2e/README.md`. Use `testID`s for selectors; add `retryTapIfNoChange: false` to taps that change game state.
+- **Every flow runs alone** (`-Flow`, from a fresh player or after any other flow): it starts with `shared/ensure-open.yaml` and sets up its state with `shared/ensure-wood|ensure-cards|ensure-built|empty-city` (no-ops when the state is there) or compares against values it recorded; `fresh-player` (a reset) only when exact fresh numbers are checked and the state isn't fresh. `config.yaml`'s order (full suite) keeps that setup cheap. New flows follow the same rule and get area tags in their header (`home`, `shop`, `pack`, `city`, `onboarding`, `account`, `notifications`, `stats`, `components`, `persistence`, `recycle`; `setup` = uses the setup screen; `smoke` = quick core `00`–`04`; `motion` = also run with `-FullMotion` after animation changes: `03`, `12`). See `e2e/README.md`. Use `testID`s for selectors; add `retryTapIfNoChange: false` to taps that change game state.
+- **The setup screen** (`dev/setup`, #247, dev builds only): `shared/setup.yaml` with env `RECIPE` gets the player ready in one step, ~10 s for a reset and three packs, instead of tapping through Profile and the Shop. A recipe is words in any order, always run in this one: `fresh packs=<set>,<set> built=1 spares=1 wood=<n>`; `built`, `spares` and `wood` do nothing when they're already true. It opens the screen with a link (`exp://…/--/dev/setup?recipe=…`), which doesn't reload an app that's open; a button in Profile → Testing took ~40 s for the same recipe. The screen shows "Ready" (`setup-ready`) only once the server has confirmed everything, else the reason (`setup-failed`), which the run's report repeats. It refuses an email account and leaves no popup behind. Only `15-pulls` uses it so far (#248 moves the others). Flows that use it carry the tag `setup`.
 - Gesture coordinates are screen percentages tied to the pack layout — update `03-buy-and-open.yaml` (and the note in `e2e/README.md`) whenever the pack size/position changes. `08-city-top-view.yaml` taps lots by screen percentage in the top view (lot 7,7 ≈ 47%, 47%): update it when the top view's zoom (`TOP_ZOOM` in `CityMap.tsx`) or the City layout changes. The press-and-hold drag isn't covered by Maestro; check it by hand (`adb shell input motionevent DOWN/MOVE/UP`).
 - Artifacts (screenshots, JUnit report, logcat) go to `e2e-artifacts/<timestamp>/` (git-ignored). Look at the screenshots; a green run isn't proof the UI looks right.
 - **Timelapse photos** (for marketing videos): every app screenshot and clip from 2026-11-16 to 2026-12-23 is copied to `C:\Users\Brylle\Pictures\Stridewood timelapse` (outside the repo, only on the owner's PC; ~5,500 files, 2 GB). `screens/<screenshot name>/<date>_<time>.png` holds one screen in date order (`01-home`, `01-shop`, `03-pack-sealed`, …; a worktree's shots end in its name), `clips/` the recordings, `test-steps/` and `other/` the rest, and `index.csv` maps each copy to its original. Never delete or rename these files. Later runs aren't copied automatically: before removing a worktree or clearing `e2e-artifacts/`, copy its new screenshots there. Old `device-logcat.txt` files (Maestro's full device log, up to 59 MB each) are safe to delete; no script reads them.
