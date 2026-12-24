@@ -109,31 +109,31 @@
   )
 
   # Fallback seconds per flow, for flows without passing runs in
-  # e2e-artifacts/*/report.xml since HistorySince: @(in the suite, alone).
-  # 'Alone' is the slower of the two "alone" columns. Copied from the table in
-  # AGENTS.md section 7: update both together.
-  # 2026-12-25: #248 moved ten flows to the setup screen. Their rows below are
-  # from before that, until batch test 1 (#243) gives new times.
-  HistorySince = '2026-12-25'
+  # e2e-artifacts/*/report.xml since HistorySince: @(with other flows, alone).
+  # Copied from the table in AGENTS.md section 7: update both together. 08 has no
+  # passing run alone yet, so it repeats its time with other flows.
+  # HistorySince: #248 moved ten flows to the setup screen and was merged at
+  # 11:35 that day. Runs from earlier that day timed the old flows.
+  HistorySince = '2026-12-24 11:35'
   Seconds = @{
     '00-reset'           = @(40, 63)
-    '11-notifications'   = @(50, 70)
-    '01-tabs'            = @(35, 45)
+    '11-notifications'   = @(50, 108)
+    '01-tabs'            = @(50, 45)
     '12-pull-to-refresh' = @(45, 50)
     '02-steps'           = @(18, 83)
-    '03-buy-and-open'    = @(76, 107)
-    '04-city-place'      = @(106, 87)
-    '05-persistence'     = @(78, 129)
-    '08-city-top-view'   = @(43, 95)
-    '09-all-packs'       = @(141, 116)
-    '10-cities'          = @(139, 163)
-    '13-stats'           = @(100, 131)
-    '15-pulls'           = @(52, 53)
-    '16-recycle'         = @(69, 115)
-    '06-components'      = @(99, 157)
-    '07-onboarding'      = @(137, 192)
-    '14-city-expand'     = @(200, 215)
-    '17-delete-account'  = @(130, 140)
+    '03-buy-and-open'    = @(87, 96)
+    '04-city-place'      = @(85, 89)
+    '05-persistence'     = @(133, 140)
+    '08-city-top-view'   = @(68, 68)
+    '09-all-packs'       = @(132, 140)
+    '10-cities'          = @(90, 97)
+    '13-stats'           = @(85, 91)
+    '15-pulls'           = @(43, 53)
+    '16-recycle'         = @(75, 76)
+    '06-components'      = @(155, 157)
+    '07-onboarding'      = @(205, 192)
+    '14-city-expand'     = @(59, 66)
+    '17-delete-account'  = @(90, 96)
   }
 
   # Added to every run: from the start of the guest check to the first flow, and
