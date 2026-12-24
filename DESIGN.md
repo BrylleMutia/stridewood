@@ -119,7 +119,8 @@ Rules:
 - **Use `boxShadow` only.** Never `elevation` or `shadowColor/Opacity/Radius/Offset` for UI surfaces. On Android
   those ignore opacity and blur and draw a fixed grey shadow, which is what made the old cards look heavy.
 - **Don't stack shadows.** A control on a card, or a pill on a tinted panel, takes no depth of its own; let colour
-  separate it. A card never goes inside a card (§4).
+  separate it: `IconButton` and `DeleteButton` take `flat` there, just the icon on the card. A card never goes
+  inside a card (§4).
 - **Need it on top?** Use tree order or `zIndex`, not `elevation` (on Android, `elevation` also changes which
   sibling draws on top; we no longer rely on that anywhere).
 - **New shadows are a design decision.** Use the tokens; if a surface truly needs another depth, add a token

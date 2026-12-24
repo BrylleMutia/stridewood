@@ -242,6 +242,7 @@ export default function CitiesSheet() {
                   <IconButton
                     icon="edit-2"
                     size={44}
+                    flat
                     onPress={() => {
                       draft.current = null;
                       setEditing(editing === c.id ? null : c.id);
@@ -253,6 +254,7 @@ export default function CitiesSheet() {
                     <View className="ml-1.5">
                       <DeleteButton
                         size={44}
+                        flat
                         onConfirm={() => void remove(c, name)}
                         accessibilityLabel={`Remove ${name}`}
                         testID={`city-delete-${i}`}
