@@ -436,7 +436,7 @@ The visual language follows a travel-app reference: **mint background, white rou
 - **`ui-catalogue` is a mood board, not a source** (decided 2026-11-30): it mirrors other people's work, so nothing from it (images, videos, code) enters this repo. Notes on how a design behaves, credited to its creator, are fine. See §2 "Design references".
 - **Server-authoritative** game state with **anonymous** Supabase accounts (no login screen yet).
 - **Git workflow** (decided 2026-11-30): **one GitHub issue = one branch = one PR.**
-  - `gh-issue`: turns requests into small, self-contained issues (templates in `.github/ISSUE_TEMPLATE/`; ask before creating them) and works an issue end to end: read it and earlier PRs → plan small tasks → post the approved plan as an issue comment → branch → build → test (§7) → PR with `Closes #n`. Work each issue in a fresh session; the issue and its plan comment carry the context.
+  - `gh-issue`: turns requests into small, self-contained issues (templates in `.github/ISSUE_TEMPLATE/`; ask before creating them) and works an issue end to end: read it and earlier PRs → plan small tasks → post the approved plan as an issue comment → branch → build → code checks → PR with `Closes #n` → note what to test in the open batch (§7 "Batch testing"). Work each issue in a fresh session; the issue and its plan comment carry the context.
   - `gh-branch`: before changing anything, decide whether the request needs its own branch (one per feature, adjustment or fix group, named `feat/<issue>-topic`) and **ask before creating it**.
   - `gh-pull`: when the user asks to merge or open a PR, make modular commits (one per change), push the branch and open a PR against `main`. The user reviews it (ideally `/code-review` in a fresh session) and merges by hand. Never merge, never push to `main`, never force-push.
   - The skills live in `~/.claude/skills/` (Claude Code) and `~/.agents/skills/` (Codex); keep both copies identical.
@@ -460,16 +460,25 @@ The visual language follows a travel-app reference: **mint background, white rou
 
 ## 7. Testing policy
 
-**Don't run the full e2e suite after every small change.** Pick the narrowest check that proves the change works:
+**Every PR gets the code checks; everything on the emulator or a phone waits for a batch test** (decided 2026-12-24).
 
-1. Always: `npm run typecheck` and `npm run lint`.
-2. Logic changes: `npm test` (add/extend a unit test in the matching `*.test.ts`).
-3. UI/animation change: run only the flows it needs, smallest tier first (dry-run first with `-DryRun` to see the pick and estimate):
+### Batch testing
+1. **In every PR:** `npm run typecheck`, `npm run lint` and `npm test` (add/extend a unit test in the matching `*.test.ts` for logic changes). They take under a minute, and CI blocks the merge without them.
+2. **Not run per issue:** Maestro flows, screenshots and checks by hand, unless the user asks. The PR's **Tests** section says "in the batch test" and links the comment from step 3.
+3. **Write it down when the PR opens:** one comment on the open GitHub issue titled "Batch test N" (none open: create the next one, with the text of the last). It names the issue and PR, the flows (`npm run e2e:changed -- -DryRun` on the branch picks them: after the merge there's no diff left to pick from; narrow a full-suite pick and say why), the checks by hand with what should happen, and what is risky. One comment per issue, never edits to someone else's: sessions work in parallel.
+4. **Database changes don't wait.** A migration reaches the live database at once, so test its functions before and right after applying it (§5 "Changing the DB").
+5. **Only the user starts the batch** ("start the batch test"). Then: read every comment, skip PRs that aren't merged yet, run each flow once on an up-to-date `main` with the estimate first, do the checks by hand, and post the results as a comment. A failure becomes a bug issue that names the likely PR (ask before creating it, as always). Close the batch once everything in it passed or has its own issue.
+6. **`main` holds untried code while a batch is open:** don't make a tester or store build then. Suggest starting the batch at about 3-5 issues, or sooner after a risky one (sign-in, player data, navigation).
+
+### Picking the flows
+**Don't run the full e2e suite after every small change.** Pick the narrowest check that proves the change works, smallest tier first (dry-run first with `-DryRun` to see the pick and estimate):
+
+1. UI/animation change: only the flows it needs.
    - **One flow** (or a list): `npm run e2e -- -Flow 03-buy-and-open,09-all-packs`, 20 s–3 min per flow. Or just take a screenshot of the affected screen (`npm run e2e:shot`) and look at it.
-   - **Changed:** `npm run e2e:changed` maps the branch's changed files (`git diff origin/main...HEAD` + uncommitted + untracked) to flow tags through `scripts/e2e/flow-map.psd1`. It prints each file's rule and each chosen flow's reasons; e.g. `PackSession.tsx` alone → `03` + `09`, ~4 min. This is the default check before a PR.
+   - **Changed:** `npm run e2e:changed` maps the branch's changed files (`git diff origin/main...HEAD` + uncommitted + untracked) to flow tags through `scripts/e2e/flow-map.psd1`. It prints each file's rule and each chosen flow's reasons; e.g. `PackSession.tsx` alone → `03` + `09`, ~4 min. Its `-DryRun` is the default way to pick what a PR's batch comment lists.
    - **Smoke:** `npm run e2e:smoke` (`-Smoke` = `-Tags smoke`, flows `00`–`04`), ~4–5 min (4 min 51 s measured 2026-12-06, incl. a cold start in `00`), for shared code or a quick sanity check. `-Tags pack,city` runs every flow with any of those tags.
    - When a `motion` flow (`03`, `12`) is picked, the runner prints a hint: after an animation change, run those again with `-FullMotion`.
-4. **Full `npm run e2e` only** (~24 min) for potentially app-breaking changes (navigation/routing, store shape or persistence, root layout, dependency/config changes, gesture-zone changes on the pack) — **or when the user asks.** `-Changed` picks the full suite by itself when such files changed (`ALL` rules in `flow-map.psd1`).
+2. **Full `npm run e2e` only** (~24 min) for potentially app-breaking changes (navigation/routing, store shape or persistence, root layout, dependency/config changes, gesture-zone changes on the pack) — **or when the user asks.** `-Changed` picks the full suite by itself when such files changed (`ALL` rules in `flow-map.psd1`).
 
 If the user says stop, stop the run immediately and make sure no Maestro/runner processes are left.
 
