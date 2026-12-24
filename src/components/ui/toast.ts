@@ -72,6 +72,15 @@ function show(type: ToastType, title: string, options: ToastOptions = {}): strin
   return id;
 }
 
+/**
+ * Whether the stack is fanned out. Only a stack of two or more fans out, and a
+ * fan ends as soon as fewer than two are left, so a tap on a single toast (or
+ * its ✕ / Undo) can't leave the next pair fanned out and paused.
+ */
+export function isFannedOut(requested: boolean, liveCount: number): boolean {
+  return requested && liveCount >= 2;
+}
+
 /** Starts the exit animation (the Toaster removes it when the animation ends). */
 export function dismissToast(id?: string) {
   useToastStore.setState(({ toasts }) => ({

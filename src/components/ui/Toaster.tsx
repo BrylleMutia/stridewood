@@ -25,6 +25,7 @@ import { cardShadow, colors } from "../../theme/tokens";
 import { AppText } from "./AppText";
 import { Tap } from "./Tap";
 import {
+  isFannedOut,
   removeToast,
   dismissToast,
   useToastStore,
@@ -51,7 +52,11 @@ export function Toaster() {
 
   const live = toasts.filter((t) => !t.closing);
   // A single toast has nothing to fan out.
-  const expanded = expandedState && live.length > 1;
+  const expanded = isFannedOut(expandedState, live.length);
+  // Drop the request once the fan has ended, so a later pair starts closed.
+  useEffect(() => {
+    if (expandedState && !expanded) setExpanded(false);
+  }, [expandedState, expanded]);
   const frontHeight = live[0] ? (heights[live[0].id] ?? 0) : 0;
 
   // Where each live toast sits; a closing toast keeps the slot it had.

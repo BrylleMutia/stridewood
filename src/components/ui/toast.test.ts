@@ -1,8 +1,18 @@
-import { dismissToast, removeToast, toast, useToastStore } from './toast';
+import { dismissToast, isFannedOut, removeToast, toast, useToastStore } from './toast';
 
 const toasts = () => useToastStore.getState().toasts;
 
 beforeEach(() => useToastStore.setState({ toasts: [] }));
+
+describe('fan-out', () => {
+  it('fans out only a stack of two or more', () => {
+    expect(isFannedOut(true, 0)).toBe(false);
+    expect(isFannedOut(true, 1)).toBe(false);
+    expect(isFannedOut(true, 2)).toBe(true);
+    expect(isFannedOut(true, 3)).toBe(true);
+    expect(isFannedOut(false, 3)).toBe(false);
+  });
+});
 
 describe('toast', () => {
   it('adds newest first with a type and default duration', () => {
