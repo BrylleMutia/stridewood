@@ -80,7 +80,7 @@ tags:
         id: "inventory-(cobblestone-street|brick-sidewalk|pocket-lawn|boardwalk-planks|quay-stones|sandy-strip|stepping-stones|raked-gravel|moss-lawn)"
         enabled: true
     commands:
-      # The exact count now: the line must change it, and Undo bring it back.
+      # The exact count now: Undo must bring it back.
       - copyTextFrom: "[0-9]+ of 256 lots built"
       - evalScript: ${output.lotsBefore = maestro.copiedText}
       - tapOn:
@@ -97,12 +97,17 @@ tags:
           retryTapIfNoChange: false
       - assertVisible: "(Tap the path to build 3 tiles|. of 3 tiles on hand.*)"
       - takeScreenshot: 08-path-line
+      # The message closes after 4 s: only one quick check before Undo. It must
+      # not match the header ("1 of 256 lots built").
       - tapOn:
           point: 31%, 47%
           retryTapIfNoChange: false
-      - assertVisible: ".* built"
-      - assertNotVisible: ${output.lotsBefore}
-      - tapOn: "Undo"
+          waitToSettleTimeoutMs: 500
+      - assertVisible: "(?!.*lots built).* built"
+      - tapOn:
+          text: "Undo"
+          retryTapIfNoChange: false
+          waitToSettleTimeoutMs: 500
       - assertVisible: ${output.lotsBefore}
       # Put the card down again (its chip), if it is still in hand.
       - runFlow:

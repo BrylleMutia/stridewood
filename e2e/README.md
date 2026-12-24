@@ -37,10 +37,10 @@ Pick the smallest tier that proves the change; the full suite is for app-breakin
 
 | Tier | Command | Time (reduced motion) | When |
 |---|---|---|---|
-| One flow | `-Flow <flow>` (or a list) | 20 s–3 min + ~70 s setup | You know which screen changed |
-| Changed | `npm run e2e:changed` | depends on the change, e.g. ~4 min for the pack flows | Picks a PR's flows (`-DryRun`) for the batch test (AGENTS.md §7) |
-| Smoke | `npm run e2e:smoke` | ~4–5 min (4 min 51 s on 2026-12-06, incl. a cold start in `00`) | Shared code (UI kit, runner, a migration) or a quick sanity check |
-| Full | `npm run e2e` | ~18 min | Navigation, store/persistence, root layout, dependencies or config; `-Changed` picks it by itself for those |
+| One flow | `-Flow <flow>` (or a list) | 20 s–3.5 min + ~70 s setup | You know which screen changed |
+| Changed | `npm run e2e:changed` | depends on the change, e.g. ~5 min for the pack flows | Picks a PR's flows (`-DryRun`) for the batch test (AGENTS.md §7) |
+| Smoke | `npm run e2e:smoke` | ~6 min (calculated) | Shared code (UI kit, runner, a migration) or a quick sanity check |
+| Full | `npm run e2e` | ~26 min (calculated) | Navigation, store/persistence, root layout, dependencies or config; `-Changed` picks it by itself for those |
 
 **`-Changed`** collects the files this branch changed since it left `origin/main` (`git diff origin/main...HEAD`), plus uncommitted and untracked files (`-Base <ref>` compares with another ref). It maps each one to flow tags through [`scripts/e2e/flow-map.psd1`](../scripts/e2e/flow-map.psd1), then prints every file with the rule it matched, and every chosen flow with the files that chose it:
 - The first rule whose glob matches wins (`**` crosses folders, `*` doesn't, `{a,b}` is either).
@@ -50,8 +50,8 @@ Pick the smallest tier that proves the change; the full suite is for app-breakin
 - Add a rule when you add a screen or folder; anything under `src/` that no rule names falls back to `smoke`.
 
 **Estimates.** Before starting, every run prints its flows with an estimate each, plus ~70 s of setup (+~45 s when Expo Go restarts). After the run, it prints each flow's actual time next to its estimate, and the total against the estimate.
-- An estimate is the median of that flow's last 5 passing runs in `e2e-artifacts/*/report.xml` since `HistorySince` in `flow-map.psd1`. Older runs timed older flows, so they don't count.
-- Without such runs, the estimate comes from the table below, kept in the same file under `Seconds`: the suite column when several flows run, the alone column for one.
+- An estimate is the median of that flow's last 5 passing runs in `e2e-artifacts/*/report.xml` since `HistorySince` in `flow-map.psd1` (a date, or a date and time). Older runs timed older flows, so they don't count. Only this checkout's runs are read.
+- Without such runs, the estimate comes from the table below, kept in the same file under `Seconds`: the "with other flows" column when several flows run, the "alone" column for one.
 - `-DryRun` prints the selection and the estimate without touching the emulator.
 
 **`-FullMotion`.** When a `motion` flow is selected (`03`, `12`), the runner prints a hint. If the change touched animation (springs, gestures, the pack, pull to refresh), run those flows again with `-FullMotion` to see the real motion. See "Reduced motion" below for why it isn't the default.
@@ -90,28 +90,31 @@ Use **`-FullMotion`** for changes to animation, to see the real thing. With moti
 
 ### How long it takes
 
-Measured 2026-12-05 with reduced motion (#72); the same table is in AGENTS.md §7. Each `npm run e2e` call adds ~70 s before its first flow starts, or ~115 s when it restarts Expo Go (motion mode or checkout changed): medians of 58 and 64 runs since 2026-12-12. **The times of `03`–`05`, `08`–`10`, `13`, `14`, `16` and `17` are from before #248**, which moved their setup to the setup screen; new ones follow from batch test 1 (#243).
+Measured on 2026-12-24 with reduced motion, after #248 (batch test 1, #243); the same table is in AGENTS.md §7. Each `npm run e2e` call adds ~70 s before its first flow starts, or ~115 s when it restarts Expo Go (motion mode or checkout changed): medians of 58 and 64 runs since 2026-12-12.
 
-| Flow | In the suite | Alone, after a reset | Alone, after another flow | Before #71 (full motion) |
-|---|---|---|---|---|
-| `00-reset` | 40 s | 34–63 s (130 s with a cold start) | — | 100–118 s |
-| `11-notifications` | 50 s | 50–53 s | 70 s (resets first) | 35 s |
-| `01-tabs` | 35 s | 45 s | 36 s | 90 s |
-| `12-pull-to-refresh` | 45 s | 48 s | 50 s | 120 s |
-| `02-steps` | 18 s | 20 s | 83 s (resets first) | 41 s |
-| `03-buy-and-open` | 76 s | 77 s | 107 s | 188 s |
-| `04-city-place` | 106 s | 87 s | 87 s | 39 s |
-| `05-persistence` | 78 s | 129 s | 76 s | 55 s |
-| `08-city-top-view` | 43 s | 95 s | 62 s | 33 s |
-| `09-all-packs` | 141 s | 114 s | 116 s | 377–386 s |
-| `10-cities` | 139 s | 163 s | 141–148 s | 188 s |
-| `13-stats` | 100 s | 124 s | 117–131 s | 48 s |
-| `15-pulls` | — | — | 51–53 s (median 162 s before the setup screen, #247) | — |
-| `16-recycle` | 69 s | — | 115 s (scrolls to a card at the end of the City's inventory row) | — |
-| `06-components` | 99 s | 87 s | 101 s | 165 s |
-| `07-onboarding` | 137 s | 127 s | 192 s | 185 s |
-| `17-delete-account` | — | — | 100–139 s (buys a pack when there is no card) | — |
-| **full suite** (`npm run e2e`, 14 flows) | **17 min 42 s** (flows 1,039 s) | | | ~25 min |
+| Flow | With other flows | Alone |
+|---|---|---|
+| `00-reset` | 40 s ¹ | 34–63 s (130 s with a cold start) ¹ |
+| `11-notifications` | 50 s ¹ | 108 s (resets first) |
+| `01-tabs` | 50 s | 45 s ¹ |
+| `12-pull-to-refresh` | 45 s ¹ | 50 s ¹ |
+| `02-steps` | 18 s ¹ | 83 s (resets first) ¹ |
+| `03-buy-and-open` | 87 s | 96 s |
+| `04-city-place` | 85 s | 89 s |
+| `05-persistence` | 133 s | 140 s |
+| `08-city-top-view` | 68 s | — |
+| `09-all-packs` | 132 s | 140 s |
+| `10-cities` | 90 s | 97 s |
+| `13-stats` | 85 s | 91 s |
+| `15-pulls` | 43 s | 51–53 s |
+| `16-recycle` | 75 s | 76 s |
+| `06-components` | 155 s | 157 s ¹ |
+| `07-onboarding` | 205 s | 192 s ¹ |
+| `14-city-expand` | 59 s | 66 s |
+| `17-delete-account` | 90 s | 96 s |
+| **full suite** (`npm run e2e`, 18 flows) | **~26 min**, calculated: the times above plus the setup | |
+
+¹ Not measured on 2026-12-24: the older time, from before that day. `08` has no passing run alone yet; the runner uses 68 s for it. The full suite was last measured on 2026-12-09, with 16 flows: 24 min 18 s.
 
 ## The flows (`e2e/flows/`)
 
@@ -164,6 +167,7 @@ Tags in each flow's header group them by area: `home`, `shop`, `pack`, `city`, `
 - Add `retryTapIfNoChange: false` to any tap that changes game state. Otherwise Maestro may tap again when it thinks nothing happened, and you buy two packs.
 - Give every `waitForAnimationToEnd` a `timeout:` (3000 ms here). Without one it waits ~15 s on any screen that keeps animating. It returns as soon as the screen is still, so a longer timeout costs nothing on calm screens.
 - Taps and swipes on screens that keep animating (tab bar, the pack, the cards, the Shop rows) get `waitToSettleTimeoutMs: 1500`. Maestro 2.12.1 applies it to the wait before the tap ("Tap aimed via settled hierarchy") as well as the one after.
+- A message closes after 4 s, and a tap on its button (Undo) needs ~1.5 s just to aim, whatever the settle limit; the limit only cuts the slow cases. So give both the tap that brings the message up and the one on its button `waitToSettleTimeoutMs: 500`, with at most one quick `assertVisible` between them (`04`, `08`). An `assertNotVisible` there takes ~1 s (#254).
 - Gestures use percentages of the screen. On the Pixel 10 Pro layout, the sealed pack's tear strip is at about 26–36% of the height; once open, the pack has slid down and the strip is at about 36–47%.
 - Flows set `MAESTRO_CLI_NO_ANALYTICS` through the scripts, so Maestro sends no usage analytics.
 

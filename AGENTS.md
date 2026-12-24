@@ -477,18 +477,18 @@ The visual language follows a travel-app reference: **mint background, white rou
 **Don't run the full e2e suite after every small change.** Pick the narrowest check that proves the change works, smallest tier first (dry-run first with `-DryRun` to see the pick and estimate):
 
 1. UI/animation change: only the flows it needs.
-   - **One flow** (or a list): `npm run e2e -- -Flow 03-buy-and-open,09-all-packs`, 20 s–3 min per flow. Or just take a screenshot of the affected screen (`npm run e2e:shot`) and look at it.
-   - **Changed:** `npm run e2e:changed` maps the branch's changed files (`git diff origin/main...HEAD` + uncommitted + untracked) to flow tags through `scripts/e2e/flow-map.psd1`. It prints each file's rule and each chosen flow's reasons; e.g. `PackSession.tsx` alone → `03` + `09`, ~4 min. Its `-DryRun` is the default way to pick what a PR's batch comment lists.
-   - **Smoke:** `npm run e2e:smoke` (`-Smoke` = `-Tags smoke`, flows `00`–`04`), ~4–5 min (4 min 51 s measured 2026-12-06, incl. a cold start in `00`), for shared code or a quick sanity check. `-Tags pack,city` runs every flow with any of those tags.
+   - **One flow** (or a list): `npm run e2e -- -Flow 03-buy-and-open,09-all-packs`, 20 s–3.5 min per flow. Or just take a screenshot of the affected screen (`npm run e2e:shot`) and look at it.
+   - **Changed:** `npm run e2e:changed` maps the branch's changed files (`git diff origin/main...HEAD` + uncommitted + untracked) to flow tags through `scripts/e2e/flow-map.psd1`. It prints each file's rule and each chosen flow's reasons; e.g. `PackSession.tsx` alone → `03` + `09`, ~5 min. Its `-DryRun` is the default way to pick what a PR's batch comment lists.
+   - **Smoke:** `npm run e2e:smoke` (`-Smoke` = `-Tags smoke`, flows `00`–`04`), ~6 min (calculated from the table below), for shared code or a quick sanity check. `-Tags pack,city` runs every flow with any of those tags.
    - When a `motion` flow (`03`, `12`) is picked, the runner prints a hint: after an animation change, run those again with `-FullMotion`.
-2. **Full `npm run e2e` only** (~24 min) for potentially app-breaking changes (navigation/routing, store shape or persistence, root layout, dependency/config changes, gesture-zone changes on the pack) — **or when the user asks.** `-Changed` picks the full suite by itself when such files changed (`ALL` rules in `flow-map.psd1`).
+2. **Full `npm run e2e` only** (~26 min) for potentially app-breaking changes (navigation/routing, store shape or persistence, root layout, dependency/config changes, gesture-zone changes on the pack) — **or when the user asks.** `-Changed` picks the full suite by itself when such files changed (`ALL` rules in `flow-map.psd1`).
 
 If the user says stop, stop the run immediately and make sure no Maestro/runner processes are left.
 
-**Before running any tests, state the estimated runtime of what you're about to run (per flow and total); while a run is going, say how far along it is against that estimate; afterwards report the actual time.** Applies to e2e flows, the full suite, `npm test`, typecheck and lint. `run.ps1` prints the e2e estimate itself before it starts: each flow's median over its last 5 passing runs in `e2e-artifacts/*/report.xml`, else the table below. After the run it prints the actual time next to each estimate, and the median tap time: over 8 s it warns that the emulator may be degraded (every tap ~12 s, so short-lived toasts are gone before their check; #138): cold-boot it and run again before treating failures as app bugs. When a time is off by a lot, update the table **and** `Seconds` in `scripts/e2e/flow-map.psd1` (move `HistorySince` forward when flows change a lot).
+**Before running any tests, state the estimated runtime of what you're about to run (per flow and total); while a run is going, say how far along it is against that estimate; afterwards report the actual time.** Applies to e2e flows, the full suite, `npm test`, typecheck and lint. `run.ps1` prints the e2e estimate itself before it starts: each flow's median over its last 5 passing runs in `e2e-artifacts/*/report.xml`, else the table below. After the run it prints the actual time next to each estimate, and the median tap time: over 8 s it warns that the emulator may be degraded (every tap ~12 s, so short-lived toasts are gone before their check; #138): cold-boot it and run again before treating failures as app bugs. When a time is off by a lot, update the table **and** `Seconds` in `scripts/e2e/flow-map.psd1` (move `HistorySince` forward when flows change a lot; it takes a time too, for a change in the middle of a day).
 
 ### How long it takes (measured)
-Measured on the `Pixel_10_Pro` emulator, Maestro 2.12.1, with `run.ps1`'s default reduced motion (2026-12-05, #72). Each `npm run e2e` call adds ~70 s before its first flow starts (median of 58 runs since 2026-12-12; half of them took 43–82 s), or ~115 s when it has to restart Expo Go (64 runs: the first one after a `-FullMotion` run or the other way round, after another worktree's run, or after the app was restarted by hand). **The times of `03`–`05`, `08`–`10`, `13`, `14`, `16` and `17` are from before #248**, which moved their setup to the setup screen; new ones follow from batch test 1 (#243).
+Measured on the `Pixel_10_Pro` emulator, Maestro 2.12.1, with `run.ps1`'s default reduced motion, on 2026-12-24 after #248 (batch test 1, #243). Each `npm run e2e` call adds ~70 s before its first flow starts (median of 58 runs since 2026-12-12; half of them took 43–82 s), or ~115 s when it has to restart Expo Go (64 runs: the first one after a `-FullMotion` run or the other way round, after another worktree's run, or after the app was restarted by hand).
 
 | Check | Time | | | |
 |---|---|---|---|---|
@@ -496,26 +496,29 @@ Measured on the `Pixel_10_Pro` emulator, Maestro 2.12.1, with `run.ps1`'s defaul
 | `npm run lint` | 24–35 s | | | |
 | `npm test` (426 tests) | 8 s | | | |
 
-| Flow | In the suite | Alone, after a reset | Alone, after another flow | Before #71 (full motion) |
-|---|---|---|---|---|
-| `00-reset` | 40 s | 34–63 s (130 s with a cold start) | — | 100–118 s |
-| `11-notifications` | 50 s | 50–53 s | 70 s (resets first) | 35 s |
-| `01-tabs` | 35 s | 45 s | 36 s | 90 s |
-| `12-pull-to-refresh` | 45 s | 48 s | 50 s | 120 s |
-| `02-steps` | 18 s | 20 s | 83 s (resets first) | 41 s |
-| `03-buy-and-open` | 76 s | 77 s | 107 s | 188 s |
-| `04-city-place` | 106 s | 87 s | 87 s | 39 s |
-| `05-persistence` | 78 s | 129 s | 76 s | 55 s |
-| `08-city-top-view` | 43 s | 95 s | 62 s | 33 s |
-| `09-all-packs` | 141 s | 114 s | 116 s | 377–386 s |
-| `10-cities` | 139 s | 163 s | 141–148 s | 188 s |
-| `13-stats` | 100 s | 124 s | 117–131 s | 48 s |
-| `15-pulls` | — | — | 51–53 s (a reset and 3 packs from the setup screen, #247; median 162 s before) | — |
-| `16-recycle` | 69 s | — | 115 s (scrolls to a card at the end of the City's inventory row) | — |
-| `06-components` | 99 s | 87 s | 157 s (with the foil rewards, #182) | 165 s |
-| `07-onboarding` | 137 s | 127 s | 192 s | 185 s |
-| `17-delete-account` | — | — | 100–139 s (buys a pack when there is no card) | — |
-| **full suite** (`npm run e2e`, 16 flows) | **24 min 18 s** (flows 1,430 s; 2026-12-09, with `14` and `15`; not measured with `16` and `17`) | | | ~25 min |
+| Flow | With other flows | Alone |
+|---|---|---|
+| `00-reset` | 40 s ¹ | 34–63 s (130 s with a cold start) ¹ |
+| `11-notifications` | 50 s ¹ | 108 s (resets first) |
+| `01-tabs` | 50 s | 45 s ¹ |
+| `12-pull-to-refresh` | 45 s ¹ | 50 s ¹ |
+| `02-steps` | 18 s ¹ | 83 s (resets first) ¹ |
+| `03-buy-and-open` | 87 s | 96 s |
+| `04-city-place` | 85 s | 89 s |
+| `05-persistence` | 133 s | 140 s |
+| `08-city-top-view` | 68 s | — |
+| `09-all-packs` | 132 s | 140 s |
+| `10-cities` | 90 s | 97 s |
+| `13-stats` | 85 s | 91 s |
+| `15-pulls` | 43 s | 51–53 s |
+| `16-recycle` | 75 s | 76 s |
+| `06-components` | 155 s | 157 s ¹ |
+| `07-onboarding` | 205 s | 192 s ¹ |
+| `14-city-expand` | 59 s | 66 s |
+| `17-delete-account` | 90 s | 96 s |
+| **full suite** (`npm run e2e`, 18 flows) | **~26 min**, calculated: the times above plus the setup | |
+
+¹ Not measured on 2026-12-24: the older time, from before that day. `08` has no passing run alone yet; the runner uses 68 s for it. The full suite was last measured on 2026-12-09, with 16 flows: 24 min 18 s.
 
 ### E2E setup (Android emulator + Expo Go + Maestro)
 - Emulator: Android Studio AVD `Pixel_10_Pro` (Android 17). Fallback `loro-verification-api35` only if something is incompatible — say so when you switch.

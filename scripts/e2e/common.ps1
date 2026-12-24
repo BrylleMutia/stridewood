@@ -390,13 +390,14 @@ function Select-ChangedFlows($Flows, [string[]]$Files, $Map) {
 }
 
 # Passing times per flow from e2e-artifacts/<yyyyMMdd-HHmmss>/report.xml, newest
-# run first, ignoring runs before $Since (older flows took other times).
+# run first, ignoring runs before $Since, a date with an optional time (older
+# flows took other times).
 function Get-FlowHistory([string]$Since) {
   $history = @{}
   $root = Join-Path $ProjectRoot 'e2e-artifacts'
   if (-not (Test-Path $root)) { return $history }
-  $since = ([datetime]$Since).ToString('yyyyMMdd')
-  $runs = Get-ChildItem $root -Directory | Where-Object { $_.Name -match '^\d{8}-\d{6}$' -and $_.Name.Substring(0, 8) -ge $since } |
+  $since = ([datetime]$Since).ToString('yyyyMMdd-HHmmss')
+  $runs = Get-ChildItem $root -Directory | Where-Object { $_.Name -match '^\d{8}-\d{6}$' -and $_.Name -ge $since } |
     Sort-Object Name -Descending
   foreach ($run in $runs) {
     $report = Join-Path $run.FullName 'report.xml'
