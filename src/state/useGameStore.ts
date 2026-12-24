@@ -144,6 +144,8 @@ interface GameStore extends G.GameData, Settings {
    * null until the page first loads them. Shown offline as last known.
    */
   allTimeStats: PlayerStats | null;
+  /** The user id the data on this phone belongs to; null until the first connect. */
+  accountId: string | null;
   /**
    * Fetches `allTimeStats` (`get_my_stats`). Only the stats page calls it (on
    * open and after a pull), never `connect()`: it scans every day and pack.
@@ -300,6 +302,8 @@ let pushing: Promise<void> | null = null;
 let pushAgain = false;
 /** Bumped when the phone's account changes, so a late push answer can't be credited to the new one. */
 let accountGen = 0;
+/** The `accountGen` that began because the login was lost, not because the account was deleted. */
+let loginLostGen = -1;
 /** Bumped when the stats are wiped (account switch, reset), so an answer already on its way can't bring them back. */
 let statsGen = 0;
 
@@ -658,6 +662,7 @@ export const useGameStore = create<GameStore>()(
           // The next connect registers the token for the new account (the server moves it).
           pushSent: null,
           allTimeStats: null,
+          accountId: null,
           ...extra,
         });
       };
@@ -665,11 +670,12 @@ export const useGameStore = create<GameStore>()(
       /**
        * Back to a first launch, without an account: the intro slides (the route
        * guard follows `onboarded`) and the steps permission step. Settings stay.
-       * No session is left, so the next connect signs in a new anonymous guest.
+       * No session is left, so the next connect signs in a new anonymous guest;
+       * `keepSession` when that guest is already signed in.
        */
-      const startOver = async () => {
+      const startOver = async ({ keepSession = false } = {}) => {
         get().pauseLive();
-        await api.signOutDevice();
+        if (!keepSession) await api.signOutDevice();
         clearAccountData({
           accountEmail: null,
           onboarded: false,
@@ -735,6 +741,7 @@ export const useGameStore = create<GameStore>()(
         pushNews: true,
         pushSent: null,
         allTimeStats: null,
+        accountId: null,
 
         connect: () => {
           connecting ??= (async () => {
@@ -742,6 +749,11 @@ export const useGameStore = create<GameStore>()(
             set({ cloud: 'connecting' });
             try {
               const userId = await api.ensureSession();
+              // Before anything is sent: a login that ended was replaced by a new
+              // guest, who must not get the old account's steps and changes.
+              const owner = get().accountId;
+              if (owner && owner !== userId) throw new BackendError('account_changed');
+              set({ accountId: userId });
               // This phone's push token (new, moved here from another account, or a
               // changed choice) needs only the session, so it goes first: the steps,
               // city queue and download below take seconds, and a failure in any of
@@ -793,6 +805,16 @@ export const useGameStore = create<GameStore>()(
                 toast.info('This account was deleted', {
                   id: 'account-deleted',
                   description: 'You’re starting over as a new guest.',
+                });
+              } else if (reason === 'account_changed') {
+                // Can't repeat: starting over forgets the old account's id.
+                reconnect = true;
+                await startOver({ keepSession: true });
+                loginLostGen = accountGen;
+                toast.info('You’ve been signed out', {
+                  id: 'signed-out',
+                  description: 'Sign in with your email to get your city back.',
+                  duration: 8000,
                 });
               } else {
                 set({ cloud: reason === 'anonymous_disabled' ? 'signin_disabled' : 'offline' });
@@ -896,9 +918,12 @@ export const useGameStore = create<GameStore>()(
         },
         signOut: async () => {
           if (!get().accountEmail) return 'guest';
+          const account = accountGen;
           // Send what's queued (steps, city changes, profile, reads) while the
           // account's session is still here; whatever can't go would be lost.
           if (get().cloud !== 'online') await get().connect();
+          // Connecting found the account or its login gone and started over: signed out already.
+          if (account !== accountGen) return 'ok';
           await flushPendingSteps();
           if (get().profilePending) await pushProfile();
           await pushReads();
@@ -915,8 +940,9 @@ export const useGameStore = create<GameStore>()(
         deleteAccount: async () => {
           const account = accountGen;
           const online = await ensureOnline();
-          // Connecting found it already gone and started over: don't delete the new guest.
-          if (account !== accountGen) return 'ok';
+          // Connecting started over: don't delete the new guest. The account is already
+          // gone, unless only its login was: then it still exists.
+          if (account !== accountGen) return loginLostGen === accountGen ? 'failed' : 'ok';
           if (!online) return 'offline';
           await quietSync();
           // Not `online` meanwhile, so steps walked now aren't sent.

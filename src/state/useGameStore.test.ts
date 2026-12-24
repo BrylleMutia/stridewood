@@ -104,6 +104,7 @@ beforeEach(() => {
     notificationsReadPending: [],
     pushNews: true,
     pushSent: null,
+    accountId: null,
   });
 });
 
@@ -769,6 +770,119 @@ describe('delete account', () => {
 
     expect(mocked.ensureSession).toHaveBeenCalledTimes(2);
     expect(useGameStore.getState().cloud).toBe('offline');
+  });
+});
+
+describe('a login that ended (#216)', () => {
+  const progress = { onboarded: true, displayName: 'Bry', stepsToday: 700, packsOpened: 3 };
+
+  beforeEach(() => {
+    mocked.deleteAccount.mockReset();
+    useToastStore.setState({ toasts: [] });
+    useGameStore.setState({
+      ...progress,
+      accountId: 'user-1',
+      accountEmail: 'bry@example.com',
+      hapticsOn: false,
+      history: { [dayKey(new Date(Date.now() - 86_400_000))]: 4000 },
+      city: [{ itemId: 'lamp-post', x: 5, y: 5 }],
+      pendingCity: [{ cityId: null, op: 'place', itemId: 'bakery', x: 1, y: 1 }],
+      profilePending: true,
+      notificationsReadPending: ['n-1'],
+    });
+  });
+  afterEach(() => useGameStore.getState().pauseLive());
+
+  const expectNothingSent = () => {
+    expect(mocked.syncSteps).not.toHaveBeenCalled();
+    expect(mocked.placeItem).not.toHaveBeenCalled();
+    expect(mocked.updateProfile).not.toHaveBeenCalled();
+    expect(mocked.markNotificationsRead).not.toHaveBeenCalled();
+  };
+
+  it("starts over, and sends the new guest nothing of the old account's", async () => {
+    mocked.ensureSession.mockResolvedValue('guest-2');
+
+    await useGameStore.getState().connect();
+    await flush();
+
+    expectNothingSent();
+    expect(useGameStore.getState()).toMatchObject({
+      accountId: 'guest-2',
+      accountEmail: null,
+      onboarded: false,
+      displayName: initialData().displayName,
+      stepsToday: 0,
+      packsOpened: 0,
+      city: [],
+      pendingCity: [],
+      profilePending: false,
+      notificationsReadPending: [],
+      hapticsOn: false, // a device setting, not account data
+      cloud: 'online',
+    });
+    expect(useGameStore.getState().history).toEqual({});
+    // The new guest stays signed in: signing out would only make another one.
+    expect(mocked.signOutDevice).not.toHaveBeenCalled();
+    expect(mocked.ensureSession).toHaveBeenCalledTimes(2);
+    expect(useToastStore.getState().toasts.map((t) => t.id)).toContain('signed-out');
+  });
+
+  it("keeps everything while the server can't be asked", async () => {
+    mocked.ensureSession.mockRejectedValue(offline());
+
+    await useGameStore.getState().connect();
+
+    expectNothingSent();
+    expect(useGameStore.getState()).toMatchObject({ ...progress, accountId: 'user-1', cloud: 'offline' });
+    expect(useGameStore.getState().pendingCity).toHaveLength(1);
+  });
+
+  it('syncs as before when it is still the same account', async () => {
+    await useGameStore.getState().connect();
+
+    expect(mocked.syncSteps).toHaveBeenCalledWith(dayKey(), 700);
+    expect(mocked.placeItem).toHaveBeenCalledTimes(1);
+    expect(useGameStore.getState()).toMatchObject({ onboarded: true, accountId: 'user-1', cloud: 'online' });
+  });
+
+  it('takes the login it finds on a first launch or after an update, keeping the progress', async () => {
+    useGameStore.setState({ accountId: null });
+
+    await useGameStore.getState().connect();
+
+    expect(mocked.syncSteps).toHaveBeenCalledWith(dayKey(), 700);
+    expect(useGameStore.getState()).toMatchObject({ onboarded: true, accountId: 'user-1' });
+  });
+
+  it('belongs to the next guest after a normal sign-out', async () => {
+    useGameStore.setState({ cloud: 'online', pendingCity: [], profilePending: false, notificationsReadPending: [] });
+    mocked.ensureSession.mockResolvedValue('guest-2');
+
+    await expect(useGameStore.getState().signOut()).resolves.toBe('ok');
+    await flush();
+    await flush();
+
+    expect(useGameStore.getState()).toMatchObject({ accountId: 'guest-2', cloud: 'online' });
+    expect(useToastStore.getState().toasts.map((t) => t.id)).not.toContain('signed-out');
+  });
+
+  it("doesn't sign the new guest out when signing out finds the login gone", async () => {
+    mocked.ensureSession.mockResolvedValue('guest-2');
+
+    await expect(useGameStore.getState().signOut()).resolves.toBe('ok');
+    await flush();
+
+    expect(mocked.signOutDevice).not.toHaveBeenCalled();
+    expectNothingSent();
+  });
+
+  it("doesn't call the account deleted when deleting finds the login gone", async () => {
+    mocked.ensureSession.mockResolvedValue('guest-2');
+
+    await expect(useGameStore.getState().deleteAccount()).resolves.toBe('failed');
+
+    expect(mocked.deleteAccount).not.toHaveBeenCalled();
   });
 });
 
