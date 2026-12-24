@@ -38,7 +38,7 @@ Pick the smallest tier that proves the change; the full suite is for app-breakin
 | Tier | Command | Time (reduced motion) | When |
 |---|---|---|---|
 | One flow | `-Flow <flow>` (or a list) | 20 s–3 min + ~20 s setup | You know which screen changed |
-| Changed | `npm run e2e:changed` | depends on the change, e.g. ~4 min for the pack flows | Default before a PR |
+| Changed | `npm run e2e:changed` | depends on the change, e.g. ~4 min for the pack flows | Picks a PR's flows (`-DryRun`) for the batch test (AGENTS.md §7) |
 | Smoke | `npm run e2e:smoke` | ~4–5 min (4 min 51 s on 2026-12-06, incl. a cold start in `00`) | Shared code (UI kit, runner, a migration) or a quick sanity check |
 | Full | `npm run e2e` | ~18 min | Navigation, store/persistence, root layout, dependencies or config; `-Changed` picks it by itself for those |
 
