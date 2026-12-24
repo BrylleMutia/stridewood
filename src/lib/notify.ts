@@ -171,6 +171,22 @@ export function pushToken(): Promise<string | null> {
 }
 
 /**
+ * Stops expo-notifications from sending this phone's device token to Expo by itself. One
+ * `getExpoPushTokenAsync` turns that on for good (every new token, and at least weekly),
+ * so it has to end when notifications are no longer allowed. The next `pushToken()` asks
+ * anew, which turns it back on.
+ */
+export async function stopTokenUpdates(): Promise<void> {
+  if (!pushSupported()) return;
+  tokenRequest = null;
+  try {
+    await notifications()?.setAutoServerRegistrationEnabledAsync(false);
+  } catch {
+    // The next connect tries again.
+  }
+}
+
+/**
  * Which scheduled ids to cancel before scheduling a new plan: ours only, and not a
  * pending pack-ready reminder that should still fire (see `keepPackReady`).
  */

@@ -9,11 +9,11 @@ import { isAvatarId, type AvatarId } from '../data/avatars';
 import { getListing } from '../data/sets';
 import type { ItemId } from '../data/sets/types';
 import { setHapticsEnabled } from '../lib/haptics';
-import { askPermission, permissionStatus, pushSupported, pushToken } from '../lib/notify';
+import { askPermission, permissionStatus, pushSupported, pushToken, stopTokenUpdates } from '../lib/notify';
 import { setSoundEnabled } from '../lib/sound';
 import type { PackCard } from '../logic/openPack';
 import { packPity, pityOf } from '../logic/pity';
-import { pushPending, pushWanted, type PushSent } from '../logic/push';
+import { pushPending, pushStep, type PushSent } from '../logic/push';
 import { DEFAULT_NOTIFY, type NotifySettings } from '../logic/reminders';
 import * as api from './backend';
 import { BackendError, type BackendReason } from './backend';
@@ -137,6 +137,7 @@ interface GameStore extends G.GameData, Settings {
   /**
    * Persisted: the push token and news choice the server confirmed for this account.
    * Differs from what's wanted → registered again on the next connect (like `profilePending`).
+   * Kept until the server confirms a removal, so a failed one is tried again.
    */
   pushSent: PushSent | null;
   /**
@@ -385,9 +386,10 @@ export const useGameStore = create<GameStore>()(
 
       /**
        * Registers this phone's push token with the news choice when the server doesn't
-       * have exactly that yet. One at a time; a change made meanwhile runs once more.
-       * Offline (or any refusal) leaves it pending for the next connect. Nothing at all
-       * in Expo Go, where there's no token.
+       * have exactly that yet, or removes it while notifications aren't allowed (#268).
+       * One at a time; a change made meanwhile runs once more. Offline (or any refusal)
+       * leaves it pending for the next connect. Nothing at all in Expo Go, where there's
+       * no token.
        */
       const syncPush = (): Promise<void> => {
         if (pushing) {
@@ -397,7 +399,7 @@ export const useGameStore = create<GameStore>()(
         pushing = (async () => {
           do {
             pushAgain = false;
-            await registerPush();
+            await applyPush();
           } while (pushAgain);
         })().finally(() => {
           pushing = null;
@@ -405,11 +407,17 @@ export const useGameStore = create<GameStore>()(
         return pushing;
       };
 
-      const registerPush = async () => {
+      const applyPush = async () => {
         if (!pushSupported()) return;
+        const step = pushStep(await permissionStatus());
+        if (step === 'register') await registerPush();
+        else if (step === 'remove') await removePush();
+      };
+
+      const registerPush = async () => {
         const token = await pushToken();
         if (!token) return;
-        const wanted = pushWanted(token, get().pushNews, await permissionStatus());
+        const wanted: PushSent = { token, news: get().pushNews };
         if (!pushPending(get().pushSent, wanted)) return;
         const gen = accountGen;
         try {
@@ -417,6 +425,21 @@ export const useGameStore = create<GameStore>()(
           if (gen === accountGen) set({ pushSent: wanted });
         } catch (e) {
           if (__DEV__) console.warn('[push] register_push_token failed:', e instanceof BackendError ? e.reason : e);
+          if (e instanceof BackendError && e.reason === 'offline') set({ cloud: 'offline' });
+        }
+      };
+
+      /** Takes this phone's token off the server; `pushSent` knows it, so Expo isn't asked. */
+      const removePush = async () => {
+        await stopTokenUpdates();
+        const token = get().pushSent?.token;
+        if (!token) return;
+        const gen = accountGen;
+        try {
+          await api.unregisterPushToken(token);
+          if (gen === accountGen) set({ pushSent: null });
+        } catch (e) {
+          if (__DEV__) console.warn('[push] unregister_push_token failed:', e instanceof BackendError ? e.reason : e);
           if (e instanceof BackendError && e.reason === 'offline') set({ cloud: 'offline' });
         }
       };
@@ -659,7 +682,8 @@ export const useGameStore = create<GameStore>()(
           notifications: [],
           notificationsReadPending: [],
           packReadyNotified: false,
-          // The next connect registers the token for the new account (the server moves it).
+          // The next connect registers the token for the new account (the server moves it),
+          // if notifications are allowed.
           pushSent: null,
           allTimeStats: null,
           accountId: null,
@@ -754,8 +778,8 @@ export const useGameStore = create<GameStore>()(
               const owner = get().accountId;
               if (owner && owner !== userId) throw new BackendError('account_changed');
               set({ accountId: userId });
-              // This phone's push token (new, moved here from another account, or a
-              // changed choice) needs only the session, so it goes first: the steps,
+              // This phone's push token (new, moved here from another account, a changed
+              // choice, or no longer allowed) needs only the session, so it goes first: the steps,
               // city queue and download below take seconds, and a failure in any of
               // them must not skip it for this open (#44). A registration cut off as
               // `offline` while this connect is still running is overruled by the
@@ -905,6 +929,9 @@ export const useGameStore = create<GameStore>()(
           // carries the account's session, so a step sync, live refresh or
           // queued city change from the guest would land in the account.
           await quietSync();
+          // Last chance to remove a token that isn't allowed any more: only the account
+          // that has it can, and the new one wouldn't move it away by registering it.
+          if (get().pushSent && pushStep(await permissionStatus()) === 'remove') await removePush();
           let saved: string;
           try {
             saved = await api.verifySignInCode(email, code);
@@ -929,9 +956,11 @@ export const useGameStore = create<GameStore>()(
           await pushReads();
           if (hasUnsynced()) return 'unsynced';
           await quietSync();
-          // No more pushes for this account on this phone. Best effort: if it fails,
-          // the new guest's registration moves the token away anyway.
-          const token = get().pushSent?.token ?? (await pushToken());
+          // No more pushes for this account on this phone. Best effort: if it fails, the
+          // new guest's registration moves the token away (if notifications are allowed).
+          // Not known here (never confirmed): ask Expo, but only when that's allowed.
+          const allowed = async () => pushSupported() && pushStep(await permissionStatus()) === 'register';
+          const token = get().pushSent?.token ?? ((await allowed()) ? await pushToken() : null);
           if (token) await api.unregisterPushToken(token).catch(() => {});
           await startOver();
           void get().connect();

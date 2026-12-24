@@ -16,12 +16,18 @@ export interface PushSent {
 export const PUSH_TOKEN_MAX = 200;
 
 /**
- * What to register: news only when the player wants it **and** the phone may show
- * notifications, so the server never sends to a phone that would drop it. Read again
- * on every connect, so allowing notifications later in phone settings takes effect.
+ * What the phone's permission means for the token (#268), decided before Expo is asked
+ * for one. Read again on every connect, so a change in the phone's settings takes effect.
+ * - 'register': allowed.
+ * - 'remove': refused or not asked yet, so no token is requested and none stays on the server.
+ * - 'wait': the check itself failed, which isn't a refusal. Removing could stop news the
+ *   player wants and registering could go against a refusal, so the next connect decides.
  */
-export function pushWanted(token: string, pushNews: boolean, permission: PermissionStatus): PushSent {
-  return { token, news: pushNews && permission === 'granted' };
+export type PushStep = 'register' | 'remove' | 'wait';
+
+export function pushStep(permission: PermissionStatus): PushStep {
+  if (permission === 'unavailable') return 'wait';
+  return permission === 'granted' ? 'register' : 'remove';
 }
 
 /** The server doesn't have this yet (never registered for this account, new token or changed choice). */
