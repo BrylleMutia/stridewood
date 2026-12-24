@@ -102,7 +102,7 @@
   <h3>Game progress</h3>
   <p>Your step goals, Wood, packs, cards and cities, and the messages in the app’s bell and whether you have read them.</p>
   <h3>Push token (Android)</h3>
-  <p>An address for your phone that lets us send news about the game. The app registers it when it goes online, even if notifications are off, but we only send news if you allow notifications and leave “News &amp; updates” on. Walk reminders are planned on your phone and don’t use it.</p>
+  <p>An address for your phone that lets us send news about the game. The app registers it only while notifications are allowed for Stridewood, and we only send news if “News &amp; updates” is on too. Android 12 and older allow notifications from the start. If you turn them off in your phone’s settings, the app removes the token from our server the next time it goes online. Walk reminders are planned on your phone and don’t use it.</p>
   <h3>Pasted codes</h3>
   <p>The app looks at your clipboard only when you tap “Paste code”, and uses only the 6-digit code.</p>
 </section>
@@ -118,8 +118,8 @@
   <ul>
     <li><strong>Supabase</strong> runs our database and login. The data is stored in Seoul, South Korea. <a href="https://supabase.com/privacy">Supabase’s privacy policy</a></li>
     <li><strong>Brevo</strong> delivers the emails with codes. It receives your email address and the email itself, and records whether it was delivered and opened. Its servers are in France and Germany. <a href="https://www.brevo.com/legal/privacypolicy/">Brevo’s privacy policy</a></li>
-    <li><strong>Expo</strong> delivers our news notifications. It receives your push token, a random ID for this installation of the app, and the text of the notification. <a href="https://expo.dev/privacy">Expo’s privacy policy</a></li>
-    <li><strong>Google</strong> (Firebase Cloud Messaging) carries those notifications to Android phones and gives the app an installation ID for that. <a href="https://firebase.google.com/support/privacy">Firebase’s privacy information</a></li>
+    <li><strong>Expo</strong> delivers our news notifications. While notifications are allowed, it receives your push token and a random ID for this installation of the app. It also receives the text of each notification we send you. <a href="https://expo.dev/privacy">Expo’s privacy policy</a></li>
+    <li><strong>Google</strong> (Firebase Cloud Messaging) carries those notifications to Android phones. For that, it gives the app an installation ID when the app first starts, even if notifications are off. <a href="https://firebase.google.com/support/privacy">Firebase’s privacy information</a></li>
     <li><strong>GitHub</strong> hosts this web page and logs the IP addresses of its visitors. This page has no cookies or trackers of ours. <a href="https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement">GitHub’s privacy statement</a></li>
   </ul>
   <p>We don’t share your data with anyone else, unless the law requires it.</p>
