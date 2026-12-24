@@ -75,7 +75,8 @@ Plus Jakarta Sans, always through `AppText` (`weight` + `tone` props; never font
 
 Sizes in use: `text-xs` (12) captions and chips · `text-sm` (14) secondary lines · `text-base` (16) card titles
 and buttons · `text-lg`/`text-xl` (18/20) section headers and tile numbers · 24+ via `AnimatedCounter` for hero
-numbers. **Nothing a player reads is below 12**, and text inputs use 16; where 12 doesn't fit, use a shape
+numbers. `tailwind.config.js` sets them in px, because 1 rem is 14 px here, not 16 (#262): a new size goes there in px too.
+**Nothing a player reads is below 12**, and text inputs use 16; where 12 doesn't fit, use a shape
 (`FootprintShape`) instead of smaller text. Android's font size setting multiplies these, so give a chip a
 `minHeight`, never a `height`, and let labels wrap to 2 lines; put a row's parts under each other when the screen has
 less than 325 dp of width per unit of font scale (`useFitsBeside`); `maxFontSizeMultiplier` only where the container

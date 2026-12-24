@@ -65,9 +65,9 @@ export function WeekRings({ week, testID }: Props) {
                   {met ? (
                     <Feather name="check" size={Math.round(size * 0.38)} color={colors.primary.dark} />
                   ) : today ? (
-                    // Capped: the ring's size is fixed by the row, so larger text would run over it.
-                    <AppText weight="heavy" className="text-xs" maxFontSizeMultiplier={1.1}>
-                      {Math.round((d.steps / d.goal) * 100)}%
+                    // The ring's size is fixed by the row and just holds "99%": no larger text, and no "100%" before the goal.
+                    <AppText weight="heavy" className="text-xs" maxFontSizeMultiplier={1}>
+                      {Math.min(99, Math.round((d.steps / d.goal) * 100))}%
                     </AppText>
                   ) : null}
                 </ProgressRing>

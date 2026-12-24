@@ -10,6 +10,7 @@ import {
 } from '../../logic/reminders';
 import { AppText } from '../ui/AppText';
 import { Tap } from '../ui/Tap';
+import { useFitsBeside } from '../ui/useFitsBeside';
 
 type Time = { h: number; m: number };
 
@@ -26,6 +27,7 @@ const asDate = (t: Time) => new Date(2000, 0, 1, t.h, t.m);
  * When the daily walk reminder comes: three presets or an exact time. "Custom…" opens
  * the phone's own time picker (a dialog on Android, a wheel under the chips on iOS) and
  * then shows the picked time. A picked time that equals a preset lights that chip.
+ * Two rows of two on a narrow phone or with large text, where "12:30 PM" would be cut off.
  */
 export function ReminderTimeChips({
   time,
@@ -37,6 +39,7 @@ export function ReminderTimeChips({
   onChange: (next: { time: Time; preset: ReminderPreset }) => void;
 }) {
   const [iosPicker, setIosPicker] = useState(false);
+  const beside = useFitsBeside();
 
   const picked = (event: DateTimePickerEvent, date?: Date) => {
     if (event.type !== 'set' || !date) return;
@@ -57,7 +60,7 @@ export function ReminderTimeChips({
 
   return (
     <View>
-      <View className="flex-row" style={{ gap: 8 }}>
+      <View className="flex-row flex-wrap" style={{ gap: 8 }}>
         {CHIPS.map(({ preset: p, label }) => {
           const on = p === preset;
           const sub =
@@ -67,7 +70,7 @@ export function ReminderTimeChips({
               key={p}
               onPress={() => choose(p)}
               haptics="tick"
-              style={{ flex: 1 }}
+              style={beside ? { flex: 1 } : { flexGrow: 1, flexBasis: '40%' }}
               testID={`notify-time-${p}`}
               accessibilityLabel={p === 'custom' ? `Custom time, ${sub}` : `${label}, ${sub}`}
               selected={on}

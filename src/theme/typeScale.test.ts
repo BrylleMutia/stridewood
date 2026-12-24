@@ -6,6 +6,12 @@ const fs = require('fs') as {
   readFileSync(path: string, encoding: 'utf8'): string;
   statSync(path: string): { isDirectory(): boolean };
 };
+// eslint-disable-next-line @typescript-eslint/no-require-imports
+const resolveConfig = require('tailwindcss/resolveConfig') as (config: unknown) => {
+  theme: { fontSize: Record<string, [string, unknown]>; lineHeight: Record<string, string> };
+};
+// eslint-disable-next-line @typescript-eslint/no-require-imports
+const tailwindConfig: unknown = require('../../tailwind.config.js');
 
 /**
  * DESIGN.md §3: nothing a player reads is below 12 px. Thirteen labels at 9–11 px had
@@ -25,6 +31,21 @@ function files(dir: string): string[] {
 
 const tooSmall = (text: string) => [...text.matchAll(SIZE)].filter((m) => Number(m[1] ?? m[2] ?? m[3]) < MIN_PX).map((m) => m[0]);
 
+/** Tailwind's named sizes and line heights (`text-xs`, `leading-5`), as written in a source file. */
+const NAMED = /\b(text|leading)-(xs|sm|base|lg|\d?xl|\d+)\b/g;
+
+/**
+ * Named classes that aren't set in px, or draw text below the minimum. NativeWind counts
+ * 1 rem as 14 px, so Tailwind's own `text-xs` (0.75rem) is 10.5 px on a phone (#262).
+ */
+function badNamed(text: string, { fontSize, lineHeight }: ReturnType<typeof resolveConfig>['theme']) {
+  return [...text.matchAll(NAMED)].flatMap(([name, kind, key]) => {
+    const size = kind === 'text' ? fontSize[key]?.[0] : lineHeight[key];
+    const px = /^([\d.]+)px$/.exec(size ?? '');
+    return px && Number(px[1]) >= MIN_PX ? [] : [`${name} (${size})`];
+  });
+}
+
 it('finds small sizes in classes and styles', () => {
   expect(tooSmall('className="text-[10px] mt-1" style={{ fontSize: 11, color }} style={{ fontSize: 9 }}')).toEqual([
     'text-[10px]',
@@ -37,5 +58,21 @@ it('finds small sizes in classes and styles', () => {
 
 it('no text a player reads is below 12 px', () => {
   const bad = files('src').flatMap((path) => tooSmall(fs.readFileSync(path, 'utf8')).map((m) => `${path}: ${m}`));
+  expect(bad).toEqual([]);
+});
+
+it('finds named sizes that are small or in rem', () => {
+  const { theme } = resolveConfig({ content: [] });
+  expect(badNamed('className="text-xs leading-5 text-center text-ink-soft"', theme)).toEqual([
+    'text-xs (0.75rem)',
+    'leading-5 (1.25rem)',
+  ]);
+  const px = { fontSize: { xs: ['11px', {}], sm: ['14px', {}] }, lineHeight: {} } as unknown as typeof theme;
+  expect(badNamed('text-xs text-sm', px)).toEqual(['text-xs (11px)']);
+});
+
+it('every named text size in use is set in px and at least 12', () => {
+  const { theme } = resolveConfig(tailwindConfig);
+  const bad = files('src').flatMap((path) => badNamed(fs.readFileSync(path, 'utf8'), theme).map((m) => `${path}: ${m}`));
   expect(bad).toEqual([]);
 });
