@@ -48,6 +48,12 @@
           }
         }
       ],
+      [
+        "./plugins/withHealthPrivacyLink",
+        {
+          "url": "https://bryllemutia.github.io/stridewood/privacy/"
+        }
+      ],
       "react-native-health-connect",
       [
         "expo-audio",
