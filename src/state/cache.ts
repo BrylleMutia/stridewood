@@ -33,7 +33,7 @@ import { sanitizePlayerStats, type PlayerStats } from './statsState';
  * step for the old version in `migrateCache` (renames, unit changes, …) before
  * the final sanitize pass.
  */
-export const CACHE_VERSION = 15;
+export const CACHE_VERSION = 16;
 
 /** Everything the store writes to disk. */
 export interface CachedData extends GameData {
@@ -73,6 +73,11 @@ export interface CachedData extends GameData {
   pushSent: PushSent | null;
   /** The last `get_my_stats()` answer (stats page, All time); null until the page first loads it. */
   allTimeStats: PlayerStats | null;
+  /**
+   * The user id all of this belongs to, so it's never sent to another account
+   * (#216); null until the first connect.
+   */
+  accountId: string | null;
 }
 
 type Raw = Record<string, unknown>;
@@ -244,6 +249,7 @@ export function sanitizeCache(raw: unknown, today?: string): CachedData {
     pushSent: sanitizePushSent(r.pushSent),
     allTimeStats: sanitizePlayerStats(r.allTimeStats),
     pity: pityBySet(r.pity),
+    accountId: isId(r.accountId) ? r.accountId : null,
   };
 }
 
@@ -285,6 +291,7 @@ export function toCache(s: CachedData): CachedData {
     pushSent: s.pushSent,
     allTimeStats: s.allTimeStats,
     pity: s.pity,
+    accountId: s.accountId,
   };
 }
 
@@ -331,6 +338,9 @@ export function toCache(s: CachedData): CachedData {
  * - 15: the Legendary meter (server migration `pack_pity`, #121): adds `pity`
  *   per set, empty (every set at zero) until the next sync brings the server's
  *   counts.
+ * - 16: whose data this is (#216): adds `accountId`, null for older caches, so
+ *   the next connect takes the login it finds and the progress stays. Sanitize
+ *   fills it in.
  *   Current shape, `CachedData`.
  */
 export function migrateCache(persisted: unknown, fromVersion: number, today?: string): CachedData {

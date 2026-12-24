@@ -41,6 +41,7 @@ describe('sanitizeCache', () => {
         pushNews: true,
         pushSent: null,
         allTimeStats: null,
+        accountId: null,
       });
     }
   });
@@ -101,6 +102,7 @@ describe('sanitizeCache', () => {
       pushNews: false,
       pushSent: { token: 'ExponentPushToken[abc]', news: false },
       allTimeStats: ALL_TIME,
+      accountId: HOME,
     };
     expect(sanitizeCache(good, TODAY)).toEqual(good);
   });
@@ -274,7 +276,7 @@ describe('migrateCache', () => {
       cityTiles: { [HARBOR]: [{ itemId: 'bakery', x: 0, y: 0 }] },
     };
     const out = migrateCache(v13, 13, TODAY);
-    expect(CACHE_VERSION).toBe(15);
+    expect(CACHE_VERSION).toBe(16);
     expect(out.cities.map((c) => [c.bounds, c.expansions])).toEqual([
       [{ x: 0, y: 0, w: 16, h: 16 }, 0],
       [{ x: 0, y: 0, w: 16, h: 16 }, 0],
@@ -290,6 +292,13 @@ describe('migrateCache', () => {
     expect(out).not.toHaveProperty('cloud');
     expect(out).not.toHaveProperty('hydrated');
     expect(CACHE_VERSION).toBeGreaterThan(0);
+  });
+
+  it("doesn't know whose data a v15 cache is, and keeps all of it (#216)", () => {
+    const v15 = { ...initialData(TODAY), stepsToday: 700, packsOpened: 3, onboarded: true };
+    expect(migrateCache(v15, 15, TODAY)).toMatchObject({ accountId: null, stepsToday: 700, packsOpened: 3, onboarded: true });
+    expect(sanitizeCache({ ...v15, accountId: HOME }, TODAY).accountId).toBe(HOME);
+    expect(sanitizeCache({ ...v15, accountId: 'nobody' }, TODAY).accountId).toBeNull();
   });
 
   it('marks players from before onboarding existed (v0, v1) as onboarded', () => {
