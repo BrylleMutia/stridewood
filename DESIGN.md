@@ -143,7 +143,7 @@ Reuse the kit (`src/components/ui/`) before making anything new; new shared UI g
 | Anything tappable | `Tap` (or a kit button on it) | Press spring, soft release (one small settle), haptic. Display-only cards are a plain `View`, never a `Tap` with no action |
 | The main action | `PillButton` (filled) | **One per screen.** Secondary: `PillButton variant="outline"` or `TextButton`; Wood costs via `price` |
 | Section title + right side | `SectionHeader` | `action` for a link, or `right` for a status chip (e.g. Home's streak) |
-| Stats side by side | `StatTile` | Soft tint, white icon chip, number + unit on one line, `soft` label. On the page, not inside a card |
+| Stats side by side | `StatTile` | Soft tint, white icon chip, number + unit on one line (the unit wraps with large text), `soft` label. On the page, not inside a card. An estimated number gets a small `soft` "≈" in front and is read out as "About …" |
 | Wood balance | `WoodPill` | Tappable with `onPress`; `canBuy` adds the shopping-bag cue |
 | Progress to a goal | `ProgressRing` | Track `primary.soft`, arc `primary` (`primary.dark` when met). The daily goal's ring (`GoalRing`: Home's steps card and the goal popup) alone uses `laps`: a `primary.dark` to `primary.light` gradient whose second lap overlaps past the goal |
 | Animated numbers | `AnimatedCounter` | Odometer for balances and totals |
