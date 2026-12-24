@@ -233,8 +233,8 @@ function PackHeader({ pack, index, now, showSet }: { pack: PulledPack; index: nu
       accessibilityRole="header"
       accessibilityLabel={packLabel(pack, now, showSet)}
       testID={`pull-pack-${index}`}
-      className="flex-row items-center justify-between pt-3 pb-1"
-      style={{ gap: 12 }}
+      className="flex-row flex-wrap items-center justify-between pt-3 pb-1"
+      style={{ columnGap: 12 }}
     >
       <AppText weight="strong" className="text-sm" numberOfLines={1}>
         {when.date}, {when.time}

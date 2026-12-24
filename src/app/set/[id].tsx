@@ -48,6 +48,8 @@ const BACK_TOP = 18;
 const BACK_PINNED_TOP = 8;
 /** The drop rates tooltip's width at the normal font size; it grows with the text, up to the page's margins. */
 const ODDS_WIDTH = 260;
+/** An item tile: "Uncommon · 6.8%" fits on one line at the normal font size. */
+const TILE_W = 132;
 const FOIL_PCT = pctLabel(FOIL_CHANCE);
 const FOIL_PAY = `Foils pay ${FOIL_WOOD.common} to ${FOIL_WOOD.legendary} Wood`;
 
@@ -370,7 +372,7 @@ function ItemTile({ item, owned, poolSize }: { item: ItemDef; owned: Owned | und
   return (
     <View
       className="bg-card rounded-tile"
-      style={[cardShadow, { width: 128 }]}
+      style={[cardShadow, { width: TILE_W }]}
       accessible
       accessibilityLabel={ownedA11yLabel(item, owned)}
       testID={`set-item-${item.id}`}
@@ -382,8 +384,8 @@ function ItemTile({ item, owned, poolSize }: { item: ItemDef; owned: Owned | und
         className="rounded-t-tile overflow-hidden"
         style={{ height: 112, backgroundColor: badge ? c.light + '66' : colors.line }}
       >
-        <Canvas style={{ width: 128, height: 112, opacity: badge ? 1 : 0.4 }}>
-          <ItemArt id={item.id} x={6} y={6} width={116} height={100} />
+        <Canvas style={{ width: TILE_W, height: 112, opacity: badge ? 1 : 0.4 }}>
+          <ItemArt id={item.id} x={8} y={6} width={116} height={100} />
         </Canvas>
         {badge ? (
           <View className="absolute top-2 right-2 bg-primary rounded-full pl-1 pr-1.5 py-0.5 flex-row items-center">
@@ -411,7 +413,7 @@ function ItemTile({ item, owned, poolSize }: { item: ItemDef; owned: Owned | und
         </AppText>
         <View className="flex-row items-center mt-0.5">
           <View className="w-2 h-2 rounded-full mr-1" style={{ backgroundColor: c.dark }} />
-          {/* Capped: the tile is 128 wide, and past this "Uncommon" breaks mid-word. */}
+          {/* Capped: the tile's width is fixed, and past this "Uncommon" breaks mid-word. */}
           <AppText tone="soft" className="text-xs flex-1" maxFontSizeMultiplier={1.5}>
             {RARITY_LABEL[item.rarity]} · {chance < 1 ? chance.toFixed(1) : Math.round(chance)}%
           </AppText>

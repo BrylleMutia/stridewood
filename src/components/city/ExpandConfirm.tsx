@@ -18,8 +18,14 @@ import {
 import { REDUCE_MOTION, SPRING } from '../../theme/motion';
 import { colors } from '../../theme/tokens';
 
-/** Fixed so the map can frame the lawn above it before the card has laid out. */
-export const EXPAND_CARD_HEIGHT = 168;
+/**
+ * About how tall the card is, so the map can frame the lawn above it before the card has laid
+ * out. Its text grows with the font size; `beside` false means the side chips take two rows.
+ */
+export function expandCardHeight(fontScale: number, beside: boolean): number {
+  const chipLine = 16 * fontScale;
+  return 112 + 40 * fontScale + chipLine + (beside ? 0 : 23 + chipLine);
+}
 
 // On the isometric map, north is the back-right edge, east front-right, south front-left, west back-left.
 const SIDES: Record<CitySide, { label: string; icon: React.ComponentProps<typeof Feather>['name'] }> = {
@@ -74,7 +80,7 @@ export function ExpandConfirm({
 
   return (
     <Animated.View style={rise}>
-      <Card className="px-4 pt-3.5" style={{ height: EXPAND_CARD_HEIGHT }} testID="city-expand-confirm">
+      <Card className="px-4 pt-3.5 pb-2.5" testID="city-expand-confirm">
         <View className="flex-row items-center">
           <AppText weight="strong" className="text-base flex-1">
             Buy land
@@ -91,7 +97,7 @@ export function ExpandConfirm({
               : 'Tap a strip on the map, or pick a side:'}
         </AppText>
 
-        <View className="flex-row mt-2.5" style={{ gap: 8 }}>
+        <View className="flex-row flex-wrap mt-2.5" style={{ gap: 8 }}>
           {sides.map((side) => {
             const on = side === picked;
             return (
@@ -102,7 +108,7 @@ export function ExpandConfirm({
                 testID={`city-expand-side-${side}`}
                 accessibilityLabel={`${SIDES[side].label} side`}
                 selected={on}
-                className={`flex-row items-center rounded-chip px-3 py-1.5 border-2 ${on ? 'bg-primary-soft border-primary' : 'bg-card border-line'}`}
+                className={`flex-row items-center rounded-chip px-2.5 py-1.5 border-2 ${on ? 'bg-primary-soft border-primary' : 'bg-card border-line'}`}
               >
                 <Feather name={SIDES[side].icon} size={13} color={on ? colors.primary.dark : colors.ink.soft} />
                 <AppText weight="strong" tone={on ? 'primary' : 'soft'} className="text-xs ml-1">

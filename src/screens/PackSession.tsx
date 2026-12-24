@@ -110,7 +110,7 @@ const TEAR_HINT_DELAY_MS = 5000;
 const CONFETTI = [colors.primary.DEFAULT, colors.accent.DEFAULT, colors.sky.DEFAULT, colors.butter.deep, colors.petal.deep];
 
 /** Height of the summary's text and buttons above the safe area, and of its foil bonus line. */
-const SUMMARY_SPACE = 260;
+const SUMMARY_SPACE = 270;
 const FOIL_LINE_SPACE = 20;
 /** Extra air above a lone "Go to my city", so the meter doesn't crowd it. */
 const LONE_BUTTON_SPACE = 30;
