@@ -40,7 +40,7 @@ import {
   stepsForWood,
   type Owned,
 } from '../../state/gameLogic';
-import { useGameStore } from '../../state/useGameStore';
+import { useScreenStore } from '../../state/useScreenStore';
 import { cardShadow, colors } from '../../theme/tokens';
 
 /** The back button's distance below the status bar: on the picture at rest, and where it stops while scrolling. */
@@ -60,14 +60,15 @@ export default function SetDetailScreen() {
   const insets = useSafeAreaInsets();
   const { width, fontScale } = useWindowDimensions();
   const priceBeside = useFitsBeside();
-  const balance = useGameStore((s) => s.balance);
-  const collection = useGameStore((s) => s.collection);
+  // The pack screen covers this page next: a purchase must not re-render it first (#231).
+  const [buying, setBuying] = useState(false);
+  const balance = useScreenStore((s) => s.balance, buying);
+  const collection = useScreenStore((s) => s.collection, buying);
   const collected = listing?.set ? collectedCount({ collection }, listing.set) : 0;
   const badge = listing?.set ? setBadge({ collection }, listing.set) : null;
-  const pity = pityOf(useGameStore((s) => s.pity), id);
-  const buyPack = useGameStore((s) => s.buyPack);
-  const cloud = useGameStore((s) => s.cloud);
-  const [buying, setBuying] = useState(false);
+  const pity = pityOf(useScreenStore((s) => s.pity, buying), id);
+  const buyPack = useScreenStore((s) => s.buyPack);
+  const cloud = useScreenStore((s) => s.cloud, buying);
   const [showOdds, setShowOdds] = useState(false);
   const [expanded, setExpanded] = useState(false);
   // Stable, so the popover's back-button listener isn't re-added on every render.

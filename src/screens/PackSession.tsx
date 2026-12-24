@@ -49,6 +49,7 @@ import { sound } from '../lib/sound';
 import { PAYOUT_DELAY_MS } from '../logic/foilPayout';
 import { foilSummary, revealA11yLabel, type FoilsShown } from '../logic/foilReveal';
 import { rarityFlags, type PackCard } from '../logic/openPack';
+import { packSounds } from '../logic/packSounds';
 import { nextPackGuarantee } from '../logic/pity';
 import { FOIL_FX, REVEAL_FX, foilBeatAt, teaseFor, trembleAt } from '../logic/revealFx';
 import type { PackNews } from '../state/gameLogic';
@@ -250,11 +251,6 @@ export const PackSession = memo(function PackSession({
     [burst, burstTier, persist, foil, tease, teaseTier, fxClock],
   );
 
-  // The chimes load with the pack screen, so the first reveal plays on time.
-  useEffect(() => {
-    sound.preload();
-  }, []);
-
   // The reveal effects' clock (only while something moves on its own: see
   // RevealFx) and the stack's faint wobble while a legendary waits underneath.
   useFrameCallback((frame) => {
@@ -340,10 +336,7 @@ export const PackSession = memo(function PackSession({
   );
   useEffect(() => {
     if (!packShown) return;
-    const paying = new Set(cards.filter((c) => c.foilWood > 0).map((c) => c.rarity));
-    // A finished foil set pays its prize with the jackpot (FoilSetUnlockedModal).
-    if (news?.foil.reward) paying.add('legendary');
-    sound.preparePayout(paying);
+    return sound.preparePack(packSounds(cards, { completed: news?.completed, foilReward: !!news?.foil.reward }));
   }, [packShown, cards, news]);
 
   useEffect(() => {

@@ -48,6 +48,7 @@ import {
 } from '../../state/gameLogic';
 import { expandErrorMessage } from '../../state/messages';
 import { useGameStore } from '../../state/useGameStore';
+import { useScreenStore } from '../../state/useScreenStore';
 import { LAYOUT, riseIn } from '../../theme/motion';
 import { cardShadow, colors } from '../../theme/tokens';
 
@@ -126,21 +127,21 @@ export default function CityScreen() {
   const map = useRef<CityMapHandle>(null);
   // City and inventory only: step syncs and other store changes don't touch
   // this screen (the Skia map is its most expensive render).
-  const state = useGameStore(
+  const state = useScreenStore(
     useShallow((s) => ({ city: s.city, collection: s.collection, placedElsewhere: s.placedElsewhere })),
   );
-  const cityName = useGameStore((s) => cityDisplayName(s.cities, activeCityOf(s), s.displayName));
-  const activeCity = useGameStore(activeCityOf);
+  const cityName = useScreenStore((s) => cityDisplayName(s.cities, activeCityOf(s), s.displayName));
+  const activeCity = useScreenStore(activeCityOf);
   // The same object until the lawn changes (it lives on the city summary).
-  const bounds = useGameStore(boundsOf);
-  const removeAt = useGameStore((s) => s.removeAt);
-  const hintSeen = useGameStore((s) => s.cityHintSeen);
-  const markCityHintSeen = useGameStore((s) => s.markCityHintSeen);
+  const bounds = useScreenStore(boundsOf);
+  const removeAt = useScreenStore((s) => s.removeAt);
+  const hintSeen = useScreenStore((s) => s.cityHintSeen);
+  const markCityHintSeen = useScreenStore((s) => s.markCityHintSeen);
   const [sel, setSel] = useState<Selection>(null);
   const [view, setView] = useState<'iso' | 'top'>('iso');
   // Read live: another phone may build there, or tiles may arrive, while the
   // ghost is up. As a string, so the selector's result compares by value.
-  const placingKey = useGameStore((s) => JSON.stringify(ghostOf(s, sel)));
+  const placingKey = useScreenStore((s) => JSON.stringify(ghostOf(s, sel)));
   const placing = useMemo(() => JSON.parse(placingKey) as GhostPlan | null, [placingKey]);
   const hint =
     placing && sel?.kind === 'item' ? ghostHint(isPath(sel.itemId) ? 'path' : 'building', placing, !!sel.end) : null;
@@ -154,9 +155,9 @@ export default function CityScreen() {
   const [buyingLand, setBuyingLand] = useState(false);
   const [woodShown, setWoodShown] = useState(false);
   const sides = useMemo(() => expandableSides({ bounds }), [bounds]);
-  const expansions = useGameStore((s) => s.cities.find((c) => c.id === activeCityOf(s))?.expansions ?? 0);
+  const expansions = useScreenStore((s) => s.cities.find((c) => c.id === activeCityOf(s))?.expansions ?? 0);
   // Only while expanding: the balance changes on every step sync.
-  const balance = useGameStore((s) => (expand || woodShown ? s.balance : 0));
+  const balance = useScreenStore((s) => (expand || woodShown ? s.balance : 0));
   const inventoryScroll = useRef<ScrollViewInstance>(null);
   /** From "Go to my city" after a pack: the pack's best building, ready to place. */
   const { focus } = useLocalSearchParams<{ focus?: string }>();

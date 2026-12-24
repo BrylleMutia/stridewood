@@ -24,6 +24,7 @@ import { levelProgress } from '../../logic/stats';
 import { foilCount, foilsOwned, isFoilComplete, spareTotal, streak, uniqueOwned } from '../../state/gameLogic';
 import { DELETE_ACCOUNT_ERRORS } from '../../state/messages';
 import { useGameStore } from '../../state/useGameStore';
+import { useScreenStore } from '../../state/useScreenStore';
 import { cardShadow, colors } from '../../theme/tokens';
 
 const CLOUD_LABEL = {
@@ -41,7 +42,7 @@ const GOAL_STEP = 500;
 export default function ProfileScreen() {
   // A shallow-compared slice of what Profile shows (pendingCity as a count,
   // so a new queue array with the same length doesn't re-render).
-  const s = useGameStore(
+  const s = useScreenStore(
     useShallow((st) => ({
       dateKey: st.dateKey,
       stepsToday: st.stepsToday,
@@ -70,7 +71,7 @@ export default function ProfileScreen() {
       refreshAll: st.refreshAll,
     })),
   );
-  const spares = useGameStore(spareTotal);
+  const spares = useScreenStore(spareTotal);
   const { width, fontScale } = useWindowDimensions();
   const largeText = fontScale > 1;
   // Measured, as on Home: `width - 48` is a few dp narrower than the page's real content, which

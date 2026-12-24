@@ -25,7 +25,7 @@ import { SET_LISTINGS, type SetListing } from '../../data/sets';
 import { openStepSettings } from '../../lib/healthSteps';
 import { recentDays, streak } from '../../state/gameLogic';
 import { unreadCount } from '../../state/notifications';
-import { useGameStore } from '../../state/useGameStore';
+import { useScreenStore } from '../../state/useScreenStore';
 import { colors } from '../../theme/tokens';
 
 // Rough averages, good enough for a friendly dashboard.
@@ -40,7 +40,7 @@ export default function HomeScreen() {
   // Only the fields this screen shows: a narrow, shallow-compared slice means
   // a change elsewhere in the store (city, collection, cloud status) doesn't
   // re-render Home.
-  const s = useGameStore(
+  const s = useScreenStore(
     useShallow((st) => ({
       dateKey: st.dateKey,
       stepsToday: st.stepsToday,
