@@ -41,9 +41,25 @@ const MAX_TOASTS = 6;
 interface ToastState {
   /** Newest first. */
   toasts: ToastData[];
+  /** The stack is spread out for reading; its toasts pause until it's stacked again. */
+  fanned: boolean;
 }
 
-export const useToastStore = create<ToastState>(() => ({ toasts: [] }));
+export const useToastStore = create<ToastState>(() => ({ toasts: [], fanned: false }));
+
+/**
+ * Fewer than two open toasts have nothing to fan out. Every change that can
+ * close one goes through this, or the next pair would start fanned out and
+ * never close by itself.
+ */
+function settled(toasts: ToastData[], fanned: boolean): ToastState {
+  return { toasts, fanned: fanned && toasts.filter((t) => !t.closing).length > 1 };
+}
+
+/** A tap on a toast: fans the stack out, or stacks it again. */
+export function toggleFan() {
+  useToastStore.setState(({ toasts, fanned }) => settled(toasts, !fanned));
+}
 
 let counter = 0;
 
@@ -74,9 +90,12 @@ function show(type: ToastType, title: string, options: ToastOptions = {}): strin
 
 /** Starts the exit animation (the Toaster removes it when the animation ends). */
 export function dismissToast(id?: string) {
-  useToastStore.setState(({ toasts }) => ({
-    toasts: toasts.map((t) => (id === undefined || t.id === id ? { ...t, closing: true } : t)),
-  }));
+  useToastStore.setState(({ toasts, fanned }) =>
+    settled(
+      toasts.map((t) => (id === undefined || t.id === id ? { ...t, closing: true } : t)),
+      fanned,
+    ),
+  );
 }
 
 /**
@@ -85,9 +104,12 @@ export function dismissToast(id?: string) {
  * the same id meanwhile.
  */
 export function removeToast(id: string, version: number) {
-  useToastStore.setState(({ toasts }) => ({
-    toasts: toasts.filter((t) => t.id !== id || t.version !== version),
-  }));
+  useToastStore.setState(({ toasts, fanned }) =>
+    settled(
+      toasts.filter((t) => t.id !== id || t.version !== version),
+      fanned,
+    ),
+  );
 }
 
 type Message<T> = string | ((value: T) => string);
