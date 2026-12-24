@@ -1,18 +1,32 @@
 appId: host.exp.exponent
 tags:
   - city
+  - setup
 ---
 # Top-down editing view: move the object at lot 7,7 with the Move button three
 # lots to the right, move it back, then back to 3D. It needs an object at 7,7:
-# 04 builds one there in the suite, and ensure-built does on an empty city.
-# Moving it back leaves the city as it was, so the flow can run again.
+# `built=1` builds there first, and `fresh` makes sure that lot is free. Two packs,
+# so there is nearly always a path card for the line at the end.
 # Press-and-hold drag isn't reliable in Maestro; it is checked by hand (see
 # e2e/README.md).
 # Points are screen percentages of the top view on the Pixel_10_Pro emulator:
 # lot (7,7) centre ≈ 47%, 47%; three lots to the right ≈ 63%, 47%. The object
 # may cover up to 3×2 lots from (7,7); (10,7) leaves room for all of them.
 - runFlow: shared/ensure-open.yaml
-- runFlow: shared/ensure-built.yaml
+- runFlow:
+    file: shared/setup.yaml
+    env:
+      RECIPE: fresh packs=cozy-downtown,cozy-downtown built=1
+- tapOn:
+    id: tab-city
+    waitToSettleTimeoutMs: 1500
+# A card an earlier flow picked stays picked when the new packs hold it too: put
+# it down (its "N left to place" chip).
+- runFlow:
+    when:
+      visible: ".* left to place"
+    commands:
+      - tapOn: ".* left to place"
 - assertVisible: "[1-6] of 256 lots built"
 # The top view frames the lawn from where the camera is: centre it first.
 - tapOn:

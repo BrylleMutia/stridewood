@@ -112,7 +112,9 @@
   # e2e-artifacts/*/report.xml since HistorySince: @(in the suite, alone).
   # 'Alone' is the slower of the two "alone" columns. Copied from the table in
   # AGENTS.md section 7: update both together.
-  HistorySince = '2026-12-05'
+  # 2026-12-25: #248 moved ten flows to the setup screen. Their rows below are
+  # from before that, until batch test 1 (#243) gives new times.
+  HistorySince = '2026-12-25'
   Seconds = @{
     '00-reset'           = @(40, 63)
     '11-notifications'   = @(50, 70)
@@ -134,7 +136,9 @@
     '17-delete-account'  = @(130, 140)
   }
 
-  # Added to every run: emulator check, Metro, Expo Go (AGENTS.md section 7).
-  SetupSeconds   = 20
-  RestartSeconds = 60
+  # Added to every run: from the start of the guest check to the first flow, and
+  # what an Expo Go restart adds. Medians of 122 runs since 2026-12-12 (AGENTS.md
+  # section 7).
+  SetupSeconds   = 70
+  RestartSeconds = 45
 }

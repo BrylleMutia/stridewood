@@ -1,8 +1,9 @@
 # Suite settings. Only the flows at this level run as tests; shared/ holds
-# sub-flows they call. Every flow sets up the state it needs (shared/ensure-*),
-# so each also runs alone; this order keeps that setup cheap: each flow mostly
-# finds what it needs left by the one before. Flows carry area tags in their
-# headers (smoke, home, shop, pack, city, ...) for running a group of them.
+# sub-flows they call. Every flow sets up the state it needs (shared/setup), so
+# each also runs alone. The order matters for the flows that use the player they
+# find: 11 and 02 need a fresh one (00), and 03 opens a pack with the Wood 02
+# walked for. Flows carry area tags in their headers (smoke, home, shop, pack,
+# city, ...) for running a group of them.
 executionOrder:
   continueOnFailure: false
   flowsOrder:

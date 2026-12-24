@@ -37,7 +37,7 @@ Pick the smallest tier that proves the change; the full suite is for app-breakin
 
 | Tier | Command | Time (reduced motion) | When |
 |---|---|---|---|
-| One flow | `-Flow <flow>` (or a list) | 20 s–3 min + ~20 s setup | You know which screen changed |
+| One flow | `-Flow <flow>` (or a list) | 20 s–3 min + ~70 s setup | You know which screen changed |
 | Changed | `npm run e2e:changed` | depends on the change, e.g. ~4 min for the pack flows | Picks a PR's flows (`-DryRun`) for the batch test (AGENTS.md §7) |
 | Smoke | `npm run e2e:smoke` | ~4–5 min (4 min 51 s on 2026-12-06, incl. a cold start in `00`) | Shared code (UI kit, runner, a migration) or a quick sanity check |
 | Full | `npm run e2e` | ~18 min | Navigation, store/persistence, root layout, dependencies or config; `-Changed` picks it by itself for those |
@@ -49,7 +49,7 @@ Pick the smallest tier that proves the change; the full suite is for app-breakin
 - A changed flow selects itself. A changed sub-flow selects every flow that calls it, directly or through another sub-flow, so `shared/ensure-open.yaml` reaches every flow.
 - Add a rule when you add a screen or folder; anything under `src/` that no rule names falls back to `smoke`.
 
-**Estimates.** Before starting, every run prints its flows with an estimate each, plus ~20 s of setup (+~1 min when Expo Go restarts). After the run, it prints each flow's actual time next to its estimate, and the total against the estimate.
+**Estimates.** Before starting, every run prints its flows with an estimate each, plus ~70 s of setup (+~45 s when Expo Go restarts). After the run, it prints each flow's actual time next to its estimate, and the total against the estimate.
 - An estimate is the median of that flow's last 5 passing runs in `e2e-artifacts/*/report.xml` since `HistorySince` in `flow-map.psd1`. Older runs timed older flows, so they don't count.
 - Without such runs, the estimate comes from the table below, kept in the same file under `Seconds`: the suite column when several flows run, the alone column for one.
 - `-DryRun` prints the selection and the estimate without touching the emulator.
@@ -90,7 +90,7 @@ Use **`-FullMotion`** for changes to animation, to see the real thing. With moti
 
 ### How long it takes
 
-Measured 2026-12-05 with reduced motion (#72); the same table is in AGENTS.md §7. Each `npm run e2e` call adds ~20 s of setup, plus ~1 min when it restarts Expo Go (motion mode or checkout changed). A flow run alone sets up its own state, so it takes longer than in the suite.
+Measured 2026-12-05 with reduced motion (#72); the same table is in AGENTS.md §7. Each `npm run e2e` call adds ~70 s before its first flow starts, or ~115 s when it restarts Expo Go (motion mode or checkout changed): medians of 58 and 64 runs since 2026-12-12. **The times of `03`–`05`, `08`–`10`, `13`, `14`, `16` and `17` are from before #248**, which moved their setup to the setup screen; new ones follow from batch test 1 (#243).
 
 | Flow | In the suite | Alone, after a reset | Alone, after another flow | Before #71 (full motion) |
 |---|---|---|---|---|
@@ -115,7 +115,7 @@ Measured 2026-12-05 with reduced motion (#72); the same table is in AGENTS.md §
 
 ## The flows (`e2e/flows/`)
 
-**Every flow runs alone** (`-Flow`), from a fresh player or after any other flow. Each starts with `shared/ensure-open.yaml` and sets up the state it needs with sub-flows that do nothing when the state is already there. In `config.yaml`'s order (the full suite) each flow mostly finds what it needs left by the one before, so the setup costs a few seconds there. Flows that check exact numbers either reset only when the state isn't fresh (`02`, `11`) or compare against what they recorded at their start (`03`, `05`, `10`).
+**Every flow runs alone** (`-Flow`), from a fresh player or after any other flow. Each starts with `shared/ensure-open.yaml` and gets the player it needs from the setup screen (`shared/setup`), nearly always with `fresh`, so it doesn't matter what ran before. What a flow is there to test is still tapped: `00` resets through Profile, `02` walks, `03` and `09` buy their packs in the Shop. Flows that check exact numbers start fresh (`02` and `11` reset by tapping, only when the state isn't fresh) or compare against what they recorded at their start (`03`, `05`, `10`).
 
 Tags in each flow's header group them by area: `home`, `shop`, `pack`, `city`, `onboarding`, `account` (the Profile tab: name, settings), `notifications`, `stats`, `components`, `persistence`, `recycle` (the Recycle page alone), `setup` (uses the setup screen). `smoke` marks the quick core (`00`–`04`), and `motion` marks flows to also run with `-FullMotion` after an animation change (`03`, `12`). `-Tags` / `-Smoke` select by tag (the runner reads the headers and also passes `--include-tags` to Maestro); `-Changed` gets its tags from `scripts/e2e/flow-map.psd1`.
 
@@ -126,18 +126,18 @@ Tags in each flow's header group them by area: `home`, `shop`, `pack`, `city`, `
 | `01-tabs` | smoke, home, city, shop, account | — | All four tabs render; the Shop's "Pull history" chip (`shop-open-pulls`) opens Pull history and back |
 | `12-pull-to-refresh` | home, shop, motion | Rewinds the Shop's pack row | Pages wrapped in the pull-to-refresh still scroll: Home down and up, Shop's pack row and carousel swipe sideways, Profile down and up. The long pull itself needs the manual check below. |
 | `02-steps` | smoke, home | Resets unless at 0 steps and 300 Wood | "Walk +500" raises today's steps and the wallet |
-| `03-buy-and-open` | smoke, pack, shop, motion | 300+ Wood | Buy a pack, tear it open, reseal it, tear it again, take the cards out, flick through all 5, summary ("Open another" only when one more pack is affordable) |
-| `04-city-place` | smoke, city | A card left, an empty first city | Preview a building, build it with a second tap, Undo, build it again, select it, return it to the inventory, place it again, zoom |
-| `05-persistence` | persistence, home, city | Something built; walks 500 | Kill and relaunch: the Wood popup reports the walk, and steps, balance and lots built match what they were before |
-| `08-city-top-view` | city | Something built at lot 7,7 | Top view: move the object three lots right and back, back to 3D |
-| `09-all-packs` | shop, pack | 1,000+ Wood | Shop lists "3 sets"; buys a Neon Harbor and a Blossom Gardens pack and closes each while still sealed ("Your cards are safe"; `shared/buy-and-close-pack.yaml`, `SET` env; 03 covers the opening); each set's Profile collection shows 1–13 of 13 |
-| `10-cities` | city | A card left, 1,000+ Wood | City switcher: deletes a leftover second city, buys "Town 2", builds in it from the shared pool, switches back (first town untouched) and forth, renames it "Harbor Side", clears and deletes it |
-| `13-stats` | stats | Steps today, a card | Profile → "Your stats" card (`open-stats`): the steps chart switches 7D → 30D → 7D (`stats-range-*`, screenshots of both), the page shows the Walking section (lifetime steps, streak, last 30 days, goal days), Collection & town (set progress, packs) and All time, and the back button returns to Profile. The numbers themselves are unit-tested (`logic/stats.test.ts`); tap/drag selection on the chart is checked by hand (`adb shell input swipe` across the bars) |
+| `03-buy-and-open` | smoke, pack, shop, motion, setup | `wood=300` | Buy a pack, tear it open, reseal it, tear it again, take the cards out, flick through all 5, summary ("Open another" only when one more pack is affordable) |
+| `04-city-place` | smoke, city, setup | `fresh`, two Cozy Downtown packs | Preview a building, build it with a second tap, Undo, build it again, select it, return it to the inventory, place it again, zoom |
+| `05-persistence` | persistence, home, city, setup | `fresh built=1`; walks 500 | Kill and relaunch: the Wood popup reports the walk, and steps, balance and lots built match what they were before |
+| `08-city-top-view` | city, setup | `fresh`, two Cozy Downtown packs, `built=1` (stands on lot 7,7) | Top view: move the object three lots right and back, back to 3D |
+| `09-all-packs` | shop, pack, setup | `fresh wood=1000` | Shop lists "3 sets"; buys a Neon Harbor and a Blossom Gardens pack and closes each while still sealed ("Your cards are safe"; `shared/buy-and-close-pack.yaml`, `SET` env; 03 covers the opening); each set's Profile collection shows 1–13 of 13 |
+| `10-cities` | city, setup | `fresh built=1 wood=1000` | City switcher: buys "Town 2", builds in it from the shared pool, switches back (first town untouched) and forth, renames it "Harbor Side", clears and deletes it |
+| `13-stats` | stats, setup | `fresh`, two Cozy Downtown packs, `built=1` (the setup has to walk for the second pack) | Profile → "Your stats" card (`open-stats`): the steps chart switches 7D → 30D → 7D (`stats-range-*`, screenshots of both), the page shows the Walking section (lifetime steps, streak, last 30 days, goal days), Collection & town (set progress, packs) and All time, and the back button returns to Profile. The numbers themselves are unit-tested (`logic/stats.test.ts`); tap/drag selection on the chart is checked by hand (`adb shell input swipe` across the bars) |
 | `15-pulls` | pack, stats, setup | Resets, then buys two Cozy Downtown packs, then a Neon Harbor one, through `shared/setup` | Shop → "Pull history": newest pack first, one header per pack, Next / Previous, the set filter |
-| `16-recycle` | city, shop, recycle | A spare card (buys Cozy Downtown packs until there is one) | Profile's "N spares" chip opens the page; the City's "Recycle" chip opens it on the picked item; stepper, cancel; then a real recycle: the balance grows by exactly the Wood the dialog promised |
+| `16-recycle` | city, shop, recycle, setup | `fresh spares=1` | Profile's "N spares" chip opens the page; the City's "Recycle" chip opens it on the picked item; stepper, cancel; then a real recycle: the balance grows by exactly the Wood the dialog promised |
 | `06-components` | components | — | UI gallery (Profile → Testing): counter, toast stack, bell, delete, password |
 | `07-onboarding` | onboarding, account | A real restart | Replay onboarding (Profile → Testing): tap the opening scene → swipe 3 slides → Get started → name "Bry" (Home greets Bry) → count steps (unavailable on the emulator → test walk) → pick 10k → Skip for now → goal is 10,000 → rename back to Walker from Profile |
-| `17-delete-account` | account | A card to lose (buys a pack when there is none) | Profile → Settings → Delete account: cancel keeps everything, confirm deletes the guest on the server and shows the opening scene; after onboarding a new guest has 0 steps and no cards. It replaces the emulator's guest, so a tester flag set on it by hand is gone, and it runs last in the suite |
+| `17-delete-account` | account, setup | `fresh`, two Cozy Downtown packs: cards and steps to lose | Profile → Settings → Delete account: cancel keeps everything, confirm deletes the guest on the server and shows the opening scene; after onboarding a new guest has 0 steps and no cards. It replaces the emulator's guest, so a tester flag set on it by hand is gone, and it runs last in the suite |
 
 ### Sub-flows (`shared/`)
 
@@ -148,19 +148,14 @@ Tags in each flow's header group them by area: `home`, `shop`, `pack`, `city`, `
 | `offline-check` | Only for `run.ps1`, after a failed guest check: passes when Home shows the "Offline" chip (`connection-chip`). |
 | `guest-guard` | Waits for the tab bar's `account-kind-guest` / `account-kind-email` (up to 30 s, until the app has checked its session) and fails unless it's a guest. Runs at the end of `ensure-open`, so every flow checks it before touching anything. |
 | `fresh-player` | Profile → Testing → Reset all data (0 steps, 300 Wood, no cards, empty city, unread welcome). ~30 s and wipes everything, so only for flows that check exact fresh numbers, and only when the state isn't fresh. |
-| `setup` | `env: { RECIPE: "fresh packs=neon-harbor built=1 spares=1 wood=1100" }`: opens the dev-only setup screen (`src/app/dev/setup.tsx`) with a link; the screen gets the player ready through the store and says "Ready" once the server has confirmed it (~10 s for a reset and three packs). Leave out what the flow doesn't need: `fresh` resets, `packs` buys in the order given, the other three do nothing when already true. A failure stops the flow at once and its reason is in the report. Steps cost the same daily cap as below, and `fresh` starts it again. Ends on Home. Prefer it over the tapping sub-flows below. |
-| `ensure-wood` | `env: { MIN: "<n>" }`: taps +5,000 steps as often as needed (~500 Wood each, 400 counted) and waits for the server's balance. Leaves `output.wood`. Steps per day are capped at 60,000 (12 taps), so many runs on one day without a reset can run out. |
-| `ensure-cards` | A card left to build in the City inventory; otherwise buys and closes a Cozy Downtown pack. |
-| `ensure-built` | Something built in the active city; otherwise builds the first card on the map centre (lot 7,7). |
-| `ensure-spares` | A spare card to recycle; otherwise buys and closes Cozy Downtown packs until Profile shows its "N spares" chip. Ends on Profile. |
-| `empty-city` | Clears the first city (Cities sheet → Clear) when it has lots built. |
+| `setup` | `env: { RECIPE: "fresh packs=neon-harbor built=1 spares=1 wood=1100" }`: opens the dev-only setup screen (`src/app/dev/setup.tsx`) with a link; the screen gets the player ready through the store and says "Ready" once the server has confirmed it (~10 s for a reset and three packs). Leave out what the flow doesn't need: `fresh` resets, `packs` buys in the order given, the other three do nothing when already true. A failure stops the flow at once and its reason is in the report. The Wood it needs comes from steps, capped at 60,000 a day (~6,000 Wood); `fresh` starts that count again. Ends on Home. |
 | `open-set` | `env: { SET: <set id> }`: Shop → that set's page, rewinding the Booster packs row first. |
-| `buy-and-close-pack`, `buy-and-open-pack` | Buy one pack of `SET` and close it sealed, or open it all the way. |
+| `buy-and-close-pack` | Buys one pack of `SET` in the Shop and closes it sealed (`09`). |
 | `close-goal-reached`, `finish-onboarding` | Close the daily-goal popup if it's up; walk through onboarding with defaults. |
 
 ## Writing flows
 
-- **A flow must pass alone.** Start it with `runFlow: shared/ensure-open.yaml`, then set up what it needs with `shared/setup.yaml` (one recipe), or with the `ensure-*` sub-flows (cards before Wood: a pack purchase spends it). Prefer recording a value (`copyTextFrom` + `evalScript: ${output.x = maestro.copiedText}`) and comparing against it over asserting a number only a fresh player has. Reset (`fresh-player`) only when the state isn't fresh, and leave the app as other flows expect it: tabs open, the first city active, nothing half-done.
+- **A flow must pass alone.** Start it with `runFlow: shared/ensure-open.yaml`, then set up what it needs with `shared/setup.yaml` (one recipe, starting with `fresh` unless the flow must keep the player it finds). The City tab stays open behind the setup, so a card picked earlier, the camera and the scroll position survive a reset: before tapping the map, put the card down and recenter (`04`, `08`). Prefer recording a value (`copyTextFrom` + `evalScript: ${output.x = maestro.copiedText}`) and comparing against it over asserting a number only a fresh player has. Leave the app as other flows expect it: tabs open, the first city active, nothing half-done.
 - Give every flow area tags (`tags:` above the `---`), and add `smoke` only to quick core flows. A new area or screen folder also gets a rule in `scripts/e2e/flow-map.psd1`, so `-Changed` finds its flow, and a new flow gets a row in that file's `Seconds` (and in the table above).
 - Conditions (`runFlow: when:`, `repeat: while:`) check what **is** visible. A `visible` condition answers in ~0.3 s either way, but a `notVisible` one that turns out false first waits ~7 s for the element to leave (Maestro 2.12.1). For "when X is missing", set a flag in a `visible` branch (`evalScript: ${output.found = true}`) and test it with `when: { true: ${!output.found} }`.
 - A `formSheet` (the cities sheet, notification settings) doesn't hide the screen under it from Maestro: a check on something of that screen passes while the sheet is still open. Prove a sheet closed by waiting until one of **its own** elements is gone (`extendedWaitUntil: notVisible: { id: cities-close }`).

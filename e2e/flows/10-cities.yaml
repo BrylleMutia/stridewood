@@ -1,19 +1,19 @@
 # Several cities: buy a second one, build in it from the shared pool, switch
 # back and forth, rename it, clear it, and delete it (its buildings return). Leaves the
-# player with one city again, so the flow can run repeatedly. It needs a card
-# left to build and 1,000 Wood, and sets both up.
+# player with one city again.
 appId: host.exp.exponent
 tags:
   - city
+  - setup
 ---
 - runFlow: shared/ensure-open.yaml
-# Cards first: buying a pack would spend Wood the city needs.
-- runFlow: shared/ensure-cards.yaml
-# A second city costs 1,000 Wood.
+# A second city costs 1,000 Wood. `built=1` buys a pack and builds one of its five
+# cards, so the first city has something to keep and cards are left for the second.
+# `fresh` also removes a second city left over by an interrupted run.
 - runFlow:
-    file: shared/ensure-wood.yaml
+    file: shared/setup.yaml
     env:
-      MIN: "1000"
+      RECIPE: fresh built=1 wood=1000
 
 # The first city's size now, to check it comes back untouched.
 - tapOn:
@@ -31,29 +31,11 @@ tags:
 - waitForAnimationToEnd:
     timeout: 3000
 
-# A second city left over by an interrupted run: delete it first.
-- runFlow:
-    when:
-      visible:
-        id: city-row-1
-    commands:
-      - tapOn:
-          id: city-delete-1-bin
-          retryTapIfNoChange: false
-      - waitForAnimationToEnd:
-          timeout: 3000
-      - tapOn:
-          id: city-delete-1-confirm
-          retryTapIfNoChange: false
-      - extendedWaitUntil:
-          notVisible:
-            id: city-row-1
-          timeout: 8000
 - assertVisible:
     id: city-row-name-0
     text: ".*.s Town"
 - takeScreenshot: 10-sheet-one
-# Enabled once the steps above have synced and rolled their Wood.
+# Enabled: the setup left the Wood for it.
 - extendedWaitUntil:
     visible:
       id: city-create

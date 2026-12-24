@@ -1,29 +1,18 @@
 # Profile → "Your stats": the page opens with its Walking, Collection & town
-# and All time sections, and the back button returns to Profile. It walks and
-# buys a pack first when the player has no steps today or no cards left, so
-# there is something to count (the numbers themselves are covered by
+# and All time sections, and the back button returns to Profile. Two packs cost
+# more than a fresh player's 300 Wood, so the setup also walks: there are steps,
+# packs and a building to count (the numbers themselves are covered by
 # src/logic/stats.test.ts).
 appId: host.exp.exponent
 tags:
   - stats
+  - setup
 ---
 - runFlow: shared/ensure-open.yaml
-- tapOn:
-    id: tab-index
-    waitToSettleTimeoutMs: 1500
 - runFlow:
-    when:
-      visible:
-        id: steps-today
-        text: "0"
-    commands:
-      - tapOn:
-          id: walk-500
-          retryTapIfNoChange: false
-      - assertVisible:
-          id: steps-today
-          text: "500"
-- runFlow: shared/ensure-cards.yaml
+    file: shared/setup.yaml
+    env:
+      RECIPE: fresh packs=cozy-downtown,cozy-downtown built=1
 
 - tapOn:
     id: tab-profile

@@ -1,20 +1,18 @@
 appId: host.exp.exponent
 tags:
   - city
+  - setup
 ---
 # Buys a strip of land on the south side of the first city and builds on it.
 # Expansions are saved on the server, so the flow starts from a reset (a fresh
 # 16 x 16 city, where the first strip costs 500 Wood) and ends with one: the
-# other flows (shared/empty-city.yaml) expect a 16 x 16 first city. Last in the
-# suite, so the closing reset costs no other flow its setup.
+# other flows expect a 16 x 16 first city.
 - runFlow: shared/ensure-open.yaml
-- runFlow: shared/fresh-player.yaml
-# A pack (the starting 300 Wood), then Wood for the strip.
-- runFlow: shared/ensure-cards.yaml
+# A card to build with, and Wood for the strip.
 - runFlow:
-    file: shared/ensure-wood.yaml
+    file: shared/setup.yaml
     env:
-      MIN: "500"
+      RECIPE: fresh packs=cozy-downtown wood=500
 
 - tapOn:
     id: tab-city
@@ -92,7 +90,10 @@ tags:
 - takeScreenshot: 14-built-on-strip
 
 # Back to a 16 x 16 city for every other flow.
-- runFlow: shared/fresh-player.yaml
+- runFlow:
+    file: shared/setup.yaml
+    env:
+      RECIPE: fresh
 - tapOn:
     id: tab-city
     waitToSettleTimeoutMs: 1500
