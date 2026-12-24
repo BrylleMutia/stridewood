@@ -255,7 +255,7 @@ function WelcomeGuide() {
         ))}
       </View>
 
-      <View className="mt-4 rounded-tile bg-mint-soft p-3.5">
+      <View className="mt-4 pt-4 border-t border-line">
         <AppText weight="strong" tone="primary" className="text-xs">
           What to do next
         </AppText>
