@@ -14,7 +14,7 @@ Paste this into a new session (or point it at this file). **Read `AGENTS.md` fir
 
 **Name decided (2026-11-18):** the app is **Stridewood**; tagline "Build your town, one step at a time."; store title "Stridewood — Walk & Build". The repo/folder and a few internal ids keep the old name (see AGENTS.md §1).
 
-**Repo:** branch `main`, tracking `origin/main` → https://github.com/BrylleMutia/walking-city-builder (11 commits pushed; last pushed commit `b3875e6`). Local `master` still points at the original Expo template commit (unused; safe to delete).
+**Repo:** branch `main`, tracking `origin/main` → https://github.com/BrylleMutia/stridewood (11 commits pushed; last pushed commit `b3875e6`). Local `master` still points at the original Expo template commit (unused; safe to delete).
 
 **Uncommitted work — the offline-placement fix (ready, tested by unit tests):**
 - `src/state/gameLogic.ts` — `CityOp` type + `applyCityOps()` (replays queued city changes, skipping ones that no longer fit).
