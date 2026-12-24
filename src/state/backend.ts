@@ -36,6 +36,8 @@ export type BackendReason =
   | 'not_guest'
   // The player's account no longer exists (deleted here or on another phone, #213)
   | 'profile_missing'
+  // This phone's login ended and another account took its place (only from the store's connect, #216)
+  | 'account_changed'
   // Email sign-up (guest -> email account)
   | 'email_invalid'
   | 'email_taken'
@@ -106,12 +108,29 @@ export function toBackendError(error: unknown): BackendError {
   return new BackendError('unknown', e?.message);
 }
 
-/** Makes sure there's a signed-in (anonymous) player; returns their user id. */
+/**
+ * The user of the login stored on this phone, or null when none is stored.
+ *
+ * An expired login is renewed first. When that fails, auth-js answers with an
+ * error and no session, whether the server refused the login (then it's gone
+ * from storage) or couldn't be reached (then it's still there and may work
+ * later). Asking again tells the two apart: only a login that is still stored
+ * gives the error twice. That one must never pass for "signed out": a new guest
+ * would overwrite it, and a guest's city with it (#216).
+ */
+async function storedUser() {
+  let { data, error } = await supabase.auth.getSession();
+  if (error) ({ data, error } = await supabase.auth.getSession());
+  if (error) throw new BackendError('offline', error.message);
+  return data.session?.user ?? null;
+}
+
+/** Makes sure there's a signed-in player, a new guest when no login is stored; returns their user id. */
 export async function ensureSession(): Promise<string> {
   if (!backendConfigured) throw new BackendError('not_configured');
   try {
-    const { data } = await supabase.auth.getSession();
-    if (data.session?.user) return data.session.user.id;
+    const user = await storedUser();
+    if (user) return user.id;
     const { data: signIn, error } = await supabase.auth.signInAnonymously();
     if (error) throw error;
     if (!signIn.user) throw new BackendError('unknown', 'No user returned');
@@ -121,10 +140,9 @@ export async function ensureSession(): Promise<string> {
   }
 }
 
-/** The signed-in player's saved email, or null while they're a guest. */
+/** The signed-in player's saved email, or null while they're a guest. Throws when the login can't be checked. */
 export async function getAccountEmail(): Promise<string | null> {
-  const { data } = await supabase.auth.getSession();
-  const user = data.session?.user;
+  const user = await storedUser();
   return user && !user.is_anonymous && user.email ? user.email : null;
 }
 
