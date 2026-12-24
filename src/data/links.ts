@@ -5,6 +5,9 @@
 export const LINKS: { feedback: string | null; privacy: string | null } = {
   /** Where testers send feedback: a form URL or a `mailto:` address. */
   feedback: null,
-  /** The privacy policy (required for Health Connect). */
-  privacy: null,
+  /**
+   * The privacy policy (required by Google Play and Health Connect): `docs/privacy/index.html`
+   * on GitHub Pages. Installed apps keep this address, so never move the page or rename the repo.
+   */
+  privacy: 'https://bryllemutia.github.io/stridewood/privacy/',
 };
