@@ -27,6 +27,7 @@ import { Tap } from "./Tap";
 import {
   removeToast,
   dismissToast,
+  toggleFan,
   useToastStore,
   type ToastData,
   type ToastType,
@@ -45,20 +46,18 @@ const FLICK = 800;
 /** Mount once, at the root, above the navigator. Shows toasts from `toast()`. */
 export function Toaster() {
   const toasts = useToastStore((s) => s.toasts);
+  const fanned = useToastStore((s) => s.fanned);
   const insets = useSafeAreaInsets();
-  const [expandedState, setExpanded] = useState(false);
   const [heights, setHeights] = useState<Record<string, number>>({});
 
   const live = toasts.filter((t) => !t.closing);
-  // A single toast has nothing to fan out.
-  const expanded = expandedState && live.length > 1;
   const frontHeight = live[0] ? (heights[live[0].id] ?? 0) : 0;
 
   // Where each live toast sits; a closing toast keeps the slot it had.
   const layout = new Map<string, { index: number; offset: number }>();
   let y = 0;
   live.forEach((t, index) => {
-    layout.set(t.id, { index, offset: expanded ? y : index * PEEK });
+    layout.set(t.id, { index, offset: fanned ? y : index * PEEK });
     y += (heights[t.id] ?? 0) + GAP;
   });
 
@@ -85,7 +84,7 @@ export function Toaster() {
             toast={t}
             index={slot?.index ?? 0}
             offset={slot?.offset ?? 0}
-            expanded={expanded}
+            expanded={fanned}
             frontHeight={frontHeight}
             onHeight={(h) =>
               setHeights((prev) => {
@@ -99,7 +98,6 @@ export function Toaster() {
                 return next;
               })
             }
-            onToggle={() => setExpanded((e) => !e)}
             onRemoved={() => removeToast(t.id, t.version)}
           />
         );
@@ -115,7 +113,6 @@ function ToastItem({
   expanded,
   frontHeight,
   onHeight,
-  onToggle,
   onRemoved,
 }: {
   toast: ToastData;
@@ -124,7 +121,6 @@ function ToastItem({
   expanded: boolean;
   frontHeight: number;
   onHeight: (h: number) => void;
-  onToggle: () => void;
   onRemoved: () => void;
 }) {
   const { width } = useWindowDimensions();
@@ -227,10 +223,14 @@ function ToastItem({
   const tap = useTapGesture({
     onActivate: () => {
       "worklet";
-      scheduleOnRN(onToggle);
+      scheduleOnRN(toggleFan);
     },
   });
   const gesture = useCompetingGestures(pan, tap);
+  // Claims touches on the buttons: their Pressables don't stop the card's tap,
+  // so closing one toast would also fan out (and pause) the others. Off while
+  // the buttons are hidden behind the front toast.
+  const buttonTap = useTapGesture({ block: tap, enabled: !behind });
 
   // The slot position lives on a wrapper *outside* the GestureDetector: its
   // native view stays where the child was laid out, and Android clips touches
@@ -287,32 +287,39 @@ function ToastItem({
                 </AppText>
               ) : null}
             </View>
-            {toast.action && (
-              <Tap
-                testID="toast-action"
-                haptics="tick"
-                className="bg-primary rounded-full px-3 py-1.5"
-                onPress={() => {
-                  toast.action?.onPress();
-                  dismissToast(toast.id);
-                }}
-              >
-                <AppText weight="strong" tone="white" className="text-xs">
-                  {toast.action.label}
-                </AppText>
-              </Tap>
-            )}
-            {toast.dismissible && (
-              <Tap
-                testID="toast-close"
-                haptics="tick"
-                hitSlop={10}
-                accessibilityLabel="Dismiss"
-                className="w-6 h-6 rounded-full bg-line items-center justify-center ml-2"
-                onPress={() => dismissToast(toast.id)}
-              >
-                <Feather name="x" size={13} color={colors.ink.soft} />
-              </Tap>
+            {(toast.action || toast.dismissible) && (
+              <GestureDetector gesture={buttonTap}>
+                {/* Reaches the card's edges, so the close button keeps its whole touch area. */}
+                <View className="flex-row items-center self-stretch -my-3 py-3 -mr-3.5 pr-3.5 -ml-2.5 pl-2.5">
+                  {toast.action && (
+                    <Tap
+                      testID="toast-action"
+                      haptics="tick"
+                      className="bg-primary rounded-full px-3 py-1.5"
+                      onPress={() => {
+                        toast.action?.onPress();
+                        dismissToast(toast.id);
+                      }}
+                    >
+                      <AppText weight="strong" tone="white" className="text-xs">
+                        {toast.action.label}
+                      </AppText>
+                    </Tap>
+                  )}
+                  {toast.dismissible && (
+                    <Tap
+                      testID="toast-close"
+                      haptics="tick"
+                      hitSlop={10}
+                      accessibilityLabel="Dismiss"
+                      className="w-6 h-6 rounded-full bg-line items-center justify-center ml-2"
+                      onPress={() => dismissToast(toast.id)}
+                    >
+                      <Feather name="x" size={13} color={colors.ink.soft} />
+                    </Tap>
+                  )}
+                </View>
+              </GestureDetector>
             )}
           </View>
         </Animated.View>
