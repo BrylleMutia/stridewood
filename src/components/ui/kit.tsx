@@ -347,16 +347,29 @@ const STAT_TINT = {
 
 export interface Stat {
   icon: FeatherName;
+  /** "≈" in front of a number that is estimated, not measured. */
+  prefix?: string;
   value: string;
   unit: string;
   label: string;
+  /** The whole tile in words, for screen readers. */
+  spoken: string;
   tint: keyof typeof STAT_TINT;
 }
 
-/** Number with its unit on the same baseline ("2.3 km"). */
-function StatValue({ value, unit, className }: { value: string; unit: string; className: string }) {
+/**
+ * Number with its unit on the same baseline ("≈ 2.3 km"). With large text the unit wraps
+ * under the number. It fills the tile's width: Android can measure a shrink-wrapped text
+ * a hair too narrow, which would wrap it at any size.
+ */
+function StatValue({ prefix, value, unit }: Pick<Stat, 'prefix' | 'value' | 'unit'>) {
   return (
-    <AppText weight="heavy" className={className} numberOfLines={1}>
+    <AppText weight="heavy" className="text-xl mt-2 self-stretch text-center">
+      {prefix && (
+        <AppText weight="semi" tone="soft" className="text-xs">
+          {`${prefix}\u00A0`}
+        </AppText>
+      )}
       {value}
       <AppText weight="semi" tone="soft" className="text-xs">
         {` ${unit}`}
@@ -365,16 +378,16 @@ function StatValue({ value, unit, className }: { value: string; unit: string; cl
   );
 }
 
-/** One stat on its own soft brand tint, centred. */
-export function StatTile({ icon, value, unit, label, tint }: Stat) {
+/** One stat on its own soft brand tint, centred. One screen-reader stop that reads `spoken`. */
+export function StatTile({ icon, prefix, value, unit, label, spoken, tint }: Stat) {
   const t = STAT_TINT[tint];
   // A plain View, not Card: Card sets bg-card, and two bg classes on one element have no reliable winner.
   return (
-    <View className={`flex-1 rounded-tile items-center px-2 py-3 ${t.bg}`}>
+    <View className={`flex-1 rounded-tile items-center px-2 py-3 ${t.bg}`} accessible accessibilityLabel={spoken}>
       <View className="w-9 h-9 rounded-full items-center justify-center bg-card">
         <Feather name={icon} size={17} color={t.icon} />
       </View>
-      <StatValue value={value} unit={unit} className="text-xl mt-2" />
+      <StatValue prefix={prefix} value={value} unit={unit} />
       <AppText tone="soft" className="text-xs">
         {label}
       </AppText>

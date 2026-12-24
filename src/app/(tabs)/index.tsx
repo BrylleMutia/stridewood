@@ -23,15 +23,12 @@ import { Tap } from '../../components/ui/Tap';
 import { useFitsBeside } from '../../components/ui/useFitsBeside';
 import { SET_LISTINGS, type SetListing } from '../../data/sets';
 import { openStepSettings } from '../../lib/healthSteps';
+import { walkEstimates } from '../../logic/estimates';
 import { recentDays, streak } from '../../state/gameLogic';
 import { unreadCount } from '../../state/notifications';
 import { useScreenStore } from '../../state/useScreenStore';
 import { colors } from '../../theme/tokens';
 
-// Rough averages, good enough for a friendly dashboard.
-const KM_PER_STEP = 0.000762;
-const KCAL_PER_STEP = 0.04;
-const STEPS_PER_ACTIVE_MIN = 100;
 /** Empty band above the builder's hat in the artwork, as a fraction of its height. */
 const HERO_ART_TOP_PAD = 0.07;
 
@@ -69,10 +66,11 @@ export default function HomeScreen() {
   const week = useMemo(() => recentDays(s, today), [s, today]);
   const days = streak(s, today);
   const toShop = () => router.navigate('/shop');
+  const estimates = walkEstimates(s.stepsToday);
   const stats: Stat[] = [
-    { icon: 'map-pin', tint: 'primary', value: (s.stepsToday * KM_PER_STEP).toFixed(1), unit: 'km', label: 'Distance' },
-    { icon: 'zap', tint: 'accent', value: formatNumber(s.stepsToday * KCAL_PER_STEP), unit: 'kcal', label: 'Energy' },
-    { icon: 'clock', tint: 'sky', value: formatNumber(s.stepsToday / STEPS_PER_ACTIVE_MIN), unit: 'min', label: 'Active' },
+    { icon: 'map-pin', tint: 'primary', ...estimates.distance },
+    { icon: 'zap', tint: 'accent', ...estimates.energy },
+    { icon: 'clock', tint: 'sky', ...estimates.active },
   ];
 
   // Measured from the hero row itself: `width - 48` (window minus px-6) came
