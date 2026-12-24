@@ -32,7 +32,7 @@ export default function ShopScreen() {
   const collection = useScreenStore((s) => s.collection);
   const pity = useScreenStore((s) => s.pity);
   const refreshAll = useScreenStore((s) => s.refreshAll);
-  const cardW = Math.min(190, width * 0.46);
+  const cardW = Math.min(210, width * 0.46 + 20);
 
   return (
     <Screen onRefresh={refreshAll}>
@@ -215,7 +215,7 @@ function SetCard({
   const deal = listingDiscount(listing);
   // A real sale takes the top-left spot; otherwise the cheapest set says what it is.
   const starter = !deal && isStarterListing(listing);
-  const picH = width * 0.82;
+  const picH = width * 0.79;
   const label = live
     ? [
         listing.name,
@@ -233,11 +233,12 @@ function SetCard({
       onPress={() => router.push(`/set/${listing.id}`)}
       testID={`set-card-${listing.id}`}
       accessibilityLabel={label}
-      className="bg-card rounded-card p-2.5"
+      className="bg-card rounded-card"
       surfaceStyle={cardShadow}
     >
+      {/* The picture is clipped, not the card: clipping the card would cut off its shadow. */}
       <View
-        className="rounded-tile items-center justify-center overflow-hidden"
+        className="rounded-t-card items-center justify-center overflow-hidden"
         style={{ width, height: picH, backgroundColor: listing.wrapper.gradient[0] + '40' }}
       >
         <View style={{ transform: [{ rotate: '-6deg' }], opacity: live ? 1 : 0.55 }}>
@@ -307,7 +308,7 @@ function SetCard({
           )}
         </View>
       </View>
-      <View className="px-1.5 pt-2.5 pb-1" style={{ width }}>
+      <View className="px-4 pt-2.5 pb-3.5" style={{ width }}>
         <AppText weight="strong" className="text-base" numberOfLines={2}>
           {listing.name}
         </AppText>
