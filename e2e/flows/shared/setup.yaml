@@ -1,0 +1,34 @@
+# Gets the player ready in one step instead of tapping through Profile and the
+# Shop: opens the dev-only setup screen (src/app/dev/setup.tsx) with ${RECIPE},
+# words separated by spaces, in any order (src/logic/testSetup.ts):
+#   fresh                 reset the player first
+#   packs=<set>,<set>     buy these packs, in this order (never opened)
+#   built=1               a building or prop in the active city, on lot 7,7
+#   spares=1              a spare card to recycle
+#   wood=<n>              at least n Wood left at the end
+# Everything but fresh and packs does nothing when it's already there. It buys the
+# Wood it needs with steps (60,000 a day; "fresh" starts the day again). Fails at
+# once, with the reason, when the setup does. Ends on Home.
+appId: host.exp.exponent
+---
+- openLink: '${typeof METRO_URL === "undefined" ? "exp://localhost:8082" : METRO_URL}/--/dev/setup?recipe=${encodeURIComponent(RECIPE)}'
+- extendedWaitUntil:
+    visible:
+      id: "setup-ready|setup-failed"
+    timeout: 60000
+- copyTextFrom:
+    id: "setup-ready|setup-failed"
+- evalScript: ${output.setup = maestro.copiedText}
+# A wait that can't succeed, only because its text is what the run's report shows.
+- runFlow:
+    when:
+      true: ${output.setup != "Ready"}
+    commands:
+      - extendedWaitUntil:
+          visible: "Setup failed: ${output.setup}"
+          timeout: 1
+- tapOn:
+    id: setup-done
+    retryTapIfNoChange: false
+- assertVisible:
+    id: tab-index

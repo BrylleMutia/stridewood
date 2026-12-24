@@ -120,6 +120,8 @@ export default function RootLayout() {
         {/* Developer screens (Profile → Testing): dev builds only. */}
         <Stack.Protected guard={onboarded && __DEV__}>
           <Stack.Screen name="dev/components" />
+          {/* The e2e flows open this one with a link (e2e/flows/shared/setup.yaml). */}
+          <Stack.Screen name="dev/setup" />
           <Stack.Screen name="dev/signup/[variant]" options={{ contentStyle: { backgroundColor: colors.card } }} />
         </Stack.Protected>
         {/* Last step of onboarding, and reachable from Profile later. */}

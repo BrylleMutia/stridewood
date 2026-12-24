@@ -94,6 +94,9 @@
     @{ Glob = 'src/app/(tabs)/profile.tsx'; Tags = 'account,recycle' }
     @{ Glob = 'src/app/edit-name.tsx'; Tags = 'account' }
 
+    # The e2e setup screen: every flow that gets its player from shared/setup.yaml.
+    @{ Glob = 'src/{app/dev/setup.tsx,logic/testSetup.ts}'; Tags = 'setup' }
+
     # The UI kit gallery (dev screens) and the kit itself.
     @{ Glob = 'src/app/dev/**'; Tags = 'components' }
     @{ Glob = 'src/components/ui/**'; Tags = 'components,smoke' }
@@ -123,7 +126,7 @@
     '09-all-packs'       = @(141, 116)
     '10-cities'          = @(139, 163)
     '13-stats'           = @(100, 131)
-    '15-pulls'           = @(182, 163)
+    '15-pulls'           = @(52, 53)
     '16-recycle'         = @(69, 115)
     '06-components'      = @(99, 157)
     '07-onboarding'      = @(137, 192)

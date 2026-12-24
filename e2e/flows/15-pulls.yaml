@@ -8,28 +8,18 @@ appId: host.exp.exponent
 tags:
   - pack
   - stats
+  - setup
 ---
 - runFlow: shared/ensure-open.yaml
 
-# Three packs: 300 + 300 + 500 Wood.
+# `fresh`: three packs cost ~14,000 steps, so without it a fifth run on one day
+# would reach the daily step cap.
 - runFlow:
-    file: shared/ensure-wood.yaml
+    file: shared/setup.yaml
     env:
-      MIN: "1100"
-- runFlow:
-    file: shared/buy-and-close-pack.yaml
-    env:
-      SET: cozy-downtown
-- runFlow:
-    file: shared/buy-and-close-pack.yaml
-    env:
-      SET: cozy-downtown
-- runFlow:
-    file: shared/buy-and-close-pack.yaml
-    env:
-      SET: neon-harbor
+      RECIPE: fresh packs=cozy-downtown,cozy-downtown,neon-harbor
 
-# buy-and-close-pack ends on the Shop; the chip sits in the Booster packs header.
+# The chip sits in the Booster packs header.
 - tapOn:
     id: tab-shop
     waitToSettleTimeoutMs: 1500
