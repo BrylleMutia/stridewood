@@ -369,50 +369,53 @@ function ItemTile({ item, owned, poolSize }: { item: ItemDef; owned: Owned | und
   const foils = owned?.foil ?? 0;
   return (
     <View
-      className="bg-card rounded-tile p-2"
+      className="bg-card rounded-tile"
       style={[cardShadow, { width: 128 }]}
       accessible
       accessibilityLabel={ownedA11yLabel(item, owned)}
       testID={`set-item-${item.id}`}
     >
       {/* A missing item keeps its art in view (it's what the next pack could bring) but faded on plain
-          grey, so the gaps stand out from the tinted, owned tiles at a glance. */}
+          grey, so the gaps stand out from the tinted, owned tiles at a glance.
+          The picture is clipped, not the tile: clipping the tile would cut off its shadow. */}
       <View
-        className="rounded-chip overflow-hidden"
-        style={{ height: 104, backgroundColor: badge ? c.light + '66' : colors.line }}
+        className="rounded-t-tile overflow-hidden"
+        style={{ height: 112, backgroundColor: badge ? c.light + '66' : colors.line }}
       >
-        <Canvas style={{ width: 112, height: 104, opacity: badge ? 1 : 0.4 }}>
-          <ItemArt id={item.id} x={6} y={6} width={100} height={92} />
+        <Canvas style={{ width: 128, height: 112, opacity: badge ? 1 : 0.4 }}>
+          <ItemArt id={item.id} x={6} y={6} width={116} height={100} />
         </Canvas>
         {badge ? (
-          <View className="absolute top-1.5 right-1.5 bg-primary rounded-full pl-1 pr-1.5 py-0.5 flex-row items-center">
+          <View className="absolute top-2 right-2 bg-primary rounded-full pl-1 pr-1.5 py-0.5 flex-row items-center">
             <Feather name="check" size={10} color={colors.card} style={{ marginRight: 2 }} />
             <AppText weight="heavy" tone="white" className="text-xs">
               {badge}
             </AppText>
           </View>
         ) : (
-          <View className="absolute top-1.5 right-1.5 bg-card rounded-full px-1.5 py-0.5">
+          <View className="absolute top-2 right-2 bg-card rounded-full px-1.5 py-0.5">
             <AppText weight="strong" tone="soft" className="text-xs">
               Not yet
             </AppText>
           </View>
         )}
         {foils > 0 && (
-          <View className="absolute top-1.5 left-1.5 bg-card rounded-full w-5 h-5 items-center justify-center">
+          <View className="absolute top-2 left-2 bg-card rounded-full w-5 h-5 items-center justify-center">
             <MaterialCommunityIcons name="star-four-points" size={11} color={colors.sky.dark} />
           </View>
         )}
       </View>
-      <AppText weight="strong" className="text-xs mt-2" numberOfLines={2}>
-        {item.name}
-      </AppText>
-      <View className="flex-row items-center mt-0.5">
-        <View className="w-2 h-2 rounded-full mr-1" style={{ backgroundColor: c.dark }} />
-        {/* Capped: the tile is 128 wide, and past this "Uncommon" breaks mid-word. */}
-        <AppText tone="soft" className="text-xs flex-1" maxFontSizeMultiplier={1.5}>
-          {RARITY_LABEL[item.rarity]} · {chance < 1 ? chance.toFixed(1) : Math.round(chance)}%
+      <View className="p-2">
+        <AppText weight="strong" className="text-xs" numberOfLines={2}>
+          {item.name}
         </AppText>
+        <View className="flex-row items-center mt-0.5">
+          <View className="w-2 h-2 rounded-full mr-1" style={{ backgroundColor: c.dark }} />
+          {/* Capped: the tile is 128 wide, and past this "Uncommon" breaks mid-word. */}
+          <AppText tone="soft" className="text-xs flex-1" maxFontSizeMultiplier={1.5}>
+            {RARITY_LABEL[item.rarity]} · {chance < 1 ? chance.toFixed(1) : Math.round(chance)}%
+          </AppText>
+        </View>
       </View>
     </View>
   );
