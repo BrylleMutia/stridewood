@@ -32,6 +32,7 @@ import {
   type Lot,
   type PathLine,
 } from '../../logic/placePreview';
+import { inventoryRowResets } from '../../logic/inventoryRow';
 import {
   activeCityOf,
   available,
@@ -178,6 +179,16 @@ export default function CityScreen() {
   // Arriving from a pack: select its best building and bring it into view in
   // the inventory, so placing the new pull is one tap on the lawn away. The
   // selection is set while rendering (once per arrival), the scroll after it.
+  // A shorter list (another account, a reset) must not keep the old offset: the
+  // row would sit past its last card. Runs on the render that changes the list,
+  // so a covered tab catches up when it comes back.
+  const inventoryCount = useRef(inventory.length);
+  useEffect(() => {
+    const previous = inventoryCount.current;
+    inventoryCount.current = inventory.length;
+    if (inventoryRowResets(previous, inventory.length)) inventoryScroll.current?.scrollTo({ x: 0, animated: false });
+  }, [inventory.length]);
+
   const focusIndex = focus ? inventory.findIndex((e) => e.item.id === focus && e.free > 0) : -1;
   const [handledFocus, setHandledFocus] = useState<string | undefined>(undefined);
   if (focus !== handledFocus) {
