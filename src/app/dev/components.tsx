@@ -147,6 +147,19 @@ export default function ComponentGallery() {
       </Card>
 
       <View className="mt-7">
+        <SectionHeader title="Flat controls" />
+      </View>
+      <Card className="p-5 flex-row items-center">
+        <AppText tone="soft" className="text-sm flex-1">
+          On a card
+        </AppText>
+        <IconButton icon="edit-2" flat onPress={ignore} accessibilityLabel="Rename" testID="gallery-icon-flat" />
+        <View className="ml-1.5">
+          <DeleteButton flat onConfirm={ignore} testID="gallery-delete-flat" />
+        </View>
+      </Card>
+
+      <View className="mt-7">
         <SectionHeader title="Legendary meter" />
       </View>
       <Card className="p-5" style={{ gap: 16 }} testID="gallery-pity">

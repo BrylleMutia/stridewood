@@ -24,6 +24,7 @@ export function IconButton({
   onPress,
   dot,
   size = 44,
+  flat,
   accessibilityLabel,
   role,
   selected,
@@ -34,6 +35,8 @@ export function IconButton({
   /** Small orange notification dot. */
   dot?: boolean;
   size?: number;
+  /** Just the icon, for a button on a card: no second surface or shadow there (DESIGN.md §5). */
+  flat?: boolean;
   accessibilityLabel?: string;
   testID?: string;
 }) {
@@ -44,8 +47,8 @@ export function IconButton({
       role={role}
       selected={selected}
       accessibilityLabel={accessibilityLabel ?? icon}
-      className="bg-card rounded-full items-center justify-center"
-      surfaceStyle={[cardShadow, { width: size, height: size }]}
+      className={`rounded-full items-center justify-center ${flat ? '' : 'bg-card'}`}
+      surfaceStyle={[!flat && cardShadow, { width: size, height: size }]}
     >
       <Feather name={icon} size={size * 0.43} color={colors.ink.DEFAULT} />
       {dot && (

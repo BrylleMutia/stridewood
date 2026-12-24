@@ -31,6 +31,8 @@ export interface DeleteButtonProps {
   onCancel?: () => void;
   /** Button height in px; everything scales with it. */
   size?: number;
+  /** No surface or shadow of its own, for a button on a card (DESIGN.md §5). */
+  flat?: boolean;
   /** How long the drawn check stays before the bin comes back. `false` keeps the check. */
   resetAfter?: number | false;
   accessibilityLabel?: string;
@@ -46,6 +48,7 @@ export function DeleteButton({
   onConfirm,
   onCancel,
   size = 44,
+  flat,
   resetAfter = 1600,
   accessibilityLabel = 'Delete',
   testID,
@@ -89,8 +92,8 @@ export function DeleteButton({
   return (
     <Animated.View
       testID={testID}
-      className="flex-row items-center bg-card rounded-full overflow-hidden"
-      style={[cardShadow, { height: size }, rootStyle]}
+      className={`flex-row items-center rounded-full overflow-hidden ${flat ? '' : 'bg-card'}`}
+      style={[!flat && cardShadow, { height: size }, rootStyle]}
     >
       <Tap
         onPress={() => {
