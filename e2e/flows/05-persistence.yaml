@@ -3,16 +3,21 @@ tags:
   - persistence
   - home
   - city
+  - setup
 ---
 # Kill Expo Go and reload: steps, wallet and city must come back as they were,
 # and the Wood popup reports the walk. Everything is compared with what the
 # screens showed before the restart, so it runs on any player.
 - runFlow: shared/ensure-open.yaml
-# Something built, so there is a city to bring back.
-- runFlow: shared/ensure-built.yaml
+# Something built, so there is a city to bring back. `fresh`: the walk below earns
+# nothing once a player has reached the day's step cap.
+- runFlow:
+    file: shared/setup.yaml
+    env:
+      RECIPE: fresh built=1
 
 # Walk 500 steps: the popup shows on the next launch once 500+ steps were
-# credited since it last showed (in the suite, 02's 500 count too). Wait for
+# credited since it last showed (the setup starts that count again). Wait for
 # them to sync first, so the balance read below is the server's final one.
 - tapOn:
     id: tab-index

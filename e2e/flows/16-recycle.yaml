@@ -1,18 +1,38 @@
 # Recycle spare cards for Wood (#203): from Profile's "N spares" chip and from
 # the City's detail card, then a real recycle on the server. Packs are random,
-# so it buys Cozy Downtown packs until something is spare, and reads which item
-# from the page. Which cards are spare, the picks' limits and the texts are in
-# src/state/gameLogic.test.ts and src/logic/recycle.test.ts; the server's rules in #201.
+# so the setup buys Cozy Downtown packs until something is spare, and the flow
+# reads which item from the page. Which cards are spare, the picks' limits and
+# the texts are in src/state/gameLogic.test.ts and src/logic/recycle.test.ts; the
+# server's rules in #201.
 appId: host.exp.exponent
 tags:
   - city
   - shop
   - recycle
+  - setup
 ---
 - runFlow: shared/ensure-open.yaml
-- runFlow: shared/ensure-spares.yaml
+- runFlow:
+    file: shared/setup.yaml
+    env:
+      RECIPE: fresh spares=1
 
-# Way in 1: Profile -> Collection -> "N spares".
+# Way in 1: Profile -> Collection -> "N spares". An earlier flow may have left
+# Profile scrolled down: start from the top.
+- tapOn:
+    id: tab-profile
+    waitToSettleTimeoutMs: 1500
+- scrollUntilVisible:
+    element:
+      id: edit-name
+    direction: UP
+- scrollUntilVisible:
+    element:
+      id: collection-total
+    direction: DOWN
+    centerElement: true
+- assertVisible:
+    id: open-recycle
 - tapOn:
     id: open-recycle
 - extendedWaitUntil:

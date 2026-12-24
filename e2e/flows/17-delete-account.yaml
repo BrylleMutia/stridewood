@@ -5,10 +5,15 @@
 appId: host.exp.exponent
 tags:
   - account
+  - setup
 ---
 - runFlow: shared/ensure-open.yaml
-# Something to lose, so the fresh numbers at the end mean something.
-- runFlow: shared/ensure-cards.yaml
+# Something to lose, so the fresh numbers at the end mean something: cards, and
+# steps too (two packs cost more than a fresh player's 300 Wood).
+- runFlow:
+    file: shared/setup.yaml
+    env:
+      RECIPE: fresh packs=cozy-downtown,cozy-downtown
 
 - tapOn:
     id: tab-profile

@@ -1,23 +1,23 @@
 # Every set in the Shop can be bought. 03-buy-and-open covers Cozy Downtown and
-# opening a pack; this one buys Neon Harbor and Blossom Gardens (500 Wood each,
-# topped up first) and checks each set's collection on Profile got cards.
+# opening a pack; this one buys Neon Harbor and Blossom Gardens (500 Wood each)
+# through the Shop and checks each set's collection on Profile got cards.
 appId: host.exp.exponent
 tags:
   - shop
   - pack
+  - setup
 ---
 - runFlow: shared/ensure-open.yaml
+# Only the Wood for two packs; `fresh`, so the cards found below are from them.
+- runFlow:
+    file: shared/setup.yaml
+    env:
+      RECIPE: fresh wood=1000
 - tapOn:
     id: tab-shop
     waitToSettleTimeoutMs: 1500
 - assertVisible: "3 sets"
 - takeScreenshot: 09-shop
-
-# Two packs need 1,000 Wood.
-- runFlow:
-    file: shared/ensure-wood.yaml
-    env:
-      MIN: "1000"
 
 # Buy each set and close the pack right away: the cards are already in the
 # collection, and 03-buy-and-open covers tearing and flicking through a pack.
@@ -74,8 +74,8 @@ tags:
     timeout: 5000
 
 # Each pack's cards show up in that set's collection grid (at least 1 of 13
-# distinct items; more when the flow is re-run without a reset). Profile keeps
-# its scroll position: start from Testing, at the bottom, below the grids.
+# distinct items). Profile keeps its scroll position: start from Testing, at the
+# bottom, below the grids.
 - tapOn:
     id: tab-profile
     waitToSettleTimeoutMs: 1500

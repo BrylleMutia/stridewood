@@ -2,34 +2,40 @@ appId: host.exp.exponent
 tags:
   - smoke
   - city
+  - setup
 ---
-# Needs a card to build and an empty first city: in the suite 03 just opened a
-# pack and nothing is built yet; alone, it buys a pack and clears the city when
-# needed.
+# Needs a building or prop to build and an empty first city. Two packs: one holds
+# nothing but paths about once in 250.
 - runFlow: shared/ensure-open.yaml
-- runFlow: shared/ensure-cards.yaml
-- runFlow: shared/empty-city.yaml
+- runFlow:
+    file: shared/setup.yaml
+    env:
+      RECIPE: fresh packs=cozy-downtown,cozy-downtown
+- tapOn:
+    id: tab-city
+    waitToSettleTimeoutMs: 1500
+# A card an earlier flow picked stays picked when the new packs hold it too: put
+# it down (its "N left to place" chip).
+- runFlow:
+    when:
+      visible: ".* left to place"
+    commands:
+      - tapOn: ".* left to place"
+# The camera keeps its zoom and pan, and this flow taps the middle of the map.
+- tapOn:
+    id: city-recenter
+- waitForAnimationToEnd:
+    timeout: 3000
 - assertVisible: "0 of 256 lots built"
 - takeScreenshot: 04-city-inventory
 
-# "Go to my city" (03) arrives with the pack's best building already selected.
-# Otherwise pick the first building or prop left in the inventory (pack contents
-# are random): path tiles come first there, and they build without a ghost.
-- evalScript: ${output.picked = false}
-- runFlow:
-    when:
-      visible: "Tap (an empty lot|the lawn) to build.*"
-    commands:
-      - evalScript: ${output.picked = true}
-- runFlow:
-    when:
-      true: ${!output.picked}
-    commands:
-      - tapOn:
-          id: "inventory-(?!cobblestone-street|brick-sidewalk|pocket-lawn|boardwalk-planks|quay-stones|sandy-strip|stepping-stones|raked-gravel|moss-lawn).*"
-          enabled: true
-          index: 0
-          retryTapIfNoChange: false
+# Pick the first building or prop in the inventory (pack contents are random):
+# path tiles come first there, and they build as a line.
+- tapOn:
+    id: "inventory-(?!cobblestone-street|brick-sidewalk|pocket-lawn|boardwalk-planks|quay-stones|sandy-strip|stepping-stones|raked-gravel|moss-lawn).*"
+    enabled: true
+    index: 0
+    retryTapIfNoChange: false
 # Big buildings add what they need ("needs 3×2") to the hint.
 - assertVisible: "Tap (an empty lot|the lawn) to build.*"
 
@@ -85,7 +91,7 @@ tags:
     retryTapIfNoChange: false
 - assertVisible: "0 of 256 lots built"
 
-# Place one once more: 05 and 08 find it there in the suite.
+# Place one once more: the first card this time, which may be a path.
 - tapOn:
     id: "inventory-.*"
     enabled: true

@@ -4,14 +4,22 @@ tags:
   - pack
   - shop
   - motion
+  - setup
 ---
 # A Cozy Downtown pack costs 300 Wood. In the suite the player has 300 + what
-# 02 walked; alone, it tops up when needed.
+# 02 walked; alone, the setup tops it up when needed. Only the Wood comes from
+# there: buying and opening the pack is what this flow is for.
 - runFlow: shared/ensure-open.yaml
 - runFlow:
-    file: shared/ensure-wood.yaml
+    file: shared/setup.yaml
     env:
-      MIN: "300"
+      RECIPE: wood=300
+- tapOn:
+    id: tab-index
+    waitToSettleTimeoutMs: 1500
+- copyTextFrom:
+    id: wood-balance
+- evalScript: ${output.wood = parseInt(maestro.copiedText.replace(/[^0-9]/g, ''), 10)}
 - runFlow:
     file: shared/open-set.yaml
     env:
