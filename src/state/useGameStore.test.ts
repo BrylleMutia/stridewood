@@ -4,7 +4,7 @@
 import * as api from './backend';
 import { dayKey, initialData } from './gameLogic';
 import type { ServerState } from './serverState';
-import { askPermission, permissionStatus, pushSupported, pushToken } from '../lib/notify';
+import { askPermission, permissionStatus, pushSupported, pushToken, stopTokenUpdates } from '../lib/notify';
 import { DEFAULT_NOTIFY } from '../logic/reminders';
 import { setReminderSync } from './reminderSync';
 import { setStepResync } from './stepResync';
@@ -23,6 +23,7 @@ jest.mock('../lib/notify', () => ({
   permissionStatus: jest.fn(async () => 'granted'),
   pushSupported: jest.fn(() => false),
   pushToken: jest.fn(async () => null),
+  stopTokenUpdates: jest.fn(async () => {}),
 }));
 
 // A tiny fake game server: just enough of the backend module for the city queue.
@@ -1570,9 +1571,9 @@ describe('push token', () => {
     await useGameStore.getState().connect();
     await flush();
 
-    // It starts first (asking for the token); the two then run side by side.
+    // It starts first (checking the permission); the two then run side by side.
     expect(mocked.syncSteps).toHaveBeenCalled();
-    expect(jest.mocked(pushToken).mock.invocationCallOrder[0]).toBeLessThan(
+    expect(jest.mocked(permissionStatus).mock.invocationCallOrder[0]).toBeLessThan(
       mocked.syncSteps.mock.invocationCallOrder[0],
     );
     expect(mocked.registerPushToken).toHaveBeenCalledTimes(1);
@@ -1601,13 +1602,94 @@ describe('push token', () => {
     expect(useGameStore.getState().pushSent).toEqual({ token: TOKEN, news: true });
   });
 
-  it('registers news off while the phone does not allow notifications', async () => {
-    jest.mocked(permissionStatus).mockResolvedValue('undetermined');
+  it.each(['denied', 'undetermined'] as const)('asks Expo for nothing while notifications are %s', async (status) => {
+    jest.mocked(permissionStatus).mockResolvedValue(status);
 
     await useGameStore.getState().connect();
     await flush();
 
-    expect(mocked.registerPushToken).toHaveBeenCalledWith(TOKEN, expect.any(String), false);
+    expect(pushToken).not.toHaveBeenCalled();
+    expect(mocked.registerPushToken).not.toHaveBeenCalled();
+    expect(mocked.unregisterPushToken).not.toHaveBeenCalled();
+    expect(useGameStore.getState().pushSent).toBeNull();
+  });
+
+  // `news: false` is what builds before #268 registered for players who refused.
+  it.each([true, false])('removes a registered token (news %s) once notifications are not allowed', async (news) => {
+    useGameStore.setState({ pushSent: { token: TOKEN, news } });
+    jest.mocked(permissionStatus).mockResolvedValue('denied');
+
+    await useGameStore.getState().connect();
+    await flush();
+
+    expect(mocked.unregisterPushToken).toHaveBeenCalledTimes(1);
+    expect(mocked.unregisterPushToken).toHaveBeenCalledWith(TOKEN);
+    expect(stopTokenUpdates).toHaveBeenCalled();
+    expect(pushToken).not.toHaveBeenCalled();
+    expect(mocked.registerPushToken).not.toHaveBeenCalled();
+    expect(useGameStore.getState()).toMatchObject({ pushSent: null, pushNews: true });
+
+    await useGameStore.getState().connect();
+    await flush();
+    expect(mocked.unregisterPushToken).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ['offline', () => offline()],
+    ['refused by the server', () => new Error('boom')],
+  ])('tries a removal again on the next connect when it was %s', async (_name, error) => {
+    const sent = { token: TOKEN, news: true };
+    useGameStore.setState({ pushSent: sent });
+    jest.mocked(permissionStatus).mockResolvedValue('denied');
+    mocked.unregisterPushToken.mockRejectedValueOnce(error());
+
+    await useGameStore.getState().connect();
+    await flush();
+    expect(useGameStore.getState().pushSent).toEqual(sent);
+
+    await useGameStore.getState().connect();
+    await flush();
+    expect(mocked.unregisterPushToken).toHaveBeenCalledTimes(2);
+    expect(useGameStore.getState().pushSent).toBeNull();
+  });
+
+  it('registers once notifications are allowed later in the phone settings', async () => {
+    jest.mocked(permissionStatus).mockResolvedValue('denied');
+    await useGameStore.getState().connect();
+    await flush();
+    expect(mocked.registerPushToken).not.toHaveBeenCalled();
+
+    jest.mocked(permissionStatus).mockResolvedValue('granted');
+    await useGameStore.getState().connect();
+    await flush();
+    expect(mocked.registerPushToken).toHaveBeenCalledWith(TOKEN, expect.any(String), true);
+    expect(useGameStore.getState().pushSent).toEqual({ token: TOKEN, news: true });
+  });
+
+  it('registers at once when notifications are allowed in the app', async () => {
+    jest.mocked(permissionStatus).mockResolvedValue('undetermined');
+    await useGameStore.getState().connect();
+    await flush();
+    expect(mocked.registerPushToken).not.toHaveBeenCalled();
+
+    jest.mocked(permissionStatus).mockResolvedValue('granted');
+    await expect(useGameStore.getState().enableReminders()).resolves.toBe('on');
+    await flush();
+    expect(mocked.registerPushToken).toHaveBeenCalledWith(TOKEN, expect.any(String), true);
+  });
+
+  it.each([null, { token: TOKEN, news: true }])('changes nothing when the permission check fails (%j)', async (sent) => {
+    useGameStore.setState({ pushSent: sent });
+    jest.mocked(permissionStatus).mockResolvedValue('unavailable');
+
+    await useGameStore.getState().connect();
+    await flush();
+
+    expect(pushToken).not.toHaveBeenCalled();
+    expect(stopTokenUpdates).not.toHaveBeenCalled();
+    expect(mocked.registerPushToken).not.toHaveBeenCalled();
+    expect(mocked.unregisterPushToken).not.toHaveBeenCalled();
+    expect(useGameStore.getState().pushSent).toEqual(sent);
   });
 
   it('sends a switch change at once while online', async () => {
@@ -1687,6 +1769,55 @@ describe('push token', () => {
 
     await expect(useGameStore.getState().signOut()).resolves.toBe('ok');
     expect(mocked.signOutDevice).toHaveBeenCalledTimes(1);
+  });
+
+  it('signs out without asking Expo for a token while notifications are refused', async () => {
+    useGameStore.setState({ cloud: 'online', accountEmail: 'bry@example.com' });
+    jest.mocked(permissionStatus).mockResolvedValue('denied');
+
+    await expect(useGameStore.getState().signOut()).resolves.toBe('ok');
+    await flush();
+
+    expect(pushToken).not.toHaveBeenCalled();
+    expect(mocked.unregisterPushToken).not.toHaveBeenCalled();
+    expect(mocked.registerPushToken).not.toHaveBeenCalled();
+  });
+
+  it('still finds the token at sign-out when its registration was never confirmed', async () => {
+    useGameStore.setState({ cloud: 'online', accountEmail: 'bry@example.com' });
+
+    await expect(useGameStore.getState().signOut()).resolves.toBe('ok');
+
+    expect(mocked.unregisterPushToken).toHaveBeenCalledWith(TOKEN);
+  });
+
+  it('removes a refused token as the guest, before signing in to another account', async () => {
+    useGameStore.setState({ cloud: 'online', pushSent: { token: TOKEN, news: true } });
+    jest.mocked(permissionStatus).mockResolvedValue('denied');
+    mocked.verifySignInCode.mockResolvedValue('bry@example.com');
+    mocked.getAccountEmail.mockResolvedValueOnce('bry@example.com');
+
+    await useGameStore.getState().signIn('bry@example.com', '123456');
+    await flush();
+
+    expect(mocked.unregisterPushToken).toHaveBeenCalledTimes(1);
+    expect(mocked.unregisterPushToken.mock.invocationCallOrder[0]).toBeLessThan(
+      mocked.verifySignInCode.mock.invocationCallOrder[0],
+    );
+    expect(mocked.registerPushToken).not.toHaveBeenCalled();
+    expect(useGameStore.getState()).toMatchObject({ accountEmail: 'bry@example.com', pushSent: null });
+  });
+
+  it('signs in even when removing a refused token fails', async () => {
+    useGameStore.setState({ cloud: 'online', pushSent: { token: TOKEN, news: true } });
+    jest.mocked(permissionStatus).mockResolvedValue('denied');
+    mocked.unregisterPushToken.mockRejectedValueOnce(new Error('boom'));
+    mocked.verifySignInCode.mockResolvedValue('bry@example.com');
+    mocked.getAccountEmail.mockResolvedValueOnce('bry@example.com');
+
+    await useGameStore.getState().signIn('bry@example.com', '123456');
+
+    expect(useGameStore.getState().accountEmail).toBe('bry@example.com');
   });
 
   it('moves the token to the account on sign-in, keeping the news choice', async () => {

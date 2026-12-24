@@ -1,13 +1,16 @@
-import { newsState, pushPending, pushWanted, sanitizePushSent } from './push';
+import { newsState, pushPending, pushStep, sanitizePushSent } from './push';
 
 const T = 'ExponentPushToken[abc]';
 
-describe('pushWanted', () => {
-  it('asks for news only when wanted and allowed', () => {
-    expect(pushWanted(T, true, 'granted')).toEqual({ token: T, news: true });
-    expect(pushWanted(T, true, 'denied')).toEqual({ token: T, news: false });
-    expect(pushWanted(T, true, 'undetermined')).toEqual({ token: T, news: false });
-    expect(pushWanted(T, false, 'granted')).toEqual({ token: T, news: false });
+describe('pushStep', () => {
+  it('registers only while notifications are allowed', () => {
+    expect(pushStep('granted')).toBe('register');
+    expect(pushStep('denied')).toBe('remove');
+    expect(pushStep('undetermined')).toBe('remove');
+  });
+
+  it('does not take a failed check for a refusal', () => {
+    expect(pushStep('unavailable')).toBe('wait');
   });
 });
 
