@@ -278,6 +278,7 @@ src/
   logic/cityGeometry.ts   where a city's lawn sits in the CityMap drawing (fit, top-view centre and scale, max zoom) and
                           `lotKey` (a lot id that doesn't change when the lawn grows) (+ tests)
   logic/cityForest.ts     the pine forest around a lawn: where trees stand, how tall, how pale, and the clearing (+ tests)
+  logic/cardRow.ts        when the City's card row goes back to its start: fewer kinds of card than before (+ tests)
   logic/placePreview.ts   building from the inventory: show or build on a tap, path lines (start, end, build), the ghost's
                           green/red lots and hint, what Undo still takes back, the pan that keeps the tapped point still
                           while zooming (+ tests)
