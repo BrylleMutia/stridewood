@@ -122,7 +122,7 @@ export default function ProfileScreen() {
             accessibilityLabel={`Name: ${s.displayName}. Change name`}
             className="flex-row items-center self-start"
           >
-            <AppText weight="heavy" className="text-lg" numberOfLines={1} testID="profile-name">
+            <AppText weight="heavy" className="text-lg shrink" numberOfLines={1} testID="profile-name">
               {s.displayName}
             </AppText>
             <Feather name="edit-2" size={13} color={colors.muted} style={{ marginLeft: 6 }} />

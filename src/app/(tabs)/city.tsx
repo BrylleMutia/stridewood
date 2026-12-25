@@ -451,7 +451,7 @@ export default function CityScreen() {
             haptics="tick"
             className="flex-row items-center self-start"
           >
-            <AppText weight="heavy" className="text-xl" numberOfLines={1} testID="city-name">
+            <AppText weight="heavy" className="text-xl shrink" numberOfLines={1} testID="city-name">
               {cityName}
             </AppText>
             <View className="ml-1.5 w-6 h-6 rounded-full bg-primary-soft items-center justify-center">
