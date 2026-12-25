@@ -90,6 +90,19 @@ const ACCOUNT_FALLBACK = {
   check: 'Couldn’t check the code. Try again, or send a new one.',
 };
 
+/** Player-facing explanation for feedback that wasn't sent. The form keeps the text. */
+const FEEDBACK_ERRORS: Partial<Record<BackendReason, string>> = {
+  offline: 'Can’t reach the server. Check your connection and try again. Your text stays here.',
+  not_configured: 'Feedback can’t be sent from this build.',
+  anonymous_disabled: 'Feedback can’t be sent right now. Try again later.',
+  too_many: 'You’ve sent 5 messages in 24 hours, the most we can take. Try again tomorrow.',
+  bad_email: 'That email address doesn’t work. Check it, or leave it empty.',
+  profile_missing: 'This account was deleted. Close the app and open it again to start over.',
+};
+
+export const feedbackErrorMessage = (reason: BackendReason) =>
+  FEEDBACK_ERRORS[reason] ?? 'Couldn’t send your message. Your text is still here, so try again in a moment.';
+
 const NOT_DELETED = 'Your account wasn’t deleted';
 
 /** Player-facing explanation for an account that wasn't deleted, or may not have been. */

@@ -1,4 +1,5 @@
 import { backendConfigured, supabase } from '../lib/supabase';
+import type { FeedbackInfo, FeedbackKind } from '../logic/feedback';
 import type { CitySide } from './gameLogic';
 import type { ServerBuyFoil, ServerBuyPity, ServerCard, ServerCity, ServerState } from './serverState';
 import { toPullPage, type PullPage } from './pullsState';
@@ -36,6 +37,12 @@ export type BackendReason =
   | 'not_guest'
   // The player's account no longer exists (deleted here or on another phone, #213)
   | 'profile_missing'
+  // Feedback (`send_feedback`)
+  | 'bad_kind'
+  | 'bad_message'
+  | 'bad_email'
+  | 'bad_info'
+  | 'too_many'
   // This phone's login ended and another account took its place (only from the store's connect, #216)
   | 'account_changed'
   // Email sign-up (guest -> email account)
@@ -76,6 +83,11 @@ const KNOWN: BackendReason[] = [
   'not_guest',
   'profile_missing',
   'not_authenticated',
+  'bad_kind',
+  'bad_message',
+  'bad_email',
+  'bad_info',
+  'too_many',
 ];
 
 /** Exported for tests. */
@@ -144,6 +156,16 @@ export async function ensureSession(): Promise<string> {
 export async function getAccountEmail(): Promise<string | null> {
   const user = await storedUser();
   return user && !user.is_anonymous && user.email ? user.email : null;
+}
+
+/** What the stored login says about the account, or null when it can't be read now. */
+export async function getLoginFacts(): Promise<{ guest: boolean; joined: string } | null> {
+  try {
+    const user = await storedUser();
+    return user && { guest: !!user.is_anonymous, joined: user.created_at };
+  } catch {
+    return null;
+  }
 }
 
 /**
@@ -393,6 +415,21 @@ export function registerPushToken(token: string, platform: string, news: boolean
 /** Forgets this phone's push token for the signed-in player (sign-out). */
 export function unregisterPushToken(token: string) {
   return rpc<boolean>(supabase.rpc('unregister_push_token', { p_token: token }));
+}
+
+/**
+ * Saves a message for the owner; the server emails it. Safe to repeat after a lost answer:
+ * the same message within an hour counts as sent.
+ */
+export function sendFeedback(f: { kind: FeedbackKind; message: string; replyEmail: string; info: FeedbackInfo }) {
+  return rpc<void>(
+    supabase.rpc('send_feedback', {
+      p_kind: f.kind,
+      p_message: f.message,
+      ...(f.replyEmail ? { p_reply_email: f.replyEmail } : {}),
+      p_info: f.info,
+    }),
+  );
 }
 
 /** Deletes the signed-in player's account and everything in it, for good. Harmless to repeat. */
