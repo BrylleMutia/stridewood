@@ -26,10 +26,9 @@ function newestWith(text: string): string {
 describe('what the server accepts', () => {
   it('has the same info keys, labels, order and lengths', () => {
     const body = newestWith('function private.feedback_info_keys()').split('function private.feedback_info_keys()')[1];
-    const server = [...body.split('$$;')[0].matchAll(/\('(\w+)', '([^']+)', (\d+), \d+\)/g)]
-      .map(([, key, label, max]) => [key, { label, max: Number(max) }] as const)
-      // Only the crash screen sends it (#280).
-      .filter(([key]) => key !== 'error');
+    const server = [...body.split('$$;')[0].matchAll(/\('(\w+)', '([^']+)', (\d+), \d+\)/g)].map(
+      ([, key, label, max]) => [key, { label, max: Number(max) }] as const,
+    );
     expect(server).toEqual(Object.entries(INFO_FIELDS));
   });
 
@@ -51,6 +50,12 @@ describe('toFeedbackInfo', () => {
     const { font_scale } = toFeedbackInfo({ font_scale: '🌲'.repeat(30) });
     expect([...(font_scale ?? '')]).toHaveLength(INFO_FIELDS.font_scale.max);
     expect(font_scale).toBe(`${'🌲'.repeat(19)}…`);
+  });
+
+  it('makes a crash error one line of at most 500 characters', () => {
+    const { error } = toFeedbackInfo({ error: String(new TypeError(`Can't read\n'name' ${'x'.repeat(600)}`)) });
+    expect(error).toMatch(/^TypeError: Can't read 'name' x+…$/);
+    expect(error).toHaveLength(500);
   });
 
   it('is shown as it is sent', () => {
