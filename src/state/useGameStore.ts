@@ -837,7 +837,8 @@ export const useGameStore = create<GameStore>()(
                 loginLostGen = accountGen;
                 toast.info('You’ve been signed out', {
                   id: 'signed-out',
-                  description: 'Sign in with your email to get your city back.',
+                  // Also a guest deleted for not playing (#267), who has no email to sign in with.
+                  description: 'If you saved your city to an email, sign in to get it back.',
                   duration: 8000,
                 });
               } else {

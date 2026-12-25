@@ -896,7 +896,10 @@ describe('a login that ended (#216)', () => {
     // The new guest stays signed in: signing out would only make another one.
     expect(mocked.signOutDevice).not.toHaveBeenCalled();
     expect(mocked.ensureSession).toHaveBeenCalledTimes(2);
-    expect(useToastStore.getState().toasts.map((t) => t.id)).toContain('signed-out');
+    // A guest has no email, so the message can't tell everyone to sign in with it (#267).
+    expect(useToastStore.getState().toasts).toContainEqual(
+      expect.objectContaining({ id: 'signed-out', description: expect.stringMatching(/^If you saved your city to an email/) }),
+    );
   });
 
   it("keeps everything while the server can't be asked", async () => {
