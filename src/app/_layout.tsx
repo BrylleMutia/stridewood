@@ -92,6 +92,8 @@ export default function RootLayout() {
           <Stack.Screen name="pulls" />
           {/* Spare cards for Wood: from the City's detail card and Profile's Collection. */}
           <Stack.Screen name="recycle" />
+          {/* Profile → Settings → "Send feedback". */}
+          <Stack.Screen name="feedback" />
           {/* City switcher, from the town name on the City tab. */}
           <Stack.Screen
             name="cities"

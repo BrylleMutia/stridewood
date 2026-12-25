@@ -302,11 +302,19 @@ export default function ProfileScreen() {
             {stepSensorLabel(s.sensor, s.healthAccessOff)}
           </AppText>
         </Row>
-        {LINKS.feedback && (
-          <Row icon="message-circle" label="Send feedback">
-            <LinkChip url={LINKS.feedback} label="Write" testID="send-feedback" />
-          </Row>
-        )}
+        <Row icon="message-circle" label="Send feedback">
+          <Tap
+            onPress={() => router.push('/feedback')}
+            testID="send-feedback"
+            haptics="tick"
+            accessibilityLabel="Send feedback"
+            className="bg-primary-soft rounded-chip px-3 py-1.5"
+          >
+            <AppText weight="strong" tone="primary" className="text-xs">
+              Write
+            </AppText>
+          </Tap>
+        </Row>
         {LINKS.privacy && (
           <Row icon="shield" label="Privacy policy">
             <LinkChip url={LINKS.privacy} label="Read" testID="privacy-policy" />
