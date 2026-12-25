@@ -29,6 +29,8 @@ export const INFO_FIELDS = {
   sync: { label: 'Sync', max: 80 },
   step_sensor: { label: 'Step sensor', max: 80 },
   notifications: { label: 'Notifications', max: 40 },
+  /** Only from the crash screen (#280). */
+  error: { label: 'Error', max: 500 },
 } as const;
 
 type InfoKey = keyof typeof INFO_FIELDS;

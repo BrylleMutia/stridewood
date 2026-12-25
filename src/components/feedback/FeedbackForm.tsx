@@ -59,12 +59,13 @@ type Field = 'message' | 'email';
  * Write to the owner: kind, message, optional reply email, and everything that goes along.
  *
  * It says itself whether the message was sent, and it uses no navigation and no toasts: the
- * crash screen (#280) replaces the root layout, so neither exists there.
+ * crash screen replaces the root layout, so neither exists there. `crash` is the error that
+ * screen caught; it's listed and sent like the rest.
  */
-export function FeedbackForm({ onClose }: { onClose: () => void }) {
+export function FeedbackForm({ onClose, crash }: { onClose: () => void; crash?: Error }) {
   const insets = useSafeAreaInsets();
   const accountEmail = useGameStore((s) => s.accountEmail);
-  const { rows, info } = useSentAlong();
+  const { rows, info } = useSentAlong(crash);
 
   const [kind, setKind] = useState<FeedbackKind>('problem');
   const [text, setText] = useState('');
@@ -192,7 +193,8 @@ export function FeedbackForm({ onClose }: { onClose: () => void }) {
           Sent with your message
         </AppText>
         <AppText tone="soft" className="text-sm mt-1 mb-3" accessible>
-          So we know what you’re playing on. Your step counts aren’t included.
+          {crash ? 'So we can find what went wrong.' : 'So we know what you’re playing on.'} Your step counts aren’t
+          included.
         </AppText>
         <Card className="px-4 py-1" testID="feedback-info">
           {rows.map((row, i) => (
@@ -220,7 +222,7 @@ export function FeedbackForm({ onClose }: { onClose: () => void }) {
 }
 
 /** Everything that goes along: `info` is what the phone sends, `rows` also has what the server adds. */
-function useSentAlong() {
+function useSentAlong(crash?: Error) {
   const s = useGameStore(
     useShallow((st) => ({
       playerId: st.accountId,
@@ -258,9 +260,10 @@ function useSentAlong() {
       sync: syncLabel(s.cloud, s.pending),
       step_sensor: stepSensorLabel(s.sensor, s.accessOff),
       notifications: notifications && NOTIFICATIONS_LABEL[notifications],
+      error: crash ? String(crash) : null,
     });
     return { info, rows: [...infoRows(info), ...accountRows({ ...s, login })] };
-  }, [device, fontScale, s, login, notifications]);
+  }, [device, fontScale, s, login, notifications, crash]);
 }
 
 /**
