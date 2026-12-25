@@ -1,9 +1,14 @@
-import { dismissToast, removeToast, toast, toggleFan, useToastStore } from './toast';
+import { closeHitSlop, dismissToast, removeToast, toast, toggleFan, useToastStore } from './toast';
 
 const toasts = () => useToastStore.getState().toasts;
 const fanned = () => useToastStore.getState().fanned;
 
 beforeEach(() => useToastStore.setState({ toasts: [], fanned: false }));
+
+it('the close button never reaches into the action beside it (#275)', () => {
+  expect(closeHitSlop(true).left).toBe(0);
+  expect(closeHitSlop(false).left).toBeGreaterThan(0);
+});
 
 describe('toast', () => {
   it('adds newest first with a type and default duration', () => {
