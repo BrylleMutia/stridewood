@@ -57,6 +57,7 @@ jest.mock('./backend', () => {
     updateProfile: jest.fn(),
     resetProgress: jest.fn(),
     deleteAccount: jest.fn(),
+    deleteGuest: jest.fn(async () => {}),
     markNotificationsRead: jest.fn(),
     registerPushToken: jest.fn(async () => null),
     unregisterPushToken: jest.fn(async () => true),
@@ -68,6 +69,8 @@ jest.mock('./backend', () => {
 const mocked = api as jest.Mocked<typeof api>;
 const offline = () => new (api.BackendError as unknown as new (r: string) => Error)('offline');
 const flush = () => new Promise((r) => setTimeout(r, 0));
+/** A sign-in with no guest to delete. */
+const SIGNED_IN = { email: 'bry@example.com', replacedGuest: null };
 
 let serverCity: ServerState['city'];
 
@@ -487,7 +490,7 @@ describe('sign in to an existing account', () => {
   });
 
   it("replaces the guest's local data with the account's and sends nothing from the guest", async () => {
-    mocked.verifySignInCode.mockResolvedValue('bry@example.com');
+    mocked.verifySignInCode.mockResolvedValue(SIGNED_IN);
     mocked.getAccountEmail.mockResolvedValueOnce('bry@example.com'); // the new session's email
     accountState();
     useGameStore.getState().addSteps(5); // debounced step sync, cancelled by the switch
@@ -532,7 +535,74 @@ describe('sign in to an existing account', () => {
 
     expect(useGameStore.getState()).toMatchObject({ displayName: 'Guest', stepsToday: 700 });
     expect(useGameStore.getState().pendingCity).toHaveLength(1);
+    expect(mocked.deleteGuest).not.toHaveBeenCalled();
     useGameStore.getState().pauseLive();
+  });
+
+  describe('the replaced guest (#266)', () => {
+    const signIn = () => useGameStore.getState().signIn('bry@example.com', '123456');
+
+    beforeEach(() => {
+      mocked.verifySignInCode.mockResolvedValue({ email: 'bry@example.com', replacedGuest: 'guest-token' });
+      mocked.getAccountEmail.mockResolvedValueOnce('bry@example.com');
+      accountState();
+    });
+    afterEach(() => useGameStore.getState().pauseLive());
+
+    it("is deleted with its own token, once the account's city is loaded", async () => {
+      await signIn();
+
+      expect(mocked.deleteGuest).toHaveBeenCalledTimes(1);
+      expect(mocked.deleteGuest).toHaveBeenCalledWith('guest-token');
+      expect(mocked.deleteGuest.mock.invocationCallOrder[0]).toBeGreaterThan(
+        mocked.fetchState.mock.invocationCallOrder[0],
+      );
+      expect(mocked.deleteAccount).not.toHaveBeenCalled();
+    });
+
+    it('is left alone when there was none to replace', async () => {
+      mocked.verifySignInCode.mockResolvedValue(SIGNED_IN);
+      await signIn();
+      expect(mocked.deleteGuest).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ['fails', () => Promise.reject(offline())],
+      ['never answers', () => new Promise<void>(() => {})],
+    ])('never holds up or undoes the sign-in when deleting it %s', async (_name, result) => {
+      mocked.deleteGuest.mockImplementationOnce(result);
+
+      await signIn();
+      await flush();
+
+      expect(useGameStore.getState()).toMatchObject({
+        cloud: 'online',
+        accountEmail: 'bry@example.com',
+        displayName: 'Bry',
+        city: [{ itemId: 'lamp-post', x: 5, y: 5 }],
+      });
+      expect(mocked.signOutDevice).not.toHaveBeenCalled();
+    });
+
+    it('waits for a connect that began as the guest', async () => {
+      let answer = () => {};
+      mocked.verifySignInCode.mockImplementation(async () => {
+        // Back from the mail app: a connect starts while the code is being checked.
+        mocked.ensureSession.mockImplementationOnce(
+          () => new Promise((resolve) => (answer = () => resolve('guest-1'))),
+        );
+        void useGameStore.getState().connect();
+        return { email: 'bry@example.com', replacedGuest: 'guest-token' };
+      });
+
+      const signingIn = signIn();
+      await flush();
+      expect(mocked.deleteGuest).not.toHaveBeenCalled();
+
+      answer();
+      await signingIn;
+      expect(mocked.deleteGuest).toHaveBeenCalledTimes(1);
+    });
   });
 });
 
@@ -1794,7 +1864,7 @@ describe('push token', () => {
   it('removes a refused token as the guest, before signing in to another account', async () => {
     useGameStore.setState({ cloud: 'online', pushSent: { token: TOKEN, news: true } });
     jest.mocked(permissionStatus).mockResolvedValue('denied');
-    mocked.verifySignInCode.mockResolvedValue('bry@example.com');
+    mocked.verifySignInCode.mockResolvedValue(SIGNED_IN);
     mocked.getAccountEmail.mockResolvedValueOnce('bry@example.com');
 
     await useGameStore.getState().signIn('bry@example.com', '123456');
@@ -1812,7 +1882,7 @@ describe('push token', () => {
     useGameStore.setState({ cloud: 'online', pushSent: { token: TOKEN, news: true } });
     jest.mocked(permissionStatus).mockResolvedValue('denied');
     mocked.unregisterPushToken.mockRejectedValueOnce(new Error('boom'));
-    mocked.verifySignInCode.mockResolvedValue('bry@example.com');
+    mocked.verifySignInCode.mockResolvedValue(SIGNED_IN);
     mocked.getAccountEmail.mockResolvedValueOnce('bry@example.com');
 
     await useGameStore.getState().signIn('bry@example.com', '123456');
@@ -1822,7 +1892,7 @@ describe('push token', () => {
 
   it('moves the token to the account on sign-in, keeping the news choice', async () => {
     useGameStore.setState({ cloud: 'online', pushNews: false, pushSent: { token: TOKEN, news: false } });
-    mocked.verifySignInCode.mockResolvedValue('bry@example.com');
+    mocked.verifySignInCode.mockResolvedValue(SIGNED_IN);
 
     await useGameStore.getState().signIn('bry@example.com', '123456');
     await flush();

@@ -52,6 +52,17 @@ export const supabase = createClient<Database>(url ?? 'http://localhost', key ??
   },
 });
 
+/**
+ * A client that is only ever the owner of `accessToken`. It can't read the login stored on
+ * this phone, so a call through it can't go out as the signed-in player by mistake. (A header
+ * on the shared client's call could: without it, that client sends the stored login's token.)
+ */
+export const clientForToken = (accessToken: string) =>
+  createClient<Database>(url ?? 'http://localhost', key ?? 'missing', {
+    global: { fetch: fetchWithTimeout },
+    accessToken: async () => accessToken,
+  });
+
 // Only refresh the session while the app is in the foreground (Supabase's
 // recommendation for React Native).
 AppState.addEventListener('change', (state) => {

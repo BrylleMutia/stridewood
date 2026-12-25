@@ -932,16 +932,20 @@ export const useGameStore = create<GameStore>()(
           // Last chance to remove a token that isn't allowed any more: only the account
           // that has it can, and the new one wouldn't move it away by registering it.
           if (get().pushSent && pushStep(await permissionStatus()) === 'remove') await removePush();
-          let saved: string;
+          let signedIn: Awaited<ReturnType<typeof api.verifySignInCode>>;
           try {
-            saved = await api.verifySignInCode(email, code);
+            signedIn = await api.verifySignInCode(email, code);
           } catch (e) {
             void get().connect(); // still the guest: resume live updates
             throw e;
           }
           // `onboarded` stays: a returning player goes straight into their city.
-          clearAccountData({ accountEmail: saved, cloud: 'connecting' });
+          clearAccountData({ accountEmail: signedIn.email, cloud: 'connecting' });
           await get().connect();
+          // Nobody can reach the replaced guest any more (#266). Only after connect: one that
+          // began as the guest would take the deletion for this account's and sign it out.
+          // Best effort: if it fails, the guest stays on the server.
+          if (signedIn.replacedGuest) void api.deleteGuest(signedIn.replacedGuest).catch(() => {});
         },
         signOut: async () => {
           if (!get().accountEmail) return 'guest';
