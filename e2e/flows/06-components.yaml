@@ -55,6 +55,23 @@ tags:
 - assertNotVisible:
     id: toast
 
+# The right end of Undo undoes; the close button beside it must not take the tap (#275).
+- tapOn:
+    id: gallery-toast-action
+    retryTapIfNoChange: false
+    waitToSettleTimeoutMs: 400
+- tapOn:
+    id: toast-action
+    point: "95%,50%"
+    retryTapIfNoChange: false
+    waitToSettleTimeoutMs: 400
+- assertVisible: "Bench restored"
+- tapOn:
+    id: toast-close
+    retryTapIfNoChange: false
+- assertNotVisible:
+    id: toast
+
 # Bell: + twice rolls 3 -> 5.
 - scrollUntilVisible:
     element:

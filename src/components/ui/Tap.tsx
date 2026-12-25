@@ -1,5 +1,5 @@
 import React from 'react';
-import { Pressable, View, type AccessibilityRole, type StyleProp, type ViewStyle } from 'react-native';
+import { Pressable, View, type AccessibilityRole, type Insets, type StyleProp, type ViewStyle } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
 
 import { haptic } from '../../lib/haptics';
@@ -17,7 +17,8 @@ export interface TapProps {
   haptics?: 'tick' | 'light' | 'medium' | false;
   /** How far the surface sinks while pressed. */
   scaleTo?: number;
-  hitSlop?: number;
+  /** Extra touch area. Margins in `className` already count as touch area; the slop starts outside them. */
+  hitSlop?: number | Insets;
   accessibilityLabel?: string;
   /** What a screen reader calls it ("tab", "radio"…); a button unless said otherwise. */
   role?: AccessibilityRole;

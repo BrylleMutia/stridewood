@@ -112,6 +112,15 @@ export function removeToast(id: string, version: number) {
   );
 }
 
+/**
+ * The close button's extra touch area. Next to an action it has none on the
+ * left: the gap is already inside the button, so any slop would lie on the
+ * action, and an overlap goes to the button drawn last, the close button (#275).
+ */
+export function closeHitSlop(hasAction: boolean) {
+  return { top: 12, right: 12, bottom: 12, left: hasAction ? 0 : 10 };
+}
+
 type Message<T> = string | ((value: T) => string);
 
 /**

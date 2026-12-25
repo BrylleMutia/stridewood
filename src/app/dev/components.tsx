@@ -119,8 +119,13 @@ export default function ComponentGallery() {
         />
         <Chip
           label="Action"
+          testID="gallery-toast-action"
+          // Long-lived for the same reason.
           onPress={() =>
-            toast('Bench removed', { action: { label: 'Undo', onPress: () => toast.success('Bench restored') } })
+            toast('Bench removed', {
+              action: { label: 'Undo', onPress: () => toast.success('Bench restored', { duration: 15000 }) },
+              duration: 15000,
+            })
           }
         />
       </Card>

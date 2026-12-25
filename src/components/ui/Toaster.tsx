@@ -25,6 +25,7 @@ import { AppText } from "./AppText";
 import { Tap } from "./Tap";
 import { Feather } from "./icons";
 import {
+  closeHitSlop,
   removeToast,
   dismissToast,
   toggleFan,
@@ -310,7 +311,7 @@ function ToastItem({
                     <Tap
                       testID="toast-close"
                       haptics="tick"
-                      hitSlop={10}
+                      hitSlop={closeHitSlop(!!toast.action)}
                       accessibilityLabel="Dismiss"
                       className="w-6 h-6 rounded-full bg-line items-center justify-center ml-2"
                       onPress={() => dismissToast(toast.id)}
