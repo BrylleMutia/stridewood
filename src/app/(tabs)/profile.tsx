@@ -285,7 +285,7 @@ export default function ProfileScreen() {
                 <AppText weight="semi" tone="soft" className="text-xs mr-1.5">
                   Guest ·
                 </AppText>
-                <AppText weight="strong" tone="primary" className="text-xs">
+                <AppText weight="strong" tone="primary" className="text-xs shrink">
                   Save progress
                 </AppText>
               </>
@@ -467,7 +467,7 @@ function NotificationsRow() {
       accessibilityLabel={`Notifications, ${label}`}
     >
       <Row icon="bell" label="Notifications">
-        <AppText weight="semi" tone={state === 'on' ? 'primary' : 'soft'} className="text-sm mr-1" testID="notify-status">
+        <AppText weight="semi" tone={state === 'on' ? 'primary' : 'soft'} className="text-sm mr-1 shrink" testID="notify-status">
           {label}
         </AppText>
         <Feather name="chevron-right" size={16} color={colors.muted} />
@@ -581,10 +581,13 @@ function Row({
       <View className={`w-9 h-9 rounded-full items-center justify-center ${danger ? 'bg-accent-soft' : 'bg-mint-soft'}`}>
         <Feather name={icon} size={16} color={danger ? colors.accent.DEFAULT : colors.primary.dark} />
       </View>
-      <AppText weight="semi" className="text-sm flex-1 ml-3">
-        {label}
-      </AppText>
-      {children}
+      {/* Wraps: a value that doesn't fit beside the label goes under it instead of breaking it mid-word. */}
+      <View className="flex-1 flex-row flex-wrap items-center ml-3" style={{ columnGap: 8, rowGap: 4 }}>
+        <AppText weight="semi" className="text-sm grow">
+          {label}
+        </AppText>
+        <View className="flex-row items-center">{children}</View>
+      </View>
     </View>
   );
 }
