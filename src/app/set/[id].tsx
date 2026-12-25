@@ -1,4 +1,3 @@
-import { Feather, MaterialCommunityIcons } from '@expo/vector-icons';
 import { Canvas, Circle, Group, LinearGradient, Oval, Path, Rect, vec } from '@shopify/react-native-skia';
 import { router, useLocalSearchParams } from 'expo-router';
 import React, { useCallback, useMemo, useState } from 'react';
@@ -11,6 +10,7 @@ import { ItemArt } from '../../components/items/ItemArt';
 import { SetPityCard } from '../../components/pity/SetPityCard';
 import { AppText } from '../../components/ui/AppText';
 import { GlowTag } from '../../components/ui/GlowTag';
+import { Feather, MaterialCommunityIcons } from '../../components/ui/icons';
 import { PackThumb } from '../../components/ui/illustrations';
 import {
   Card,

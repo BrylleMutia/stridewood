@@ -1,4 +1,3 @@
-import { Feather } from '@expo/vector-icons';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AccessibilityInfo,
@@ -43,6 +42,7 @@ import { EmailField } from '../onboarding/EmailField';
 import { ErrorNote } from '../onboarding/ErrorNote';
 import { AboveKeyboard } from '../ui/AboveKeyboard';
 import { AppText } from '../ui/AppText';
+import { Feather } from '../ui/icons';
 import { Card, IconButton, PillButton, formatNumber } from '../ui/kit';
 import { Tap } from '../ui/Tap';
 import { useFitsBeside } from '../ui/useFitsBeside';

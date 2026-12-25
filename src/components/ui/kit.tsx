@@ -1,4 +1,3 @@
-import { Feather } from '@expo/vector-icons';
 import React from 'react';
 import { View, type ViewProps } from 'react-native';
 
@@ -7,6 +6,7 @@ import { AnimatedCounter } from './AnimatedCounter';
 import { AppText } from './AppText';
 import { Tap, type TapProps } from './Tap';
 import { WoodChip } from './WoodIcon';
+import { Feather } from './icons';
 
 export type FeatherName = React.ComponentProps<typeof Feather>['name'];
 
@@ -274,7 +274,10 @@ export function Meta({ icon, label, color, testID }: { icon: FeatherName; label:
   );
 }
 
-/** Spendable Wood balance. Tappable when given `onPress`; `canBuy` adds a shopping-bag cue. */
+/**
+ * Spendable Wood balance. Tappable when given `onPress`; `canBuy` adds a shopping-bag cue.
+ * One screen-reader stop that says what the number is ("300 Wood").
+ */
 export function WoodPill({
   balance,
   prefix,
@@ -282,7 +285,7 @@ export function WoodPill({
   canBuy,
   onPress,
   testID,
-  accessibilityLabel,
+  accessibilityLabel = `${prefix ?? ''}${formatNumber(balance)} Wood`,
   role,
   selected,
   rollMs,
@@ -308,6 +311,7 @@ export function WoodPill({
         prefix={prefix}
         size={compact ? 14 : 16}
         duration={rollMs}
+        accessible={false}
         testID="wood-balance"
       />
       {canBuy && (
@@ -319,7 +323,7 @@ export function WoodPill({
   );
   if (!onPress) {
     return (
-      <View className={className} style={cardShadow}>
+      <View className={className} style={cardShadow} accessible accessibilityLabel={accessibilityLabel}>
         {content}
       </View>
     );

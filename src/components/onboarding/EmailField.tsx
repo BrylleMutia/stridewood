@@ -1,4 +1,3 @@
-import { Feather } from '@expo/vector-icons';
 import React, { useEffect, useState } from 'react';
 import { TextInput, View } from 'react-native';
 import Animated, { interpolateColor, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
@@ -6,6 +5,7 @@ import Animated, { interpolateColor, useAnimatedStyle, useSharedValue, withTimin
 import { looksLikeEmail } from '../../lib/email';
 import { popIn } from '../../theme/motion';
 import { cardShadow, colors, fonts } from '../../theme/tokens';
+import { Feather } from '../ui/icons';
 
 /**
  * Email input in the same style as `PasswordInput` / the name field: white

@@ -1,4 +1,3 @@
-import { Feather } from '@expo/vector-icons';
 import React from 'react';
 import { StyleSheet, View } from 'react-native';
 import Animated, { FadeOut, LayoutAnimationConfig, useReducedMotion } from 'react-native-reanimated';
@@ -6,6 +5,7 @@ import Animated, { FadeOut, LayoutAnimationConfig, useReducedMotion } from 'reac
 import { fadeIn, popIn } from '../../theme/motion';
 import { colors } from '../../theme/tokens';
 import { AppText } from '../ui/AppText';
+import { Feather } from '../ui/icons';
 
 interface Props {
   /** Today's steps / goal; can pass 1 (shown up to 999%). */

@@ -1,4 +1,3 @@
-import { Feather } from '@expo/vector-icons';
 import React, { useEffect } from 'react';
 import { View, useWindowDimensions } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
@@ -6,6 +5,7 @@ import Animated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-na
 import { AVATARS, type AvatarId } from '../../data/avatars';
 import { SPRING } from '../../theme/motion';
 import { colors } from '../../theme/tokens';
+import { Feather } from '../ui/icons';
 import { Avatar } from '../ui/illustrations';
 import { Tap } from '../ui/Tap';
 

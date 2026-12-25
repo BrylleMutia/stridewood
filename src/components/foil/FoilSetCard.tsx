@@ -1,4 +1,3 @@
-import { Feather, MaterialCommunityIcons } from '@expo/vector-icons';
 import { Canvas } from '@shopify/react-native-skia';
 import React from 'react';
 import { View } from 'react-native';
@@ -9,6 +8,7 @@ import { foilCount, foilSetA11yLabel, isFoilComplete, type GameData } from '../.
 import { colors } from '../../theme/tokens';
 import { ItemArt } from '../items/ItemArt';
 import { AppText } from '../ui/AppText';
+import { Feather, MaterialCommunityIcons } from '../ui/icons';
 import { Card, formatNumber } from '../ui/kit';
 import { ProgressBar } from '../ui/ProgressBar';
 

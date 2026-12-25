@@ -1,4 +1,3 @@
-import { Feather } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import React, { useEffect } from 'react';
 import { View } from 'react-native';
@@ -16,6 +15,7 @@ import type { SetListing } from '../../data/sets';
 import { packProgress } from '../../state/gameLogic';
 import { colors } from '../../theme/tokens';
 import { AppText } from '../ui/AppText';
+import { Feather } from '../ui/icons';
 import { Card, formatNumber } from '../ui/kit';
 import { Tap } from '../ui/Tap';
 import { WoodIcon } from '../ui/WoodIcon';

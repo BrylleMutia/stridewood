@@ -1,9 +1,9 @@
-import { Feather } from '@expo/vector-icons';
 import React, { useEffect } from 'react';
 import { View } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
 
 import { AppText } from '../ui/AppText';
+import { Feather } from '../ui/icons';
 import { Card, PillButton, TextButton, formatNumber } from '../ui/kit';
 import { Tap } from '../ui/Tap';
 import {

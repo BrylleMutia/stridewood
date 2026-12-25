@@ -1,4 +1,3 @@
-import { Feather, MaterialCommunityIcons } from '@expo/vector-icons';
 import React, { useEffect, useState } from 'react';
 import { View } from 'react-native';
 import Animated, {
@@ -16,6 +15,7 @@ import Animated, {
 import { RARITY_COLOR } from '../../data/rarity';
 import { colors } from '../../theme/tokens';
 import { AppText } from './AppText';
+import { Feather, MaterialCommunityIcons } from './icons';
 
 // Gold and sky take ink text: white on them is too faint at this size.
 const VARIANTS = {

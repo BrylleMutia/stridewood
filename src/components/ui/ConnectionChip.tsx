@@ -1,4 +1,3 @@
-import { Feather } from '@expo/vector-icons';
 import React, { useEffect, useState } from 'react';
 import Animated, { FadeIn, FadeOut } from 'react-native-reanimated';
 
@@ -7,6 +6,7 @@ import { entrance } from '../../theme/motion';
 import { colors } from '../../theme/tokens';
 import { AppText } from './AppText';
 import { Tap } from './Tap';
+import { Feather } from './icons';
 
 /** A normal launch connects in about a second: only a slow connect is worth mentioning. */
 const CONNECTING_GRACE_MS = 1500;

@@ -1,4 +1,3 @@
-import { Feather } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import React, { useState } from 'react';
 import { View, useWindowDimensions } from 'react-native';
@@ -8,6 +7,7 @@ import { PackFan } from '../../components/onboarding/PackFan';
 import { SetupScreen } from '../../components/onboarding/SetupScreen';
 import { AnimatedCounter } from '../../components/ui/AnimatedCounter';
 import { AppText } from '../../components/ui/AppText';
+import { Feather } from '../../components/ui/icons';
 import { Card, PillButton, formatNumber } from '../../components/ui/kit';
 import { ProgressRing } from '../../components/ui/ProgressRing';
 import { Tap } from '../../components/ui/Tap';

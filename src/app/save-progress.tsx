@@ -1,4 +1,3 @@
-import { Feather } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import React, { useEffect, useState } from 'react';
 import { View } from 'react-native';
@@ -6,6 +5,7 @@ import { View } from 'react-native';
 import { SignOutModal } from '../components/account/SignOutModal';
 import { SetupScreen } from '../components/onboarding/SetupScreen';
 import { AppText } from '../components/ui/AppText';
+import { Feather } from '../components/ui/icons';
 import { PillButton, TextButton, type FeatherName } from '../components/ui/kit';
 import { Tap } from '../components/ui/Tap';
 import { toast } from '../components/ui/toast';

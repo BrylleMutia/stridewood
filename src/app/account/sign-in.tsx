@@ -1,4 +1,3 @@
-import { Feather } from '@expo/vector-icons';
 import { router, useLocalSearchParams } from 'expo-router';
 import React, { useState } from 'react';
 import { View } from 'react-native';
@@ -8,6 +7,7 @@ import { ErrorNote } from '../../components/onboarding/ErrorNote';
 import { SetupScreen } from '../../components/onboarding/SetupScreen';
 import { StepDots } from '../../components/onboarding/StepDots';
 import { AppText } from '../../components/ui/AppText';
+import { Feather } from '../../components/ui/icons';
 import { PillButton } from '../../components/ui/kit';
 import { Tap } from '../../components/ui/Tap';
 import { EMAIL_CODE_LENGTH, looksLikeEmail, normalizeEmail } from '../../lib/email';

@@ -1,4 +1,3 @@
-import { Feather } from '@expo/vector-icons';
 import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import Animated, {
@@ -39,6 +38,7 @@ import { MAX_TILT_DEG } from '../components/effects/tilt';
 import { BoosterPack } from '../components/pack/BoosterPack';
 import { PackPityMeter } from '../components/pity/PackPityMeter';
 import { flapTopY, makePackGeometry } from '../components/pack/packGeometry';
+import { Feather } from '../components/ui/icons';
 import { RARITY_COLOR, rarityTier } from '../data/rarity';
 import type { CardSet } from '../data/sets/types';
 import { AppText } from '../components/ui/AppText';

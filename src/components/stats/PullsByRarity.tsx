@@ -1,4 +1,3 @@
-import { Feather } from '@expo/vector-icons';
 import React, { useMemo } from 'react';
 import { View, useWindowDimensions } from 'react-native';
 
@@ -6,6 +5,7 @@ import { RARITY_COLOR, RARITY_LABEL, type Rarity } from '../../data/rarity';
 import { pullBars } from '../../logic/stats';
 import { colors } from '../../theme/tokens';
 import { AppText } from '../ui/AppText';
+import { Feather } from '../ui/icons';
 import { Card, formatNumber } from '../ui/kit';
 import { useFitsBeside } from '../ui/useFitsBeside';
 

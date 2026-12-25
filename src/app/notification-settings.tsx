@@ -1,4 +1,3 @@
-import { Feather, MaterialCommunityIcons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import React from 'react';
 import { Linking, ScrollView, Switch, View } from 'react-native';
@@ -8,6 +7,7 @@ import { ReminderTimeChips } from '../components/reminders/ReminderTimeChips';
 import { useNewsSwitch } from '../components/reminders/useNewsSwitch';
 import { useReminderSwitch } from '../components/reminders/useReminderSwitch';
 import { AppText } from '../components/ui/AppText';
+import { Feather, MaterialCommunityIcons } from '../components/ui/icons';
 import { Card, IconButton, TextButton, type FeatherName } from '../components/ui/kit';
 import { Tap } from '../components/ui/Tap';
 import { toast } from '../components/ui/toast';

@@ -1,10 +1,10 @@
-import { Feather, MaterialCommunityIcons } from '@expo/vector-icons';
 import { router, useLocalSearchParams } from 'expo-router';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { ScrollView, View } from 'react-native';
 import Animated from 'react-native-reanimated';
 
 import { AppText } from '../components/ui/AppText';
+import { Feather, MaterialCommunityIcons } from '../components/ui/icons';
 import { Card, IconButton, PillButton, TextButton } from '../components/ui/kit';
 import { PineScene } from '../components/ui/PineScene';
 import { Screen } from '../components/ui/Screen';

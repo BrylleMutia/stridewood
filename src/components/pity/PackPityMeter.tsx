@@ -1,4 +1,3 @@
-import { MaterialCommunityIcons } from '@expo/vector-icons';
 import React, { memo, useEffect, useMemo, useState } from 'react';
 import { View } from 'react-native';
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
@@ -9,6 +8,7 @@ import { sound } from '../../lib/sound';
 import { pityA11yLabel, summaryEpicPip, summaryPity, type PackPity } from '../../logic/pity';
 import { REDUCE_MOTION } from '../../theme/motion';
 import { AppText } from '../ui/AppText';
+import { MaterialCommunityIcons } from '../ui/icons';
 import { DRAIN_END, PityMeter } from './PityMeter';
 
 /** Gap between two pips filling (each one springs in over `SPRING.settle`). */

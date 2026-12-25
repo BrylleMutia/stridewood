@@ -1,4 +1,3 @@
-import { Feather } from '@expo/vector-icons';
 import React, { useEffect, useRef } from 'react';
 import { View } from 'react-native';
 import Animated, {
@@ -18,6 +17,7 @@ import { SPRING } from '../../theme/motion';
 import { cardShadow, colors, dotGlow } from '../../theme/tokens';
 import { AnimatedCounter } from './AnimatedCounter';
 import { Tap } from './Tap';
+import { Feather } from './icons';
 
 // Design and behaviour translated from Rare UI's "Notification bell"
 // (rareui.com, MIT + Commons Clause). Original React Native implementation.

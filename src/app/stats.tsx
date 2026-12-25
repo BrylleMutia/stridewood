@@ -1,4 +1,3 @@
-import { Feather, MaterialCommunityIcons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { View } from 'react-native';
@@ -11,6 +10,7 @@ import { GlowTag } from '../components/ui/GlowTag';
 import { MonthsChart, monthsKey } from '../components/stats/MonthsChart';
 import { PullsByRarity } from '../components/stats/PullsByRarity';
 import { StepsChart } from '../components/stats/StepsChart';
+import { Feather, MaterialCommunityIcons } from '../components/ui/icons';
 import { Card, IconButton, SectionHeader, formatNumber, type FeatherName } from '../components/ui/kit';
 import { ProgressBar } from '../components/ui/ProgressBar';
 import { Screen } from '../components/ui/Screen';
@@ -368,7 +368,6 @@ function EmptyLine({
         size={18}
         color={colors.primary.dark}
         style={{ marginTop: 1 }}
-        importantForAccessibility="no"
       />
       <View className="flex-1 ml-2 items-start">
         <AppText tone="soft" className="text-sm" accessible>
@@ -389,7 +388,6 @@ function EmptyLine({
               size={13}
               color={colors.primary.dark}
               style={{ marginLeft: 5 }}
-              importantForAccessibility="no"
             />
           </Tap>
         )}

@@ -1,4 +1,3 @@
-import { Feather } from '@expo/vector-icons';
 import React, { memo, useCallback, useEffect, useMemo, useState } from 'react';
 import { View } from 'react-native';
 import {
@@ -32,6 +31,7 @@ import { cardShadow, colors } from '../../theme/tokens';
 import { dayLetter } from '../home/weekChart';
 import { AnimatedCounter } from '../ui/AnimatedCounter';
 import { AppText } from '../ui/AppText';
+import { Feather } from '../ui/icons';
 import { formatNumber } from '../ui/kit';
 import { Tap } from '../ui/Tap';
 import { useFitsBeside } from '../ui/useFitsBeside';

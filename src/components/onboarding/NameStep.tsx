@@ -1,4 +1,3 @@
-import { Feather } from '@expo/vector-icons';
 import React, { useEffect, useState } from 'react';
 import { TextInput, View } from 'react-native';
 import Animated, { interpolateColor, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
@@ -8,6 +7,7 @@ import { DEFAULT_NAME, NAME_MAX, cleanDisplayName } from '../../state/gameLogic'
 import { useGameStore } from '../../state/useGameStore';
 import { cardShadow, colors, fonts } from '../../theme/tokens';
 import { AppText } from '../ui/AppText';
+import { Feather } from '../ui/icons';
 import { Avatar } from '../ui/illustrations';
 import { Card, PillButton } from '../ui/kit';
 import { AvatarPicker } from './AvatarPicker';
