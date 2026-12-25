@@ -5,13 +5,13 @@ import { View, type ViewInstance } from 'react-native';
 import { RARITY_COLOR, RECYCLE_WOOD } from '../../data/rarity';
 import type { ItemId } from '../../data/sets/types';
 import { spareA11yLabel, spareText, type SpareRow as Row } from '../../logic/recycle';
-import { colors } from '../../theme/tokens';
 import { ItemArt } from '../items/ItemArt';
 import { AppText } from '../ui/AppText';
+import { STEP_SLOP, StepButton } from '../ui/StepButton';
 import { Tap } from '../ui/Tap';
-import { Feather } from '../ui/icons';
 
 const ART = 56;
+const ALL_SLOP = 8;
 
 /** One item with spare cards: what it pays, and how many to recycle. */
 export const SpareRow = memo(function SpareRow({
@@ -62,8 +62,12 @@ export const SpareRow = memo(function SpareRow({
             {RECYCLE_WOOD[item.rarity]} Wood each
           </AppText>
         </View>
-        {/* Wraps: with large text "All" goes under the stepper. */}
-        <View className="flex-row flex-wrap items-center justify-between mt-1 -ml-1.5">
+        {/* Wraps: with large text "All" goes under the stepper. The gap keeps their touch
+            areas apart: an overlap would go to "All", which is drawn last. */}
+        <View
+          className="flex-row flex-wrap items-center justify-between mt-1 -ml-1.5"
+          style={{ gap: ALL_SLOP + STEP_SLOP }}
+        >
           <View className="flex-row items-center">
             <StepButton
               icon="minus"
@@ -95,7 +99,7 @@ export const SpareRow = memo(function SpareRow({
             onPress={() => onAll(item.id, spare)}
             disabled={all}
             haptics="tick"
-            hitSlop={8}
+            hitSlop={ALL_SLOP}
             accessibilityLabel={`Pick every spare ${item.name}`}
             testID={`recycle-all-${item.id}`}
             className={`rounded-chip px-3.5 py-2 ${all ? 'bg-line' : 'bg-primary-soft'}`}
@@ -109,33 +113,3 @@ export const SpareRow = memo(function SpareRow({
     </View>
   );
 });
-
-function StepButton({
-  icon,
-  disabled,
-  onPress,
-  label,
-  testID,
-}: {
-  icon: 'minus' | 'plus';
-  disabled: boolean;
-  onPress: () => void;
-  label: string;
-  testID: string;
-}) {
-  // 44dp touch target around a 32dp circle, like the daily goal's stepper on Profile.
-  return (
-    <Tap
-      onPress={onPress}
-      disabled={disabled}
-      haptics="tick"
-      accessibilityLabel={label}
-      testID={testID}
-      className="w-11 h-11 items-center justify-center"
-    >
-      <View className={`w-8 h-8 rounded-full items-center justify-center ${disabled ? 'bg-line' : 'bg-mint'}`}>
-        <Feather name={icon} size={15} color={disabled ? colors.muted : colors.primary.dark} />
-      </View>
-    </Tap>
-  );
-}

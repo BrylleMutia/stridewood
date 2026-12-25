@@ -13,6 +13,7 @@ import { Feather, MaterialCommunityIcons } from '../../components/ui/icons';
 import { Avatar } from '../../components/ui/illustrations';
 import { Card, SectionHeader, formatNumber, type FeatherName } from '../../components/ui/kit';
 import { Screen } from '../../components/ui/Screen';
+import { StepButton } from '../../components/ui/StepButton';
 import { Tap } from '../../components/ui/Tap';
 import { toast } from '../../components/ui/toast';
 import { LINKS } from '../../data/links';
@@ -593,35 +594,14 @@ function Row({
 }
 
 function Stepper({ value, onMinus, onPlus }: { value: string; onMinus: () => void; onPlus: () => void }) {
-  // 44dp touch targets around a 32dp circle: the visible size stays compact.
   return (
     <View className="flex-row items-center">
-      <Tap
-        onPress={onMinus}
-        haptics="tick"
-        accessibilityLabel="Lower daily goal"
-        testID="goal-minus"
-        className="w-11 h-11 items-center justify-center"
-      >
-        <View className="w-8 h-8 rounded-full bg-mint-soft items-center justify-center">
-          <Feather name="minus" size={15} color={colors.primary.dark} />
-        </View>
-      </Tap>
+      <StepButton icon="minus" tint="bg-mint-soft" label="Lower daily goal" onPress={onMinus} testID="goal-minus" />
       {/* Wide enough for "30,000" (the max goal) on one line. */}
       <AppText weight="strong" className="text-sm mx-1 text-center" numberOfLines={1} style={{ minWidth: 56 }}>
         {value}
       </AppText>
-      <Tap
-        onPress={onPlus}
-        haptics="tick"
-        accessibilityLabel="Raise daily goal"
-        testID="goal-plus"
-        className="w-11 h-11 items-center justify-center"
-      >
-        <View className="w-8 h-8 rounded-full bg-mint-soft items-center justify-center">
-          <Feather name="plus" size={15} color={colors.primary.dark} />
-        </View>
-      </Tap>
+      <StepButton icon="plus" tint="bg-mint-soft" label="Raise daily goal" onPress={onPlus} testID="goal-plus" />
     </View>
   );
 }
