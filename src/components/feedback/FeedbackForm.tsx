@@ -4,8 +4,6 @@ import {
   AccessibilityInfo,
   Dimensions,
   Keyboard,
-  KeyboardAvoidingView,
-  Platform,
   ScrollView,
   TextInput,
   View,
@@ -43,6 +41,7 @@ import { REDUCE_MOTION, popIn } from '../../theme/motion';
 import { cardShadow, colors, fonts } from '../../theme/tokens';
 import { EmailField } from '../onboarding/EmailField';
 import { ErrorNote } from '../onboarding/ErrorNote';
+import { AboveKeyboard } from '../ui/AboveKeyboard';
 import { AppText } from '../ui/AppText';
 import { Card, IconButton, PillButton, formatNumber } from '../ui/kit';
 import { Tap } from '../ui/Tap';
@@ -122,10 +121,9 @@ export function FeedbackForm({ onClose, crash }: { onClose: () => void; crash?: 
   if (sentTo) return <Sent replyEmail={sentTo.replyEmail} onClose={onClose} />;
 
   return (
-    <KeyboardAvoidingView
+    <AboveKeyboard
       className="flex-1 bg-canvas"
       style={{ paddingTop: insets.top }}
-      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
       testID="feedback-form"
     >
       <ScrollView
@@ -203,7 +201,7 @@ export function FeedbackForm({ onClose, crash }: { onClose: () => void; crash?: 
         </Card>
       </ScrollView>
 
-      <View className="px-6 pt-3" style={{ paddingBottom: Math.max(insets.bottom, 14) + 6 }}>
+      <View className="px-6 pt-3" style={{ paddingBottom: Math.max(14 - insets.bottom, 0) + 6 }}>
         {error ? (
           <View className="mb-3">
             <ErrorNote text={feedbackErrorMessage(error)} testID="feedback-error" />
@@ -217,7 +215,7 @@ export function FeedbackForm({ onClose, crash }: { onClose: () => void; crash?: 
           testID="feedback-send"
         />
       </View>
-    </KeyboardAvoidingView>
+    </AboveKeyboard>
   );
 }
 

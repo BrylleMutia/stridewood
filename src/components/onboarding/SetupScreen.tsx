@@ -1,8 +1,10 @@
 import { router } from 'expo-router';
-import React from 'react';
-import { KeyboardAvoidingView, Platform, ScrollView, View } from 'react-native';
+import React, { useRef } from 'react';
+import { ScrollView, View, type LayoutChangeEvent, type ScrollViewInstance } from 'react-native';
 import { useSafeAreaFrame, useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { REDUCE_MOTION } from '../../theme/motion';
+import { AboveKeyboard } from '../ui/AboveKeyboard';
 import { AppText } from '../ui/AppText';
 import { IconButton } from '../ui/kit';
 import { OnboardingArt, type OnboardingScene } from './OnboardingArt';
@@ -44,14 +46,29 @@ export function SetupScreen({
   // status and navigation bars, but the app draws edge-to-edge (see the intro).
   const { width, height } = useSafeAreaFrame();
   const insets = useSafeAreaInsets();
+
+  // The keyboard takes half the page: then show the end of it, where the field is, not the art,
+  // but never scroll past the top of `children`. Android scrolls to a focused field by itself
+  // (only as far as the input reaches), but not to the code screen's boxes: their input is hidden.
+  const scroll = useRef<ScrollViewInstance>(null);
+  const sizes = useRef({ viewport: 0, content: 0, children: 0 });
+  const onViewport = (e: LayoutChangeEvent) => {
+    const { height: viewport } = e.nativeEvent.layout;
+    const shrunk = viewport < sizes.current.viewport;
+    sizes.current.viewport = viewport;
+    const { content, children: field } = sizes.current;
+    if (shrunk) scroll.current?.scrollTo({ y: Math.max(0, content - Math.max(field, viewport)), animated: !REDUCE_MOTION });
+  };
+
   return (
-    // Keeps the footer button above the keyboard (the name step has a text field).
-    <KeyboardAvoidingView
+    <AboveKeyboard
       className="flex-1 bg-card"
       testID={testID}
-      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
     >
       <ScrollView
+        ref={scroll}
+        onLayout={onViewport}
+        onContentSizeChange={(_, h) => (sizes.current.content = h)}
         contentContainerStyle={{ flexGrow: 1 }}
         showsVerticalScrollIndicator={false}
         bounces={false}
@@ -66,15 +83,17 @@ export function SetupScreen({
           <AppText tone="soft" className="text-base text-center mt-2" style={{ lineHeight: 23 }}>
             {body}
           </AppText>
-          <View className="mt-6">{children}</View>
+          <View className="mt-6" onLayout={(e) => (sizes.current.children = e.nativeEvent.layout.height)}>
+            {children}
+          </View>
         </View>
       </ScrollView>
-      <View className="px-7 pt-3" style={{ paddingBottom: insets.bottom + 20 }}>
+      <View className="px-7 pt-3" style={{ paddingBottom: 20 }}>
         {footer}
       </View>
       <View className="absolute left-5" style={{ top: insets.top + 8 }}>
         <IconButton icon={backIcon} onPress={onBack} accessibilityLabel={backIcon === 'x' ? 'Close' : 'Back'} testID="onboarding-back" />
       </View>
-    </KeyboardAvoidingView>
+    </AboveKeyboard>
   );
 }

@@ -79,7 +79,7 @@ export function NameStep({ mode, onDone }: { mode: 'onboarding' | 'edit'; onDone
           onSubmitEditing={save}
           onFocus={() => setFocused(true)}
           onBlur={() => setFocused(false)}
-          style={{ flex: 1, marginLeft: 10, fontFamily: fonts.semi, fontSize: 16, color: colors.ink.DEFAULT }}
+          style={{ flex: 1, alignSelf: 'stretch', marginVertical: -2, marginLeft: 10, fontFamily: fonts.semi, fontSize: 16, color: colors.ink.DEFAULT }}
         />
         <AppText tone="soft" className="text-xs">
           {[...text].length}/{NAME_MAX}
