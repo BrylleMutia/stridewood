@@ -22,7 +22,7 @@ module.exports = {
         xl: ['20px', '28px'],
         '2xl': ['24px', '32px'],
       },
-      lineHeight: { 4: '16px', 5: '20px', 6: '24px' },
+      lineHeight: { 4: '16px', 5: '20px', 6: '24px', 7: '28px' },
       // Custom fonts on React Native need one family per weight, so weights
       // are picked with these instead of `font-bold` etc.
       fontFamily: {

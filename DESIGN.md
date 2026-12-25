@@ -81,7 +81,8 @@ numbers. `tailwind.config.js` sets them in px, because 1 rem is 14 px here, not 
 `minHeight`, never a `height`, and let labels wrap to 2 lines; put a row's parts under each other when the screen has
 less than 325 dp of width per unit of font scale (`useFitsBeside`); `maxFontSizeMultiplier` only where the container
 can't grow (a ring, a badge over an icon) and a screen-reader label says the same. A unit sits on the number's baseline in a smaller `semi` + `soft` style ("2.3 km"); nest the
-`AppText`s to share the baseline.
+`AppText`s to share the baseline. A smaller text that comes **first** ("≈ 4.8 km") also needs the number's line height
+(`text-xs leading-7` in `text-xl`): Android takes the first piece's for every line and cuts the number off (#273).
 
 Copy: sentence case on buttons ("Buy pack"), active verbs, one name per action, errors that say how to fix it.
 **Town or city:** *town* is the place the player dreams of and builds (the tagline, onboarding, default names like
