@@ -1,4 +1,3 @@
-import { Feather } from '@expo/vector-icons';
 import React from 'react';
 import { View, type ViewProps } from 'react-native';
 
@@ -7,6 +6,7 @@ import { AnimatedCounter } from './AnimatedCounter';
 import { AppText } from './AppText';
 import { Tap, type TapProps } from './Tap';
 import { WoodChip } from './WoodIcon';
+import { Feather } from './icons';
 
 export type FeatherName = React.ComponentProps<typeof Feather>['name'];
 

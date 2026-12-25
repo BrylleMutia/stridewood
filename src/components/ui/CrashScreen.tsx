@@ -1,4 +1,3 @@
-import { Feather } from '@expo/vector-icons';
 import type { ErrorBoundaryProps } from 'expo-router';
 import React, { useEffect, useState } from 'react';
 import { BackHandler, View } from 'react-native';
@@ -9,6 +8,7 @@ import { CONTACT_EMAIL } from '../../data/links';
 import { colors } from '../../theme/tokens';
 import { FeedbackForm } from '../feedback/FeedbackForm';
 import { AppText } from './AppText';
+import { Feather } from './icons';
 import { PillButton, TextButton } from './kit';
 import { PineScene } from './PineScene';
 

@@ -1,4 +1,3 @@
-import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { router, useLocalSearchParams } from 'expo-router';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AccessibilityInfo, ScrollView, View, type ScrollViewInstance, type ViewInstance } from 'react-native';
@@ -10,6 +9,7 @@ import { ChipBurst } from '../components/effects/ChipBurst';
 import { RecycleModal } from '../components/recycle/RecycleModal';
 import { SpareRow } from '../components/recycle/SpareRow';
 import { AppText } from '../components/ui/AppText';
+import { MaterialCommunityIcons } from '../components/ui/icons';
 import { Card, IconButton, PillButton, WoodPill } from '../components/ui/kit';
 import { PineScene } from '../components/ui/PineScene';
 import { Tap } from '../components/ui/Tap';

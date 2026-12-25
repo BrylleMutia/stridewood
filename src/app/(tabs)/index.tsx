@@ -1,4 +1,3 @@
-import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import React, { useMemo, useState } from 'react';
 import { View, useWindowDimensions } from 'react-native';
@@ -8,6 +7,7 @@ import { NextPackCard } from '../../components/home/NextPackCard';
 import { StepsCard } from '../../components/home/StepsCard';
 import { WeekRings } from '../../components/home/WeekSteps';
 import { AppText } from '../../components/ui/AppText';
+import { MaterialCommunityIcons } from '../../components/ui/icons';
 import { Avatar, HERO_ASPECT, HomeHeroArt } from '../../components/ui/illustrations';
 import {
   SectionHeader,

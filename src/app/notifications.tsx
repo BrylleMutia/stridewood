@@ -1,4 +1,3 @@
-import { Feather, MaterialCommunityIcons } from '@expo/vector-icons';
 import { router, type Href } from 'expo-router';
 import React, { useState } from 'react';
 import { View } from 'react-native';
@@ -6,6 +5,7 @@ import Animated, { Easing, FadeIn, FadeOut, LinearTransition } from 'react-nativ
 import { useShallow } from 'zustand/react/shallow';
 
 import { AppText } from '../components/ui/AppText';
+import { Feather, MaterialCommunityIcons } from '../components/ui/icons';
 import { IconButton, PillButton, TextButton, formatNumber } from '../components/ui/kit';
 import { PineScene } from '../components/ui/PineScene';
 import { Screen } from '../components/ui/Screen';

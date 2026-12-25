@@ -1,4 +1,3 @@
-import { Feather } from '@expo/vector-icons';
 import React, { useEffect, useState } from 'react';
 import { TextInput, View, type TextInputProps } from 'react-native';
 import Animated, {
@@ -13,6 +12,7 @@ import { SPRING, popIn } from '../../theme/motion';
 import { cardShadow, colors, fonts } from '../../theme/tokens';
 import { AppText } from './AppText';
 import { Tap } from './Tap';
+import { Feather } from './icons';
 import { STRENGTH_LABELS, passwordStrength, type Strength } from './passwordStrength';
 
 // Design and behaviour translated from Rare UI's "Password input"

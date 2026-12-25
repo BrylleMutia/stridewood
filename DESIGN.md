@@ -157,7 +157,7 @@ Reuse the kit (`src/components/ui/`) before making anything new; new shared UI g
 **Chips and pills keep labels on one line** (`numberOfLines={1}`): Android can measure a label a hair narrower
 than it draws and wrap the last word inside a one-line chip ("1-day" + hidden "streak").
 
-Icons: Feather or MaterialCommunityIcons from `@expo/vector-icons`; icon-only `Tap`s need an
+Icons: Feather or MaterialCommunityIcons from `components/ui/icons.tsx`; icon-only `Tap`s need an
 `accessibilityLabel`. Individual item art, the interactive city and the booster wrapper use
 Skia. Use PNGs for authored onboarding scenes, setup and auth headers, and illustrated
 set-detail banners. See [illustration and asset direction](#8-illustration--asset-direction).

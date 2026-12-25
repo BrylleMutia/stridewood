@@ -1,4 +1,3 @@
-import { Feather } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import React, { useEffect, useRef, useState } from 'react';
 import { ScrollView, TextInput, View } from 'react-native';
@@ -10,6 +9,7 @@ import { ClearCityModal, type ClearCityTarget } from '../components/city/ClearCi
 import { MiniMap } from '../components/city/MiniMap';
 import { AppText } from '../components/ui/AppText';
 import { DeleteButton } from '../components/ui/DeleteButton';
+import { Feather } from '../components/ui/icons';
 import { Card, IconButton, PillButton, formatNumber } from '../components/ui/kit';
 import { Tap } from '../components/ui/Tap';
 import { toast } from '../components/ui/toast';

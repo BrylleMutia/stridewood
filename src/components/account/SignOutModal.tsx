@@ -1,4 +1,3 @@
-import { Feather } from '@expo/vector-icons';
 import React from 'react';
 import { Modal, View } from 'react-native';
 import Animated, { useReducedMotion } from 'react-native-reanimated';
@@ -6,6 +5,7 @@ import Animated, { useReducedMotion } from 'react-native-reanimated';
 import { fadeIn, popIn } from '../../theme/motion';
 import { colors } from '../../theme/tokens';
 import { AppText } from '../ui/AppText';
+import { Feather } from '../ui/icons';
 import { Card, PillButton, TextButton } from '../ui/kit';
 
 /**

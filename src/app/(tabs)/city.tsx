@@ -1,4 +1,3 @@
-import { Feather, MaterialCommunityIcons } from '@expo/vector-icons';
 import { Canvas } from '@shopify/react-native-skia';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -12,6 +11,7 @@ import { ExpandConfirm, expandCardHeight } from '../../components/city/ExpandCon
 import { FootprintShape } from '../../components/city/FootprintShape';
 import { ItemArt } from '../../components/items/ItemArt';
 import { AppText } from '../../components/ui/AppText';
+import { Feather, MaterialCommunityIcons } from '../../components/ui/icons';
 import { Card, Meta, WoodPill } from '../../components/ui/kit';
 import { Tap } from '../../components/ui/Tap';
 import { dismissToast, toast } from '../../components/ui/toast';
@@ -770,8 +770,6 @@ function Chip({
       onPress={onPress}
       testID={testID}
       haptics="tick"
-      // Without it a screen reader also reads the icon's glyph.
-      accessibilityLabel={label}
       className="flex-row items-center bg-accent-soft rounded-chip px-3 py-1.5"
     >
       <Feather name={icon} size={13} color={colors.accent.DEFAULT} />

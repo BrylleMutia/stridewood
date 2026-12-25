@@ -9,4 +9,21 @@ module.exports = defineConfig([
     // supabase/functions/ is Deno code for Edge Functions (its own runtime and globals).
     ignores: ['dist/*', '.claude/**', 'supabase/functions/**'],
   },
+  {
+    files: ['src/**/*.{ts,tsx}'],
+    ignores: ['src/components/ui/icons.tsx'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              group: ['@expo/vector-icons', '@expo/vector-icons/*'],
+              message: "Import icons from components/ui/icons: TalkBack reads the package's own ones aloud as \"▯\".",
+            },
+          ],
+        },
+      ],
+    },
+  },
 ]);

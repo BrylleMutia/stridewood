@@ -1,4 +1,3 @@
-import { Feather } from '@expo/vector-icons';
 import { Canvas, Path, Skia } from '@shopify/react-native-skia';
 import React, { useEffect, useMemo, useState } from 'react';
 import { View } from 'react-native';
@@ -17,6 +16,7 @@ import { haptic } from '../../lib/haptics';
 import { SPRING } from '../../theme/motion';
 import { cardShadow, colors } from '../../theme/tokens';
 import { Tap } from './Tap';
+import { Feather } from './icons';
 
 // Design and behaviour translated from Rare UI's "Delete button" (rareui.com,
 // MIT + Commons Clause). Original React Native implementation.

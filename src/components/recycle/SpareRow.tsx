@@ -1,4 +1,3 @@
-import { Feather } from '@expo/vector-icons';
 import { Canvas } from '@shopify/react-native-skia';
 import React, { memo, type Ref } from 'react';
 import { View, type ViewInstance } from 'react-native';
@@ -10,6 +9,7 @@ import { colors } from '../../theme/tokens';
 import { ItemArt } from '../items/ItemArt';
 import { AppText } from '../ui/AppText';
 import { Tap } from '../ui/Tap';
+import { Feather } from '../ui/icons';
 
 const ART = 56;
 

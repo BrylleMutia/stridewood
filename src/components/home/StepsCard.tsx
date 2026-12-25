@@ -1,4 +1,3 @@
-import { Feather } from '@expo/vector-icons';
 import React from 'react';
 import { View, useWindowDimensions } from 'react-native';
 
@@ -6,6 +5,7 @@ import { treesGrown } from '../../logic/stepsGrove';
 import { colors } from '../../theme/tokens';
 import { AnimatedCounter } from '../ui/AnimatedCounter';
 import { AppText } from '../ui/AppText';
+import { Feather } from '../ui/icons';
 import { Card, formatNumber } from '../ui/kit';
 import { useFitsBeside } from '../ui/useFitsBeside';
 import { GoalRing } from './GoalRing';

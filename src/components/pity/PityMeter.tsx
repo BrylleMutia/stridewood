@@ -1,4 +1,3 @@
-import { MaterialCommunityIcons } from '@expo/vector-icons';
 import React, { memo, useEffect } from 'react';
 import { View } from 'react-native';
 import Animated, {
@@ -16,6 +15,7 @@ import { RARITY_COLOR } from '../../data/rarity';
 import { PITY, epicPip, nextPackGuarantee, pityA11yLabel, type Pity } from '../../logic/pity';
 import { REDUCE_MOTION, SPRING, popIn } from '../../theme/motion';
 import { colors } from '../../theme/tokens';
+import { MaterialCommunityIcons } from '../ui/icons';
 
 const GOLD = RARITY_COLOR.legendary;
 const PURPLE = RARITY_COLOR.epic;

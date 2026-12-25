@@ -1,4 +1,3 @@
-import { Feather } from '@expo/vector-icons';
 import type { BottomTabBarProps } from 'expo-router/js-tabs';
 import React, { useEffect, useState } from 'react';
 import { View } from 'react-native';
@@ -7,6 +6,7 @@ import Animated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-na
 import { SPRING } from '../../theme/motion';
 import { barShadow, colors } from '../../theme/tokens';
 import { AppText } from './AppText';
+import { Feather } from './icons';
 import type { FeatherName } from './kit';
 import { Tap } from './Tap';
 

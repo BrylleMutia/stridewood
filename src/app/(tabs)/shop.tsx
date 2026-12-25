@@ -1,4 +1,3 @@
-import { Feather, MaterialCommunityIcons } from '@expo/vector-icons';
 import { router, useIsFocused } from 'expo-router';
 import React, { useState } from 'react';
 import { Image, ScrollView, View, useWindowDimensions } from 'react-native';
@@ -6,6 +5,7 @@ import { Image, ScrollView, View, useWindowDimensions } from 'react-native';
 import { AppText } from '../../components/ui/AppText';
 import { Carousel } from '../../components/ui/Carousel';
 import { GlowTag } from '../../components/ui/GlowTag';
+import { Feather, MaterialCommunityIcons } from '../../components/ui/icons';
 import { PackThumb } from '../../components/ui/illustrations';
 import { Card, Meta, SectionHeader, WoodPill, formatNumber } from '../../components/ui/kit';
 import { ConnectionChip } from '../../components/ui/ConnectionChip';

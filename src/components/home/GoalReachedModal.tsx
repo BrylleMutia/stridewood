@@ -1,4 +1,3 @@
-import { Feather } from '@expo/vector-icons';
 import { Canvas, Group, Path, Skia } from '@shopify/react-native-skia';
 import React, { useEffect, useRef } from 'react';
 import { Modal, StyleSheet, View } from 'react-native';
@@ -26,6 +25,7 @@ import { colors } from '../../theme/tokens';
 import { ChipBurst, type ChipPiece } from '../effects/ChipBurst';
 import { AppText } from '../ui/AppText';
 import { CardForest, REWARD_CARD } from '../ui/CardForest';
+import { Feather } from '../ui/icons';
 import { Card, PillButton, formatNumber } from '../ui/kit';
 import { GoalRing } from './GoalRing';
 

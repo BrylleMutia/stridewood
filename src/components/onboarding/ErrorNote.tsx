@@ -1,10 +1,10 @@
-import { Feather } from '@expo/vector-icons';
 import React from 'react';
 import { View } from 'react-native';
 
 import { colors } from '../../theme/tokens';
 import { AppText } from '../ui/AppText';
 import { Tap } from '../ui/Tap';
+import { Feather } from '../ui/icons';
 
 /**
  * Inline error under a form field (soft red box, read out by screen readers).

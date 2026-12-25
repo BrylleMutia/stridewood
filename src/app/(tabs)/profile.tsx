@@ -1,4 +1,3 @@
-import { Feather, MaterialCommunityIcons } from '@expo/vector-icons';
 import { Canvas } from '@shopify/react-native-skia';
 import { router } from 'expo-router';
 import React, { useMemo, useState } from 'react';
@@ -10,6 +9,7 @@ import { ItemArt } from '../../components/items/ItemArt';
 import { useReminderSwitch } from '../../components/reminders/useReminderSwitch';
 import { Beaver } from '../../components/mascot/Beaver';
 import { AppText } from '../../components/ui/AppText';
+import { Feather, MaterialCommunityIcons } from '../../components/ui/icons';
 import { Avatar } from '../../components/ui/illustrations';
 import { Card, SectionHeader, formatNumber, type FeatherName } from '../../components/ui/kit';
 import { Screen } from '../../components/ui/Screen';

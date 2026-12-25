@@ -1,4 +1,3 @@
-import { Feather } from "@expo/vector-icons";
 import React, { useEffect, useRef, useState } from "react";
 import { View, useWindowDimensions } from "react-native";
 import {
@@ -24,6 +23,7 @@ import { SPRING, popIn } from "../../theme/motion";
 import { cardShadow, colors } from "../../theme/tokens";
 import { AppText } from "./AppText";
 import { Tap } from "./Tap";
+import { Feather } from "./icons";
 import {
   removeToast,
   dismissToast,

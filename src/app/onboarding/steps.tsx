@@ -1,4 +1,3 @@
-import { Feather, MaterialCommunityIcons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import React, { useEffect, useState } from 'react';
 import { View } from 'react-native';
@@ -7,6 +6,7 @@ import { useShallow } from 'zustand/react/shallow';
 import { SetupScreen } from '../../components/onboarding/SetupScreen';
 import { AnimatedCounter } from '../../components/ui/AnimatedCounter';
 import { AppText } from '../../components/ui/AppText';
+import { Feather, MaterialCommunityIcons } from '../../components/ui/icons';
 import { Card, PillButton, type FeatherName } from '../../components/ui/kit';
 import { Tap } from '../../components/ui/Tap';
 import { useGameStore } from '../../state/useGameStore';
