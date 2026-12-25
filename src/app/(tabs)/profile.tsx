@@ -13,6 +13,7 @@ import { Feather, MaterialCommunityIcons } from '../../components/ui/icons';
 import { Avatar } from '../../components/ui/illustrations';
 import { Card, SectionHeader, formatNumber, type FeatherName } from '../../components/ui/kit';
 import { Screen } from '../../components/ui/Screen';
+import { StepButton } from '../../components/ui/StepButton';
 import { Tap } from '../../components/ui/Tap';
 import { toast } from '../../components/ui/toast';
 import { LINKS } from '../../data/links';
@@ -122,7 +123,7 @@ export default function ProfileScreen() {
             accessibilityLabel={`Name: ${s.displayName}. Change name`}
             className="flex-row items-center self-start"
           >
-            <AppText weight="heavy" className="text-lg" numberOfLines={1} testID="profile-name">
+            <AppText weight="heavy" className="text-lg shrink" numberOfLines={1} testID="profile-name">
               {s.displayName}
             </AppText>
             <Feather name="edit-2" size={13} color={colors.muted} style={{ marginLeft: 6 }} />
@@ -285,7 +286,7 @@ export default function ProfileScreen() {
                 <AppText weight="semi" tone="soft" className="text-xs mr-1.5">
                   Guest ·
                 </AppText>
-                <AppText weight="strong" tone="primary" className="text-xs">
+                <AppText weight="strong" tone="primary" className="text-xs shrink">
                   Save progress
                 </AppText>
               </>
@@ -467,7 +468,7 @@ function NotificationsRow() {
       accessibilityLabel={`Notifications, ${label}`}
     >
       <Row icon="bell" label="Notifications">
-        <AppText weight="semi" tone={state === 'on' ? 'primary' : 'soft'} className="text-sm mr-1" testID="notify-status">
+        <AppText weight="semi" tone={state === 'on' ? 'primary' : 'soft'} className="text-sm mr-1 shrink" testID="notify-status">
           {label}
         </AppText>
         <Feather name="chevron-right" size={16} color={colors.muted} />
@@ -581,44 +582,26 @@ function Row({
       <View className={`w-9 h-9 rounded-full items-center justify-center ${danger ? 'bg-accent-soft' : 'bg-mint-soft'}`}>
         <Feather name={icon} size={16} color={danger ? colors.accent.DEFAULT : colors.primary.dark} />
       </View>
-      <AppText weight="semi" className="text-sm flex-1 ml-3">
-        {label}
-      </AppText>
-      {children}
+      {/* Wraps: a value that doesn't fit beside the label goes under it instead of breaking it mid-word. */}
+      <View className="flex-1 flex-row flex-wrap items-center ml-3" style={{ columnGap: 8, rowGap: 4 }}>
+        <AppText weight="semi" className="text-sm grow">
+          {label}
+        </AppText>
+        <View className="flex-row items-center">{children}</View>
+      </View>
     </View>
   );
 }
 
 function Stepper({ value, onMinus, onPlus }: { value: string; onMinus: () => void; onPlus: () => void }) {
-  // 44dp touch targets around a 32dp circle: the visible size stays compact.
   return (
     <View className="flex-row items-center">
-      <Tap
-        onPress={onMinus}
-        haptics="tick"
-        accessibilityLabel="Lower daily goal"
-        testID="goal-minus"
-        className="w-11 h-11 items-center justify-center"
-      >
-        <View className="w-8 h-8 rounded-full bg-mint-soft items-center justify-center">
-          <Feather name="minus" size={15} color={colors.primary.dark} />
-        </View>
-      </Tap>
+      <StepButton icon="minus" tint="bg-mint-soft" label="Lower daily goal" onPress={onMinus} testID="goal-minus" />
       {/* Wide enough for "30,000" (the max goal) on one line. */}
       <AppText weight="strong" className="text-sm mx-1 text-center" numberOfLines={1} style={{ minWidth: 56 }}>
         {value}
       </AppText>
-      <Tap
-        onPress={onPlus}
-        haptics="tick"
-        accessibilityLabel="Raise daily goal"
-        testID="goal-plus"
-        className="w-11 h-11 items-center justify-center"
-      >
-        <View className="w-8 h-8 rounded-full bg-mint-soft items-center justify-center">
-          <Feather name="plus" size={15} color={colors.primary.dark} />
-        </View>
-      </Tap>
+      <StepButton icon="plus" tint="bg-mint-soft" label="Raise daily goal" onPress={onPlus} testID="goal-plus" />
     </View>
   );
 }

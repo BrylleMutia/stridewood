@@ -7,7 +7,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useShallow } from 'zustand/react/shallow';
 
 import { CityMap, type CityMapHandle, type MapPoint } from '../../components/city/CityMap';
-import { ExpandConfirm, expandCardHeight } from '../../components/city/ExpandConfirm';
+import { ExpandConfirm } from '../../components/city/ExpandConfirm';
 import { FootprintShape } from '../../components/city/FootprintShape';
 import { ItemArt } from '../../components/items/ItemArt';
 import { AppText } from '../../components/ui/AppText';
@@ -15,13 +15,13 @@ import { Feather, MaterialCommunityIcons } from '../../components/ui/icons';
 import { Card, Meta, WoodPill } from '../../components/ui/kit';
 import { Tap } from '../../components/ui/Tap';
 import { dismissToast, toast } from '../../components/ui/toast';
-import { useFitsBeside } from '../../components/ui/useFitsBeside';
 import { ALL_ITEMS, footprintLabel } from '../../data/items';
 import { RARITY_COLOR, RARITY_LABEL } from '../../data/rarity';
 import type { ItemDef, ItemId } from '../../data/sets/types';
 import { haptic } from '../../lib/haptics';
 import { sound } from '../../lib/sound';
 import { cardRowRestarts } from '../../logic/cardRow';
+import { expandCardHeight } from '../../logic/expandCard';
 import {
   ghostHint,
   pathTap,
@@ -155,8 +155,7 @@ export default function CityScreen() {
   const [expandOn, setExpand] = useState<{ picked: CitySide | null; lawn: typeof bounds } | null>(null);
   const expand = expandOn && expandOn.lawn === bounds ? expandOn : null;
   const [buyingLand, setBuyingLand] = useState(false);
-  const { fontScale } = useWindowDimensions();
-  const chipsBeside = useFitsBeside();
+  const { width, fontScale } = useWindowDimensions();
   const [woodShown, setWoodShown] = useState(false);
   const sides = useMemo(() => expandableSides({ bounds }), [bounds]);
   const expansions = useScreenStore((s) => s.cities.find((c) => c.id === activeCityOf(s))?.expansions ?? 0);
@@ -452,7 +451,7 @@ export default function CityScreen() {
             haptics="tick"
             className="flex-row items-center self-start"
           >
-            <AppText weight="heavy" className="text-xl" numberOfLines={1} testID="city-name">
+            <AppText weight="heavy" className="text-xl shrink" numberOfLines={1} testID="city-name">
               {cityName}
             </AppText>
             <View className="ml-1.5 w-6 h-6 rounded-full bg-primary-soft items-center justify-center">
@@ -487,7 +486,7 @@ export default function CityScreen() {
           ghosts={expand ? sides : undefined}
           picked={expand?.picked ?? null}
           onGhostTap={pickSide}
-          insetBottom={expandCardHeight(fontScale, chipsBeside) + 12}
+          insetBottom={expandCardHeight(width, fontScale, sides.length) + 12}
         />
 
         {/* zoom control */}

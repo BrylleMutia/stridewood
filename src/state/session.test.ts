@@ -1,11 +1,12 @@
-// What happens to the login stored on the phone when it can't be renewed (#216).
+// What happens to the login stored on the phone when it can't be renewed (#216), and which
+// guest a sign-in replaces (#266).
 // Runs the real auth-js against a fake server: how it reports a failed renewal, and
-// whether it keeps the login, is exactly what ensureSession depends on.
+// whether it keeps the login, is exactly what ensureSession and verifySignInCode depend on.
 
 import { AuthClient } from '@supabase/supabase-js';
 
 import { supabase } from '../lib/supabase';
-import { ensureSession, getAccountEmail } from './backend';
+import { ensureSession, getAccountEmail, verifyEmailCode, verifySignInCode } from './backend';
 
 jest.mock('../lib/supabase', () => ({ backendConfigured: true, supabase: { auth: null } }));
 
@@ -34,6 +35,7 @@ const noNetwork = () => {
 let storage: Map<string, string>;
 let renew: () => Response;
 let signUp: jest.Mock<Response, []>;
+let verify: () => Response;
 
 const store = (s: object) => storage.set(KEY, JSON.stringify(s));
 const storedId = () => (storage.has(KEY) ? JSON.parse(storage.get(KEY)!).user.id : null);
@@ -53,6 +55,7 @@ beforeEach(() => {
   jest.spyOn(console, 'error').mockImplementation(() => {}); // auth-js logs every failed request
   storage = new Map();
   renew = noNetwork;
+  verify = noNetwork;
   signUp = jest.fn(() => answer(200, session('new-guest', now() + HOUR)));
   (supabase as { auth: unknown }).auth = new AuthClient({
     url: 'http://fake',
@@ -65,7 +68,10 @@ beforeEach(() => {
       setItem: async (k, v) => void storage.set(k, v),
       removeItem: async (k) => void storage.delete(k),
     },
-    fetch: async (url) => (String(url).includes('/token') ? renew() : signUp()),
+    fetch: async (url) => {
+      if (String(url).includes('/token')) return renew();
+      return String(url).includes('/verify') ? verify() : signUp();
+    },
   });
 });
 afterEach(() => {
@@ -122,4 +128,55 @@ it("doesn't call an email account a guest when its login can't be checked", asyn
 
   store(session('player', now() - HOUR, 'bry@example.com'));
   expect(await settle(getAccountEmail())).toEqual({ reason: 'offline' });
+});
+
+describe('signing in over another login (#266)', () => {
+  const EMAIL = 'bry@example.com';
+  const account = () => session('account', now() + HOUR, EMAIL);
+  const signIn = () => settle(verifySignInCode(EMAIL, '123456'));
+
+  it("hands over the replaced guest's own token", async () => {
+    const guest = session('guest', now() + HOUR);
+    store(guest);
+    verify = () => answer(200, account());
+    expect(await signIn()).toEqual({ value: { email: EMAIL, replacedGuest: guest.access_token } });
+    expect(storedId()).toBe('account');
+  });
+
+  it("renews the guest's login first when it has expired", async () => {
+    const renewed = session('guest', now() + HOUR);
+    store(session('guest', now() - HOUR));
+    renew = () => answer(200, renewed);
+    verify = () => answer(200, account());
+    expect(await signIn()).toEqual({ value: { email: EMAIL, replacedGuest: renewed.access_token } });
+  });
+
+  it.each([
+    ['no login', () => {}],
+    ['an email account', () => store(session('other', now() + HOUR, 'other@example.com'))],
+    ['the same account, saved on another phone', () => store(session('account', now() + HOUR))],
+    ["a guest's login that can't be renewed", () => store(session('guest', now() - HOUR))],
+  ])('signs in and replaces no guest over %s', async (_name, before) => {
+    before();
+    verify = () => answer(200, account());
+    expect(await signIn()).toEqual({ value: { email: EMAIL, replacedGuest: null } });
+    expect(storedId()).toBe('account');
+  });
+
+  it.each([
+    ['is wrong or expired', () => answer(403, { code: 'otp_expired', message: 'Token has expired or is invalid' }), 'code_invalid'],
+    ["can't be sent", noNetwork, 'offline'],
+  ])('keeps the guest signed in when the code %s', async (_name, response, reason) => {
+    store(session('guest', now() + HOUR));
+    verify = response;
+    expect(await signIn()).toEqual({ reason });
+    expect(storedId()).toBe('guest');
+  });
+
+  it("saving a guest's progress to an email names no guest to delete", async () => {
+    store(session('guest', now() + HOUR));
+    verify = () => answer(200, session('guest', now() + HOUR, EMAIL));
+    expect(await settle(verifyEmailCode(EMAIL, '123456'))).toEqual({ value: EMAIL });
+    expect(storedId()).toBe('guest');
+  });
 });
