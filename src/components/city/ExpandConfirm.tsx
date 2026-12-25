@@ -1,11 +1,12 @@
 import React, { useEffect } from 'react';
-import { View } from 'react-native';
+import { View, useWindowDimensions } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
 
 import { AppText } from '../ui/AppText';
 import { Feather } from '../ui/icons';
 import { Card, PillButton, TextButton, formatNumber } from '../ui/kit';
 import { Tap } from '../ui/Tap';
+import { CHIP_GAP, CHIP_PADDING, sideChips } from '../../logic/expandCard';
 import {
   EXPAND_LOTS,
   expandPrice,
@@ -17,15 +18,6 @@ import {
 } from '../../state/gameLogic';
 import { REDUCE_MOTION, SPRING } from '../../theme/motion';
 import { colors } from '../../theme/tokens';
-
-/**
- * About how tall the card is, so the map can frame the lawn above it before the card has laid
- * out. Its text grows with the font size; `beside` false means the side chips take two rows.
- */
-export function expandCardHeight(fontScale: number, beside: boolean): number {
-  const chipLine = 16 * fontScale;
-  return 112 + 40 * fontScale + chipLine + (beside ? 0 : 23 + chipLine);
-}
 
 // On the isometric map, north is the back-right edge, east front-right, south front-left, west back-left.
 const SIDES: Record<CitySide, { label: string; icon: React.ComponentProps<typeof Feather>['name'] }> = {
@@ -62,6 +54,8 @@ export function ExpandConfirm({
 }) {
   const price = expandPrice(city);
   const short = price - balance;
+  const { width, fontScale } = useWindowDimensions();
+  const chips = sideChips(width, fontScale, sides.length).compact ? 'compact' : 'normal';
   const after = picked ? expandedBounds(city.bounds, picked) : null;
 
   // Rises in from a mount effect, not an `entering` animation: those run on the
@@ -97,7 +91,7 @@ export function ExpandConfirm({
               : 'Tap a strip on the map, or pick a side:'}
         </AppText>
 
-        <View className="flex-row flex-wrap mt-2.5" style={{ gap: 8 }}>
+        <View className="flex-row flex-wrap mt-2.5" style={{ gap: CHIP_GAP[chips] }}>
           {sides.map((side) => {
             const on = side === picked;
             return (
@@ -108,7 +102,8 @@ export function ExpandConfirm({
                 testID={`city-expand-side-${side}`}
                 accessibilityLabel={`${SIDES[side].label} side`}
                 selected={on}
-                className={`flex-row items-center rounded-chip px-2.5 py-1.5 border-2 ${on ? 'bg-primary-soft border-primary' : 'bg-card border-line'}`}
+                className={`flex-row items-center rounded-chip py-1.5 border-2 ${on ? 'bg-primary-soft border-primary' : 'bg-card border-line'}`}
+                surfaceStyle={{ paddingHorizontal: CHIP_PADDING[chips] }}
               >
                 <Feather name={SIDES[side].icon} size={13} color={on ? colors.primary.dark : colors.ink.soft} />
                 <AppText weight="strong" tone={on ? 'primary' : 'soft'} className="text-xs ml-1">

@@ -115,7 +115,7 @@ function NoticeCard({ notice, expanded, onToggle }: { notice: Notice; expanded: 
         </View>
         <View className="flex-1 ml-3">
           <View className="flex-row items-center">
-            <AppText weight={unread ? 'heavy' : 'strong'} className="text-base flex-1" numberOfLines={1}>
+            <AppText weight={unread ? 'heavy' : 'strong'} className="text-base flex-1" numberOfLines={expanded ? undefined : 2}>
               {notice.title}
             </AppText>
             {unread && <View className="w-2.5 h-2.5 rounded-full bg-accent ml-2" testID="notice-unread-dot" />}

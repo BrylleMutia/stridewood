@@ -267,7 +267,7 @@ export function Meta({ icon, label, color, testID }: { icon: FeatherName; label:
   return (
     <View className="flex-row items-center">
       <Feather name={icon} size={13} color={color ?? colors.accent.DEFAULT} />
-      <AppText tone="soft" className="text-xs ml-1" testID={testID}>
+      <AppText tone="soft" className="text-xs ml-1 shrink" testID={testID}>
         {label}
       </AppText>
     </View>
