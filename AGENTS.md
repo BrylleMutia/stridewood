@@ -178,7 +178,7 @@ When a task needs a library, pick from this table: name the need (not the librar
 | Video | `expo-video` | |
 | Clipboard (read on tap) | `expo-clipboard` *(installed)* through `lib/clipboard.ts` | Loaded lazily in `try/catch` (`requireNativeModule` throws at import in a build made before it was added: the Android dev APK until its next rebuild); `clipboardAvailable()` false → hide the feature. Read only from a tap (iOS shows a paste banner). |
 | Time / date picker | `@react-native-community/datetimepicker` *(installed)* | Android: `DateTimePickerAndroid.open` (a system dialog); iOS: the inline component. Used by `ReminderTimeChips`. |
-| Keyboard avoidance | `react-native-keyboard-controller` | Only once there is a text-entry screen. |
+| Keyboard avoidance | `AboveKeyboard` (`components/ui`) | Every full-height screen with a text field and a button at its bottom. Not RN's `KeyboardAvoidingView` (§8). `react-native-keyboard-controller` needs a new dev build: ask first. |
 | Share a city snapshot | Skia `makeImageSnapshot` + `expo-sharing` | Use `react-native-view-shot` for non-Skia views. |
 | Secrets on device | `expo-secure-store` | The Supabase session stays in AsyncStorage (`lib/supabase.ts`). |
 | Notifications | `expo-notifications` *(installed)* through `lib/notify.ts`: local reminders everywhere, push tokens in the Android dev build | Remote push doesn't work in Expo Go on Android (`pushSupported()` is false there). Never import it at the top of a file (lazy `require`, like `lib/sound.ts`). |
@@ -252,6 +252,7 @@ src/
                           Carousel + CarouselSteps (looping swipe/auto-advance slides, step pill), GlowTag (glowing New/Completed/All foils chip),
                           PullToRefresh (long pull with the Wood-log indicator; used through Screen's `onRefresh`),
                           ProgressBar (thin `primary` bar on `line`: levels, sets collected),
+                          AboveKeyboard (a full-height screen that ends above the keyboard; its children don't add the bottom inset),
                           useFitsBeside (false when a row must stack: narrow phone or large font size),
                           PineScene (a still forest with an icon on the moon: empty states, crash screen; `PineBackdrop` is its drawing),
                           CardForest (the same forest at the top of a card that rewards walking, where it rises once; `REWARD_CARD` = those cards' measurements)
@@ -287,6 +288,7 @@ src/
                           while zooming (+ tests)
   logic/estimates.ts      Home's distance, energy and active time from steps, always marked "≈" and read out as "About …" (+ tests)
   logic/stepsGrove.ts     the steps card's ten pines: how many are green, where they stand at any width (+ tests)
+  logic/keyboardRoom.ts   how much room a screen leaves at its bottom for the keyboard or the navigation bar (+ tests)
   logic/ringLap.ts        a progress ring's second lap: fill, leading end, gradient turn, shadow (+ tests)
   logic/stats.ts          stats page numbers: levels, 30-day walking stats, steps chart maths, collection & town (+ tests)
   logic/openingScene.ts   the opening scene: trees, ridges and motion in scene units (+ tests)
@@ -596,6 +598,7 @@ Measured on the `Pixel_10_Pro` emulator, Maestro 2.12.1, with `run.ps1`'s defaul
 - NativeWind needs `npx expo start --clear` after changing `tailwind.config.js`, `babel.config.js`, `metro.config.js`, `global.css` **or `src/theme/tokens.json`** (Tailwind reads it). Symptom: newly used classes (e.g. a first `px-7`) silently do nothing. That includes the e2e server on 8082, which `start-app.ps1` starts without `--clear`.
 - **Restart Metro after installing a package.** A server started before `npx expo install` can't resolve the new module; a `require` inside `try/catch` (our lazy native modules) then becomes an optional dependency that is silently `null` in the bundle, so the feature just looks "not available" (2026-11-30, expo-notifications on the e2e server). Restart with `--clear`.
 - **A Skia canvas on Android draws late on a busy new screen; native views next to it don't wait** (#115). Skia sends a canvas's drawing from the JS thread when its own React tree commits: on the pack screen that came ~0.5–1.7 s after mount on the emulator, while the surfaces existed long before and the native views showed at once. So native text over a Skia picture, or a view behind a see-through canvas, can show alone. When that's visible, hide the group until `useCanvasReady` says the canvas has drawn. `androidWarmup` didn't help there (and is documented for static, opaque canvases only).
+- **A keyboard problem in the installed Android app doesn't show in Expo Go** (#289): Expo Go counts the keyboard in `useSafeAreaInsets().bottom` (24 → 336 dp on the emulator), the installed app doesn't. The main buttons were behind the keyboard there, while Expo Go and the e2e flows looked fine. Use `AboveKeyboard`, and check a screen with a text field in the dev build too. On the emulator Gboard often shows only a small floating toolbar, which proves nothing: turn hardware keyboards off, force-stop Gboard (`adb shell am force-stop com.google.android.inputmethod.latin`) and tap the field again until the full keyboard is there.
 - **Detect Expo Go with `isRunningInExpoGo()` from `expo`, not `Constants.executionEnvironment`.** Expo Go on SDK 58 (Android, seen 2026-12-01) reports `executionEnvironment: 'bare'` and `appOwnership: null`, so a `=== ExecutionEnvironment.StoreClient` check is always false. `isRunningInExpoGo()` looks for Expo Go's own native module instead; `pushSupported()`, `notify.ts`'s LogBox filter and the Health Connect guard in `lib/healthSteps.ts` all use it (#36).
 - **Expo Go crashes when a notification is tapped** (SDK 58, Android, seen 2026-11-30): its `LauncherActivity` throws `Cannot access database on the main thread` before any JS runs. Scheduling, the permission prompt and delivery work in Expo Go; check tap routing in the dev build.
 - **Never start Metro with `CI=1`** (e.g. to make `npx expo start` non-interactive in a background shell): CI mode turns off file watching, so the dev server keeps serving the bundle from when it started, and even a cold start or Reload in Expo Go shows old code. To check what Expo Go really gets, fetch its exact bundle URL (`…index.ts.bundle?platform=android&dev=true&hot=false&lazy=true&transform.engine=hermes&transform.bytecode=1&transform.routerRoot=src%2Fapp&unstable_transformProfile=hermes-stable`) and grep it for a new identifier.

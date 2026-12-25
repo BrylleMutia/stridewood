@@ -10,7 +10,8 @@ import { cardShadow, colors, fonts } from '../../theme/tokens';
 /**
  * Email input in the same style as `PasswordInput` / the name field: white
  * card, primary focus border, mail icon, and a check that pops in once the
- * address looks valid.
+ * address looks valid. The input is as tall as the card, border included: Android scrolls just far enough
+ * to show the input, so a shorter one left the card's bottom edge cut off (#289).
  */
 export function EmailField({
   value,
@@ -65,7 +66,7 @@ export function EmailField({
         autoFocus={autoFocus}
         onFocus={() => change(true)}
         onBlur={() => change(false)}
-        style={{ flex: 1, marginLeft: 10, fontFamily: fonts.semi, fontSize: 16, color: colors.ink.DEFAULT }}
+        style={{ flex: 1, alignSelf: 'stretch', marginVertical: -2, marginLeft: 10, fontFamily: fonts.semi, fontSize: 16, color: colors.ink.DEFAULT }}
       />
       {valid && (
         <Animated.View entering={popIn()}>
