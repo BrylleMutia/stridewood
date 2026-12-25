@@ -1,5 +1,5 @@
 import tokens from '../theme/tokens.json';
-import { LINKS } from './links';
+import { CONTACT_EMAIL, LINKS } from './links';
 
 // The app's tsconfig has no Node types (it's React Native code), so type the
 // little of `fs` this test needs here. Jest runs it in Node from the project root.
@@ -32,6 +32,11 @@ describe('privacy page', () => {
   it('keeps the deletion section Google Play links to, with a way to ask by email', () => {
     const section = html.split('id="delete-account"')[1] ?? '';
     expect(section).toMatch(/href="mailto:[^"?]+@[^"?]+\?subject=/);
+  });
+
+  it('names the address the feedback page shows, and no other', () => {
+    const addresses = html.match(/[\w.+-]+@[\w-]+(\.[\w-]+)+/g) ?? [];
+    expect(new Set(addresses)).toEqual(new Set([CONTACT_EMAIL]));
   });
 
   it('runs no scripts and loads nothing', () => {

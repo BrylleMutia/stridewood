@@ -21,18 +21,13 @@ import { PLAYABLE_SETS } from '../../data/sets';
 import { haptic } from '../../lib/haptics';
 import { formatReminderTime } from '../../logic/reminders';
 import { levelProgress } from '../../logic/stats';
+import { stepSensorLabel, syncLabel } from '../../logic/statusLabels';
 import { foilCount, foilsOwned, isFoilComplete, spareTotal, streak, uniqueOwned } from '../../state/gameLogic';
 import { DELETE_ACCOUNT_ERRORS } from '../../state/messages';
 import { useGameStore } from '../../state/useGameStore';
 import { useScreenStore } from '../../state/useScreenStore';
 import { cardShadow, colors } from '../../theme/tokens';
 
-const CLOUD_LABEL = {
-  connecting: 'Connecting…',
-  online: 'Connected',
-  offline: 'Offline',
-  signin_disabled: 'Unavailable',
-} as const;
 const GRID_COLUMNS = 5;
 const GRID_GAP = 8;
 
@@ -299,30 +294,27 @@ export default function ProfileScreen() {
         </Row>
         <Row icon="cloud" label="Sync">
           <AppText weight="semi" tone={s.cloud === 'online' ? 'primary' : 'soft'} className="text-sm" testID="cloud-status">
-            {CLOUD_LABEL[s.cloud]}
-            {s.pendingCount > 0
-              ? ` · ${s.pendingCount} change${s.pendingCount === 1 ? '' : 's'} to sync`
-              : ''}
+            {syncLabel(s.cloud, s.pendingCount)}
           </AppText>
         </Row>
         <Row icon="activity" label="Step sensor">
           <AppText weight="semi" tone={s.sensor === 'live' && !s.healthAccessOff ? 'primary' : 'soft'} className="text-sm">
-            {s.sensor === 'live'
-              ? s.healthAccessOff
-                ? 'Only while open'
-                : 'Connected'
-              : s.sensor === 'checking'
-                ? 'Checking…'
-                : s.sensor === 'denied' || s.healthAccessOff
-                  ? 'Off in phone settings'
-                  : 'Not available'}
+            {stepSensorLabel(s.sensor, s.healthAccessOff)}
           </AppText>
         </Row>
-        {LINKS.feedback && (
-          <Row icon="message-circle" label="Send feedback">
-            <LinkChip url={LINKS.feedback} label="Write" testID="send-feedback" />
-          </Row>
-        )}
+        <Row icon="message-circle" label="Send feedback">
+          <Tap
+            onPress={() => router.push('/feedback')}
+            testID="send-feedback"
+            haptics="tick"
+            accessibilityLabel="Send feedback"
+            className="bg-primary-soft rounded-chip px-3 py-1.5"
+          >
+            <AppText weight="strong" tone="primary" className="text-xs">
+              Write
+            </AppText>
+          </Tap>
+        </Row>
         {LINKS.privacy && (
           <Row icon="shield" label="Privacy policy">
             <LinkChip url={LINKS.privacy} label="Read" testID="privacy-policy" />

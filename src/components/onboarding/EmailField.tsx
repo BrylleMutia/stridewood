@@ -16,15 +16,26 @@ export function EmailField({
   value,
   onChangeText,
   autoFocus,
+  valid = looksLikeEmail(value),
+  label,
+  onFocusChange,
   testID,
 }: {
   value: string;
   onChangeText: (v: string) => void;
   autoFocus?: boolean;
+  /** Shows the check. Only for a form with a stricter rule than the login's. */
+  valid?: boolean;
+  /** What a screen reader calls the field. */
+  label?: string;
+  onFocusChange?: (focused: boolean) => void;
   testID?: string;
 }) {
   const [focused, setFocused] = useState(false);
-  const valid = looksLikeEmail(value);
+  const change = (next: boolean) => {
+    setFocused(next);
+    onFocusChange?.(next);
+  };
   const focus = useSharedValue(0);
   useEffect(() => {
     focus.set(withTiming(focused ? 1 : 0, { duration: 160 }));
@@ -41,6 +52,7 @@ export function EmailField({
       <Feather name="mail" size={17} color={focused ? colors.primary.dark : colors.muted} />
       <TextInput
         testID={testID}
+        accessibilityLabel={label}
         value={value}
         onChangeText={onChangeText}
         placeholder="you@example.com"
@@ -51,8 +63,8 @@ export function EmailField({
         autoComplete="email"
         textContentType="emailAddress"
         autoFocus={autoFocus}
-        onFocus={() => setFocused(true)}
-        onBlur={() => setFocused(false)}
+        onFocus={() => change(true)}
+        onBlur={() => change(false)}
         style={{ flex: 1, marginLeft: 10, fontFamily: fonts.semi, fontSize: 16, color: colors.ink.DEFAULT }}
       />
       {valid && (

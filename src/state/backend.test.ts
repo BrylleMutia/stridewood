@@ -1,11 +1,12 @@
 import { supabase } from '../lib/supabase';
-import { fetchState, toBackendError } from './backend';
+import { fetchState, sendFeedback, toBackendError } from './backend';
 import {
   accountErrorMessage,
   buyErrorMessage,
   cityErrorMessage,
   DELETE_ACCOUNT_ERRORS,
   expandErrorMessage,
+  feedbackErrorMessage,
   recycleErrorMessage,
 } from './messages';
 import type { PurchaseFailure } from './useGameStore';
@@ -43,6 +44,32 @@ describe('toBackendError (email sign-up)', () => {
   it('has a player-facing message for every sign-up and sign-in reason', () => {
     for (const r of ['email_taken', 'email_invalid', 'too_many_emails', 'code_invalid', 'no_account', 'offline'] as const) {
       expect(accountErrorMessage('send', r)).not.toBe(accountErrorMessage('send', 'unknown'));
+    }
+  });
+});
+
+describe('feedback', () => {
+  const rpc = supabase.rpc as unknown as jest.Mock;
+  const feedback = { kind: 'idea', message: 'Hi', info: { os: 'Android 17' } } as const;
+
+  it('sends the reply address only when there is one', async () => {
+    rpc.mockResolvedValue({ data: null, error: null });
+    await sendFeedback({ ...feedback, replyEmail: '' });
+    expect(rpc).toHaveBeenLastCalledWith('send_feedback', { p_kind: 'idea', p_message: 'Hi', p_info: { os: 'Android 17' } });
+    await sendFeedback({ ...feedback, replyEmail: 'me@example.com' });
+    expect(rpc).toHaveBeenLastCalledWith('send_feedback', expect.objectContaining({ p_reply_email: 'me@example.com' }));
+  });
+
+  it("maps the server's refusals, without mixing up the two kinds of too many", () => {
+    for (const r of ['bad_kind', 'bad_message', 'bad_email', 'bad_info', 'too_many'] as const) {
+      expect(toBackendError({ code: 'P0001', message: r }).reason).toBe(r);
+    }
+    expect(toBackendError(authError('over_email_send_rate_limit')).reason).toBe('too_many_emails');
+  });
+
+  it('says what to do for every refusal the player can do something about', () => {
+    for (const r of ['offline', 'too_many', 'bad_email', 'profile_missing'] as const) {
+      expect(feedbackErrorMessage(r)).not.toBe(feedbackErrorMessage('unknown'));
     }
   });
 });

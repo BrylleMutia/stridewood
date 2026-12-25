@@ -1,14 +1,13 @@
 import { Feather } from '@expo/vector-icons';
 import type { ErrorBoundaryProps } from 'expo-router';
 import React from 'react';
-import { Linking, View } from 'react-native';
+import { View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { LINKS } from '../../data/links';
 import { colors } from '../../theme/tokens';
 import { AppText } from './AppText';
-import { PillButton, TextButton } from './kit';
+import { PillButton } from './kit';
 import { PineScene } from './PineScene';
 
 /** The forest, or just the icon if the forest is what breaks: an error here must not break the screen that reports errors. */
@@ -29,7 +28,6 @@ class SceneOrIcon extends React.Component<object, { broken: boolean }> {
  * so it brings its own gesture root (Tap needs one).
  */
 export function CrashScreen({ error, retry }: ErrorBoundaryProps) {
-  const report = LINKS.feedback;
   return (
     <GestureHandlerRootView style={{ flex: 1, backgroundColor: colors.canvas }}>
       <SafeAreaView style={{ flex: 1 }}>
@@ -49,15 +47,6 @@ export function CrashScreen({ error, retry }: ErrorBoundaryProps) {
         </View>
         <View className="px-6 pb-4">
           <PillButton label="Try again" icon="refresh-cw" onPress={() => void retry()} testID="crash-retry" />
-          {report && (
-            <TextButton
-              label="Tell us what happened"
-              onPress={() => {
-                Linking.openURL(report).catch(() => {});
-              }}
-              testID="crash-report"
-            />
-          )}
         </View>
       </SafeAreaView>
     </GestureHandlerRootView>
