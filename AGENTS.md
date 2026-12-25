@@ -252,6 +252,7 @@ src/
                           Carousel + CarouselSteps (looping swipe/auto-advance slides, step pill), GlowTag (glowing New/Completed/All foils chip),
                           PullToRefresh (long pull with the Wood-log indicator; used through Screen's `onRefresh`),
                           ProgressBar (thin `primary` bar on `line`: levels, sets collected),
+                          StepButton (− / + beside a number; a neighbour stays `STEP_SLOP` away from its touch area),
                           icons (Feather and MaterialCommunityIcons, silent for screen readers: the only `@expo/vector-icons` importer),
                           AboveKeyboard (a full-height screen that ends above the keyboard; its children don't add the bottom inset),
                           useFitsBeside (false when a row must stack: narrow phone or large font size),
