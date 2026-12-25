@@ -156,6 +156,7 @@ export type Database = {
       rename_city: { Args: { p_city_id: string; p_name: string }; Returns: Json }
       reset_progress: { Args: never; Returns: Json }
       save_push_tickets: { Args: { p_secret: string; p_tickets: Json }; Returns: number }
+      send_feedback: { Args: { p_info?: Json; p_kind: string; p_message: string; p_reply_email?: string }; Returns: undefined }
       settle_push_tickets: { Args: { p_checked: string[]; p_dead: string[]; p_secret: string }; Returns: number }
       sync_steps: { Args: { p_day: string; p_steps: number }; Returns: Json }
       unregister_push_token: { Args: { p_token: string }; Returns: boolean }
