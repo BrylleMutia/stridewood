@@ -2,7 +2,7 @@
 import fs from 'node:fs';
 
 import manifest from './appsscript.json';
-import { COLUMNS, SENDER, oldestKept, readEmail, saveFeedback } from './feedback-sheet';
+import { COLUMNS, SENDER, htmlToText, oldestKept, readEmail, saveFeedback } from './feedback-sheet';
 
 const NOW = Date.parse('2026-12-25T12:00Z');
 const PLAYER = '11111111-2222-4333-8444-555555555555';
@@ -32,6 +32,17 @@ function email({ id = 'aaaaaaaa', kind = 'idea', message = 'More trees, please',
     ].join('\n'),
     ...rest,
   };
+}
+
+const HIDDEN_IMAGES =
+  '<!--[if mso]> <img width="1" height="1" src="https://r.example.com/tr/op/a-b_c" /> <![endif]-->' +
+  '<!--[if !mso]><!--> <img style="display:none" src="https://r.example.com/tr/op/a-b_c" /> <!--<![endif]-->';
+
+/** The email as it arrives: the server escapes it, and Brevo rewrites the HTML and adds its hidden images. */
+function asHtml(body) {
+  const codes = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&#34;', "'": '&#39;' };
+  const lines = body.replace(/[&<>"']/g, (character) => codes[character]).replace(/\n/g, '<br/>');
+  return `<html><head></head><body>${HIDDEN_IMAGES}${lines}\r\n</body></html>\r\n`;
 }
 
 const read = (mail) => Object.fromEntries(readEmail(mail.gmailId, mail.subject, mail.body));
@@ -114,9 +125,9 @@ let lock;
 /** Gmail IDs opened, to see that saved emails aren't opened again. */
 let opened;
 
-const part = (body, asBytes) => {
+const part = (mimeType, body, asBytes) => {
   const bytes = Buffer.from(body, 'utf8');
-  return { mimeType: 'text/plain', body: { data: asBytes ? [...bytes] : bytes.toString('base64url') } };
+  return { mimeType, body: { data: asBytes ? [...bytes] : bytes.toString('base64url') } };
 };
 
 beforeEach(() => {
@@ -154,10 +165,12 @@ beforeEach(() => {
         get: (user, id) => {
           opened.push(id);
           const mail = mailbox.find(({ gmailId }) => gmailId === id);
-          const text = part(mail.body, mail.asBytes);
+          const html = part('text/html', mail.html ?? asHtml(mail.body), mail.asBytes);
+          const text = part('text/plain', mail.body, mail.asBytes);
+          const both = { mimeType: 'multipart/alternative', body: { size: 0 }, parts: [text, { ...html, body: { data: 'eA' } }] };
           return {
             payload: {
-              ...(mail.nested ? { mimeType: 'multipart/alternative', body: { size: 0 }, parts: [text, { mimeType: 'text/html', body: { data: 'eA' } }] } : text),
+              ...({ plain: text, both }[mail.form] ?? html),
               headers: [{ name: 'From', value: mail.from }, { name: 'Subject', value: mail.subject }],
             },
           };
@@ -224,6 +237,52 @@ describe('reading an email', () => {
   });
 });
 
+describe('reading the HTML Brevo sends', () => {
+  const written = [
+    'Hi 🌲, café, ñ',
+    '',
+    '  Two spaces first, two  inside',
+    'Tom & Jerry, <b>bold</b>, <br/>, 1 < 2, "quotes", it\'s',
+    'Typed codes: &amp; &gt; &nbsp; &#39;',
+    'Player ID: fake',
+    '<!-- comment --> {{ test }} </body> https://example.com/a?b=1&c=2',
+  ].join('\n');
+
+  it('keeps every message exactly as written, without the hidden images', () => {
+    mailbox = [email({ message: written, replyTo: 'someone@example.com', phone: { Error: 'TypeError: a < b && "c"' } })];
+    saveFeedback();
+    expect(newest(1)[0]).toEqual(read(mailbox[0]));
+    expect(newest(1)[0]).toMatchObject({ Message: written, 'Player ID': PLAYER, Error: 'TypeError: a < b && "c"' });
+  });
+
+  it('reads the emails from before the server sent HTML, which end with a line break', () => {
+    const { body } = email();
+    expect(htmlToText(asHtml(body).replace('\r\n</body>', '<br/></body>'))).toBe(body);
+  });
+
+  it.each([
+    ['a tag', '<b>secret</b>'],
+    ['a link', '<a href="https://example.com">secret</a>'],
+    ['an open comment', 'secret <!-- words'],
+    ['an unknown code', 'secret &copy; words'],
+    ['a bare &', 'secret & words'],
+  ])('refuses %s, without quoting the email', (_, html) => {
+    mailbox = [email({ html: asHtml(email().body).replace('More trees', html) }), email({ id: 'bbbbbbbb' })];
+    expect(saveFeedback).toThrow(/^Email with Gmail ID gmail-aaaaaaaa: its HTML has [a-z ]+\.$/);
+    expect(sheets[0].table().map((row) => row.ID)).toEqual(['bbbbbbbb']);
+  });
+
+  it('refuses a message whose line break is not quoted', () => {
+    mailbox = [email({ html: asHtml(email().body).replace('More trees', 'More<br/>Account: email') })];
+    expect(saveFeedback).toThrow('its layout has changed');
+  });
+
+  it('refuses HTML without a body, and an email without text', () => {
+    mailbox = [email({ html: 'secret words' }), email({ id: 'bbbbbbbb', html: '' })];
+    expect(saveFeedback).toThrow(/^Email with Gmail ID gmail-aaaaaaaa: its HTML has a new form\.\nEmail with Gmail ID gmail-bbbbbbbb: it has no text\.$/);
+  });
+});
+
 describe('the server', () => {
   const sql = (name) =>
     fs.readdirSync('supabase/migrations').sort().map((file) => fs.readFileSync(`supabase/migrations/${file}`, 'utf8'))
@@ -236,6 +295,13 @@ describe('the server', () => {
     expect(server).toEqual(['Reply to', 'Player ID', 'Account', 'Joined', 'Packs opened', 'Cities', 'Written']);
     expect(phone).toHaveLength(10);
     expect(COLUMNS).toEqual(['ID', 'Written', 'Type', 'Message', ...server.slice(0, -1), ...phone, 'Gmail ID']);
+  });
+
+  it('escapes what players write, "&" first and line breaks last', () => {
+    expect(sql('feedback_email')).toContain(
+      `), '&', '&amp;'), '<', '&lt;'), '>', '&gt;'), '{', '&#123;'), E'\\n', '<br>')`,
+    );
+    expect(sql('feedback_email')).not.toContain('textContent');
   });
 
   it('sends from the address and with the subject the script looks for', () => {
@@ -325,10 +391,10 @@ describe('a run', () => {
     expect(sheets[0].table()).toEqual([]);
   });
 
-  it.each([{ nested: true }, { asBytes: true }])('reads the text from %o', (form) => {
-    mailbox = [email({ message: 'Olá 🌲', ...form })];
+  it.each([{ form: 'plain' }, { form: 'both' }, { asBytes: true }])('reads the text from %o', (form) => {
+    mailbox = [email({ message: 'Olá 🌲 <b> &gt;', ...form })];
     saveFeedback();
-    expect(newest(1)[0].Message).toBe('Olá 🌲');
+    expect(newest(1)[0].Message).toBe('Olá 🌲 <b> &gt;');
   });
 
   it('gives a new detail its own column, also when the Sheet is full', () => {

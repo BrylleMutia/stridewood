@@ -79,6 +79,26 @@ function readEmail(gmailId, subject, body) {
   return row;
 }
 
+/**
+ * The lines of an email sent as HTML, which is all Brevo sends. The server escapes what players
+ * write, so real tags are Brevo's: hidden images that record opening the email, some in comments.
+ * Unknown HTML throws, because it could hide or change part of a message.
+ */
+function htmlToText(html) {
+  const body = /<body[^>]*>([^]*)<\/body>/.exec(html);
+  if (!body) throw new Error('its HTML has a new form');
+  const text = body[1].replace(/<!--[^]*?-->|<img [^<>]*>/g, '').replace(/<br ?\/?>/g, '\n').trim();
+  if (/[<>]/.test(text)) throw new Error('its HTML has a new form');
+
+  const named = { '&amp;': '&', '&lt;': '<', '&gt;': '>', '&quot;': '"' };
+  // All in one pass: a typed "&gt;" arrives as "&amp;gt;" and must not become ">".
+  return text.replace(/&(?:#(\d{1,6});|[a-z]+;)?/gi, (code, number) => {
+    if (number) return String.fromCodePoint(Number(number));
+    if (!(code in named)) throw new Error('its HTML has an unknown character code');
+    return named[code];
+  });
+}
+
 function isFeedback(from, subject) {
   const address = /<([^<>]*)>\s*$/.exec(from);
   return (address ? address[1] : from).trim().toLowerCase() === SENDER && subject.startsWith(SUBJECT_START);
@@ -103,16 +123,16 @@ function findEmails(since) {
   return ids.reverse();
 }
 
-/** The first plain text in an email, which can be nested when the sender adds an HTML version. */
-function plainText(part) {
-  if (part.mimeType === 'text/plain' && part.body && part.body.data) {
+/** The first part of an email with this type, which can be nested when it has both text and HTML. */
+function findPart(part, mimeType) {
+  if (part.mimeType === mimeType && part.body && part.body.data) {
     const { data } = part.body;
     // The Gmail API sends base64. Apps Script may already have turned it into bytes.
     const bytes = typeof data === 'string' ? Utilities.base64DecodeWebSafe(data) : data;
     return Utilities.newBlob(bytes).getDataAsString('UTF-8');
   }
   for (const child of part.parts || []) {
-    const text = plainText(child);
+    const text = findPart(child, mimeType);
     if (text !== null) return text;
   }
   return null;
@@ -123,9 +143,11 @@ function openEmail(gmailId) {
   const { payload } = Gmail.Users.Messages.get('me', gmailId, { format: 'full' });
   const header = (name) => (payload.headers.find((h) => h.name.toLowerCase() === name) || { value: '' }).value;
   if (!isFeedback(header('from'), header('subject'))) return null;
-  const body = plainText(payload);
-  if (body === null) throw new Error('it has no plain text');
-  return readEmail(gmailId, header('subject'), body);
+  const text = findPart(payload, 'text/plain');
+  if (text !== null) return readEmail(gmailId, header('subject'), text);
+  const html = findPart(payload, 'text/html');
+  if (html === null) throw new Error('it has no text');
+  return readEmail(gmailId, header('subject'), htmlToText(html));
 }
 
 // ── The Sheet ────────────────────────────────────────────────────────────────
@@ -256,4 +278,4 @@ function saveFeedback() {
 }
 
 // Apps Script has no modules; the unit tests do.
-if (typeof module !== 'undefined') module.exports = { COLUMNS, SENDER, oldestKept, readEmail, saveFeedback };
+if (typeof module !== 'undefined') module.exports = { COLUMNS, SENDER, htmlToText, oldestKept, readEmail, saveFeedback };
