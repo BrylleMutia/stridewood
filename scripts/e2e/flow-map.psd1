@@ -75,6 +75,12 @@
     @{ Glob = 'src/components/recycle/**'; Tags = 'recycle' }
     @{ Glob = 'src/logic/recycle.ts'; Tags = 'recycle' }
 
+    # Feedback page (01-tabs opens it, and never sends).
+    @{ Glob = 'src/app/feedback.tsx'; Tags = 'feedback' }
+    @{ Glob = 'src/components/feedback/**'; Tags = 'feedback' }
+    @{ Glob = 'src/logic/{feedback,statusLabels}.ts'; Tags = 'feedback' }
+    @{ Glob = 'src/lib/deviceInfo.ts'; Tags = 'feedback' }
+
     # The quiet forest on the empty states of those three pages.
     @{ Glob = 'src/components/ui/PineScene.tsx'; Tags = 'notifications,stats,recycle' }
 

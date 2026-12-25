@@ -5,6 +5,7 @@ tags:
   - city
   - shop
   - account
+  - feedback
 ---
 # Every tab renders, whatever the player has: nothing here needs a fresh player.
 - runFlow: shared/ensure-open.yaml
@@ -56,6 +57,16 @@ tags:
     element: "Testing"
     direction: DOWN
 - takeScreenshot: 01-profile-settings
+# The feedback page opens and closes. Never tap Send here: it emails the owner.
+- tapOn:
+    id: send-feedback
+- assertVisible:
+    id: feedback-message
+- takeScreenshot: 01-feedback
+- tapOn:
+    id: feedback-back
+- assertVisible:
+    id: send-feedback
 
 - tapOn:
     id: tab-index
