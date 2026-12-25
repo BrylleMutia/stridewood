@@ -241,6 +241,7 @@ src/
     set/[id].tsx          set detail + Buy pack
     dev/                  dev builds only: components (UI gallery), setup (gets an e2e test player ready, see §7), signup mockups
     open-pack.tsx         full-screen pack opening (fullScreenModal)
+    +not-found.tsx        any link to a page that doesn't exist (see "Navigation & Routing" at the end)
   screens/PackSession.tsx the whole pack-opening sequence (one pack, remounted per purchase via key)
   components/
     ui/                   design system: AppText, Tap, kit (Card, IconButton, PillButton, SquareButton,
@@ -631,6 +632,7 @@ Measured on the `Pixel_10_Pro` emulator, Maestro 2.12.1, with `run.ps1`'s defaul
 ### Navigation & Routing
 - Use **Expo Router** for all navigation. Routes live in `src/app/` — every file there is a screen, `_layout.tsx` files define navigators. Keep non-route code (components, hooks, utils) outside `src/app/`.
 - Import `Link`, `router`, and `useLocalSearchParams` from `expo-router`.
+- **The router's own page list is off** (`"sitemap": false` in `app.json`, #305): it sits outside our route guards, listed every screen and threw an error without `window.location`. Its "Unmatched Route" page links to that list, so `src/app/+not-found.tsx` replaces it. That page is open before onboarding too, and its button goes back where there is something to go back to: `replace('/')` in an open app stacks a second Home. `src/unknownLinks.test.tsx` runs both in the real router with our root layout. `app.json` is built into the app, so a change to it needs a new build.
 - Docs: https://docs.expo.dev/router/introduction.md
 
 ### Building with EAS
