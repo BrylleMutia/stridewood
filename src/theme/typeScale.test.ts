@@ -76,3 +76,35 @@ it('every named text size in use is set in px and at least 12', () => {
   const bad = files('src').flatMap((path) => badNamed(fs.readFileSync(path, 'utf8'), theme).map((m) => `${path}: ${m}`));
   expect(bad).toEqual([]);
 });
+
+/** A text whose first child is another text (also behind a `{condition && (`), with both texts' props. */
+const FIRST_NESTED = /<AppText\b((?:=>|[^<>])*)(?<!\/)>\s*(?:\{[^{}<>]*)?<AppText\b((?:=>|[^<>])*)>/g;
+
+/**
+ * First nested texts with a smaller line height than the text around them. On Android the
+ * first piece of a text sets the height of every line, so the bigger text behind it is cut
+ * off at the bottom: Home's "≈ 4.8 km" (#273).
+ */
+function cutOff(text: string, { fontSize, lineHeight }: ReturnType<typeof resolveConfig>['theme']) {
+  const height = (props: string) => {
+    const named = new Map([...props.matchAll(NAMED)].map(([, kind, key]) => [kind, key]));
+    // A `leading-*` class wins over the line height that comes with `text-*`.
+    return parseFloat(lineHeight[named.get('leading') ?? ''] ?? String(fontSize[named.get('text') ?? '']?.[1]));
+  };
+  return [...text.matchAll(FIRST_NESTED)].filter((m) => height(m[2]) < height(m[1])).map((m) => m[2].trim());
+}
+
+it('finds a first nested text that would cut off the text around it', () => {
+  const { theme } = resolveConfig(tailwindConfig);
+  const nested = (small: string) => `<AppText className="text-xl mt-2">\n{prefix && (\n<AppText tone="soft" className="${small}">`;
+  expect(cutOff(nested('text-xs'), theme)).toEqual(['tone="soft" className="text-xs"']);
+  expect(cutOff(nested('text-xs leading-7'), theme)).toEqual([]);
+  expect(cutOff('<AppText className="text-xl">{value}<AppText className="text-xs">', theme)).toEqual([]);
+  expect(cutOff('<AppText className="text-xl" />\n<AppText className="text-xs">', theme)).toEqual([]);
+});
+
+it('no first nested text cuts off the text around it', () => {
+  const { theme } = resolveConfig(tailwindConfig);
+  const bad = files('src').flatMap((path) => cutOff(fs.readFileSync(path, 'utf8'), theme).map((m) => `${path}: ${m}`));
+  expect(bad).toEqual([]);
+});

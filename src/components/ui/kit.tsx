@@ -361,12 +361,15 @@ export interface Stat {
  * Number with its unit on the same baseline ("≈ 2.3 km"). With large text the unit wraps
  * under the number. It fills the tile's width: Android can measure a shrink-wrapped text
  * a hair too narrow, which would wrap it at any size.
+ *
+ * `leading-7` on the prefix is the number's line height (`text-xl`): Android gives every line
+ * the height of the text's first piece, so the prefix's own one cut the number off (#273).
  */
 function StatValue({ prefix, value, unit }: Pick<Stat, 'prefix' | 'value' | 'unit'>) {
   return (
     <AppText weight="heavy" className="text-xl mt-2 self-stretch text-center">
       {prefix && (
-        <AppText weight="semi" tone="soft" className="text-xs">
+        <AppText weight="semi" tone="soft" className="text-xs leading-7">
           {`${prefix}\u00A0`}
         </AppText>
       )}
