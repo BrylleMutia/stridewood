@@ -1,4 +1,4 @@
-import { backendConfigured, supabase } from '../lib/supabase';
+import { backendConfigured, clientForToken, supabase } from '../lib/supabase';
 import type { FeedbackInfo, FeedbackKind } from '../logic/feedback';
 import type { CitySide } from './gameLogic';
 import type { ServerBuyFoil, ServerBuyPity, ServerCard, ServerCity, ServerState } from './serverState';
@@ -33,7 +33,7 @@ export type BackendReason =
   | 'stale_inventory'
   // Push tokens
   | 'invalid_push_token'
-  // reset_progress on an email account (only guests can be reset, #132)
+  // reset_progress or delete_guest_account on an email account (guests only, #132, #266)
   | 'not_guest'
   // The player's account no longer exists (deleted here or on another phone, #213)
   | 'profile_missing'
@@ -223,16 +223,35 @@ export async function signOutDevice(): Promise<void> {
   await supabase.auth.signOut({ scope: 'local' }).catch(() => {});
 }
 
+/** The guest signed in on this phone, or null for an email account, no login or one that can't be read. */
+async function storedGuest(): Promise<{ id: string; token: string } | null> {
+  try {
+    const { data } = await supabase.auth.getSession();
+    const session = data.session;
+    return session?.user.is_anonymous ? { id: session.user.id, token: session.access_token } : null;
+  } catch {
+    return null; // signing in matters more than cleaning up
+  }
+}
+
 /**
  * Confirms a sign-in code. The account's session replaces the guest one on
- * this phone (the guest account is left behind). Returns the signed-in email.
+ * this phone. Returns the signed-in email, and the access token of the guest
+ * it replaced (null when there was none): the only way left to reach that
+ * guest, for `deleteGuest`.
  */
-export async function verifySignInCode(email: string, code: string): Promise<string> {
+export async function verifySignInCode(
+  email: string,
+  code: string,
+): Promise<{ email: string; replacedGuest: string | null }> {
+  const guest = await storedGuest();
   try {
     const { data, error } = await supabase.auth.verifyOtp({ email, token: code, type: 'email' });
     if (error) throw error;
     if (!data.session) throw new BackendError('unknown', 'No session returned');
-    return data.user?.email ?? email;
+    // The same id: this guest was saved to that email on another phone, so it's the account itself.
+    const replaced = guest && guest.id !== data.session.user.id ? guest.token : null;
+    return { email: data.user?.email ?? email, replacedGuest: replaced };
   } catch (e) {
     throw toBackendError(e);
   }
@@ -435,6 +454,15 @@ export function sendFeedback(f: { kind: FeedbackKind; message: string; replyEmai
 /** Deletes the signed-in player's account and everything in it, for good. Harmless to repeat. */
 export function deleteAccount() {
   return rpc<void>(supabase.rpc('delete_account'));
+}
+
+/**
+ * Deletes the guest that owns `token`, for good, whoever is signed in now. The server refuses
+ * an account with an email (`not_guest`): this phone may not know yet that the guest was saved
+ * on another one.
+ */
+export function deleteGuest(token: string) {
+  return rpc<void>(clientForToken(token).rpc('delete_guest_account'));
 }
 
 export function resetProgress() {
