@@ -53,8 +53,8 @@ export default function ShopScreen() {
       <FeaturedCarousel estimatedWidth={width - 48} />
 
       <View className="mt-7">
-        <SectionHeader title="Booster packs" right={<PullHistoryChip />} />
-        {/* Under the title, not beside it: next to the chip the header overflows at 360 dp. */}
+        <SectionHeader title="Booster packs" right={<PullHistoryButton />} />
+        {/* Under the title, not beside it, so the header has room at 360 dp. */}
         <AppText weight="semi" tone="soft" className="text-sm -mt-3 mb-3" testID="shop-set-count">
           {setCountLabel()}
         </AppText>
@@ -90,7 +90,7 @@ export default function ShopScreen() {
 }
 
 /** Every card this player has pulled, a page at a time (`/pulls`): next to the packs that made them. */
-function PullHistoryChip() {
+function PullHistoryButton() {
   return (
     <Tap
       onPress={() => router.push('/pulls')}
@@ -98,12 +98,9 @@ function PullHistoryChip() {
       hitSlop={10}
       testID="shop-open-pulls"
       accessibilityLabel="Pull history"
-      className="flex-row items-center bg-primary-soft rounded-chip px-3 py-1.5"
+      className="w-9 h-9 items-center justify-center bg-primary-soft rounded-full"
     >
-      <MaterialCommunityIcons name="history" size={15} color={colors.primary.dark} />
-      <AppText weight="strong" tone="primary" className="text-xs ml-1.5" numberOfLines={1}>
-        Pull history
-      </AppText>
+      <MaterialCommunityIcons name="history" size={18} color={colors.primary.dark} />
     </Tap>
   );
 }
