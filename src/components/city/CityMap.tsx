@@ -1,4 +1,4 @@
-import { Atlas, Canvas, DashPathEffect, Group, Path, PathOp, Picture, Skia, rrect, rect, vec, type SkPath } from '@shopify/react-native-skia';
+import { Atlas, Canvas, DashPathEffect, Group, Paint, Path, PathOp, Picture, Skia, rrect, rect, vec, type SkPath } from '@shopify/react-native-skia';
 import React, { forwardRef, memo, useCallback, useEffect, useImperativeHandle, useMemo, useState } from 'react';
 import { View, type LayoutChangeEvent } from 'react-native';
 import {
@@ -521,7 +521,8 @@ const Preview = memo(function Preview({
   const scale = useDerivedValue(() => [{ scale: pop.value * (1 + 0.06 * carry.lift.value) }]);
   return (
     <Group layer={SEE_THROUGH}>
-      <Group transform={isoAt} opacity={isoLayer}>
+      {/* Fades through a layer: a recording is drawn at full strength whatever its group's opacity. */}
+      <Group transform={isoAt} layer={<Paint opacity={isoLayer} />}>
         <Group origin={vec(...project((w * TILE) / 2, (d * TILE) / 2, 0))} transform={scale}>
           <Picture picture={itemMapArt(itemId).picture} />
         </Group>
