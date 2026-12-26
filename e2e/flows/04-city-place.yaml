@@ -48,6 +48,18 @@ tags:
 - waitForAnimationToEnd:
     timeout: 3000
 - takeScreenshot: 04-city-ghost
+# The remove button takes only the preview away: the card stays picked, so a tap shows it again.
+- tapOn:
+    id: place-remove
+    retryTapIfNoChange: false
+- assertNotVisible:
+    id: place-confirm
+- assertVisible: ".* left to place"
+- assertVisible: "0 of 256 lots built"
+- tapOn:
+    id: city-map
+    retryTapIfNoChange: false
+- assertVisible: "Tap again to build"
 # The map zoomed in around that point: the same tap builds, and Undo takes it back.
 # Its message closes after 4 s.
 - tapOn:
@@ -76,8 +88,9 @@ tags:
     id: city-map
     retryTapIfNoChange: false
 - assertVisible: "Tap again to build"
+# The confirm button builds it too.
 - tapOn:
-    id: city-map
+    id: place-confirm
     retryTapIfNoChange: false
 # A building covers 1 to 6 lots, depending on what the pack gave.
 - assertVisible: "[1-6] of 256 lots built"

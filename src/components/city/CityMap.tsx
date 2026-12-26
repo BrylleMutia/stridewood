@@ -1,4 +1,4 @@
-import { Atlas, Canvas, DashPathEffect, Group, Path, PathOp, Skia, rrect, rect, vec, type SkPath } from '@shopify/react-native-skia';
+import { Atlas, Canvas, DashPathEffect, Group, Path, PathOp, Picture, Skia, rrect, rect, vec, type SkPath } from '@shopify/react-native-skia';
 import React, { forwardRef, memo, useCallback, useEffect, useImperativeHandle, useMemo, useState } from 'react';
 import { View, type LayoutChangeEvent } from 'react-native';
 import {
@@ -29,7 +29,7 @@ import { haptic } from '../../lib/haptics';
 import { depthOrder } from '../../logic/depthOrder';
 import { FOREST_GAP, floorPath, forestTrees } from '../../logic/cityForest';
 import { cityView, FRONT_ROOM, keyX, keyY, lotKey, TILE, type CityView } from '../../logic/cityGeometry';
-import { panToKeep } from '../../logic/placePreview';
+import { buttonSpot, hitsBox, panToKeep, type GhostPlan } from '../../logic/placePreview';
 import {
   expandStrip,
   grownSide,
@@ -43,10 +43,11 @@ import {
 import { REDUCE_MOTION, SPRING } from '../../theme/motion';
 import { colors } from '../../theme/tokens';
 import { project, shade, type Shape } from '../items/iso';
-import { ItemArt } from '../items/ItemArt';
+import { ItemArt, itemMapArt } from '../items/ItemArt';
 import { getItemArt, type ArtPiece } from '../items/itemShapes';
 import { getPathShapes, isPathId } from '../items/pathShapes';
 import { forestSheet, forestStamps } from './forestSheet';
+import { PLACE_BUTTONS, PlaceButtons } from './PlaceButtons';
 
 const C = 0.8660254;
 const MIN_ZOOM = 0.7;
@@ -110,10 +111,14 @@ export interface MapPoint {
 /**
  * What a picked card would cover: `build` lots are drawn green, `missing` ones
  * red (a building that doesn't fit, or a path line's lots past the tiles on hand).
+ * The item itself stands on them, see-through.
  */
-export interface PlaceGhost {
-  build: readonly { x: number; y: number }[];
-  missing: readonly { x: number; y: number }[];
+export interface PlaceGhost extends GhostPlan {
+  itemId: ItemId;
+  /** The lot its anchor stands on (where a path line starts). */
+  at: { x: number; y: number };
+  /** What its confirm button reads out. */
+  confirmLabel: string;
 }
 
 interface Props {
@@ -131,6 +136,11 @@ interface Props {
   onTileTap: (lot: { x: number; y: number } | null, at: MapPoint) => void;
   /** The picked card's footprint (or path line) where it would be built. */
   placing?: PlaceGhost | null;
+  /** The ghost's own buttons: take it away, or build it. */
+  onPlaceRemove?: () => void;
+  onPlaceConfirm?: () => void;
+  /** Pixels at the bottom covered by the detail card: the ghost's buttons stay above it. */
+  coverBottom?: number;
   /** Top view: an object was dragged so its anchor moves from one lot to another (same shape there = swap). */
   onMove: (fx: number, fy: number, tx: number, ty: number) => void;
   /**
@@ -170,6 +180,13 @@ const FOREST_FLOOR = [
 /** The clearing between the trees and the lawn: the panel's own colour. */
 const CLEARING = colors.mint.soft;
 
+/** The ghost's item, faded as one piece: a group's own opacity would fade each wall and show the ones behind. */
+const SEE_THROUGH = Skia.Paint();
+SEE_THROUGH.setAlphaf(0.6);
+
+/** What the map's own controls cover, off limits for the ghost's buttons: the hint on top, the zoom column on the right. */
+const CONTROLS = { left: 12, top: 56, right: 72 };
+
 const NO_SIDES: readonly CitySide[] = [];
 /** How far below its place a new row of land starts (drawing units): barely, level ground has nothing to rise out of. */
 const RISE = 1.2;
@@ -190,6 +207,12 @@ function diamond(x: number, y: number): string {
   ];
   return `M${fmt(p[0][0])} ${fmt(p[0][1])} L${fmt(p[1][0])} ${fmt(p[1][1])} L${fmt(p[2][0])} ${fmt(p[2][1])} L${fmt(p[3][0])} ${fmt(p[3][1])} Z `;
 }
+
+/** Moves a drawing from lot (0, 0) to this one. */
+const lotOffset = (x: number, y: number) => {
+  const [ox, oy] = project(x * TILE, y * TILE, 0);
+  return [{ translateX: ox }, { translateY: oy }];
+};
 
 /**
  * Outline of a set of lots on the ground: only the edges that don't touch
@@ -373,6 +396,46 @@ function TokenFace({ itemId }: { itemId: ItemId }) {
   );
 }
 
+/** The picked building or prop on its ghost lots, see-through, in whichever view is showing. Pops in on each new lot. */
+const Preview = memo(function Preview({
+  itemId,
+  x,
+  y,
+  geo,
+  isoLayer,
+  tokenLayer,
+}: {
+  itemId: ItemId;
+  x: number;
+  y: number;
+  geo: CityView;
+  isoLayer: SharedValue<number>;
+  tokenLayer: SharedValue<number>;
+}) {
+  const [w, d] = getItemArt(itemId).size;
+  const [ox, oy] = project(x * TILE, y * TILE, 0);
+  const [px, py] = toTop(geo, x * TILE, y * TILE);
+  const pop = useSharedValue(0.9);
+  useEffect(() => {
+    pop.set(withSpring(1, SPRING.pop));
+  }, [pop]);
+  const scale = useDerivedValue(() => [{ scale: pop.value }]);
+  return (
+    <Group layer={SEE_THROUGH}>
+      <Group transform={[{ translateX: ox }, { translateY: oy }]} opacity={isoLayer}>
+        <Group origin={vec(...project((w * TILE) / 2, (d * TILE) / 2, 0))} transform={scale}>
+          <Picture picture={itemMapArt(itemId).picture} />
+        </Group>
+      </Group>
+      <Group transform={[{ translateX: px }, { translateY: py }]} opacity={tokenLayer}>
+        <Group origin={vec((w * TILE * K) / 2, (d * TILE * K) / 2)} transform={scale}>
+          <TokenFace itemId={itemId} />
+        </Group>
+      </Group>
+    </Group>
+  );
+});
+
 /** Top view: a building or prop as a flat token on its lot. Pops in when it lands. */
 const Token = memo(function Token({
   itemId,
@@ -423,7 +486,23 @@ const Token = memo(function Token({
  */
 export const CityMap = memo(
   forwardRef<CityMapHandle, Props>(function CityMap(
-    { placed, bounds, selected, view, onTileTap, onMove, placing = null, cityId = null, ghosts, picked = null, onGhostTap, insetBottom = 0 },
+    {
+      placed,
+      bounds,
+      selected,
+      view,
+      onTileTap,
+      onMove,
+      placing = null,
+      onPlaceRemove,
+      onPlaceConfirm,
+      coverBottom = 0,
+      cityId = null,
+      ghosts,
+      picked = null,
+      onGhostTap,
+      insetBottom = 0,
+    },
     ref,
   ) {
     const [size, setSize] = useState({ w: 0, h: 0 });
@@ -688,6 +767,19 @@ export const CityMap = memo(
       return [g.cx + ((qx - fit.ox) / fit.unit - g.cx) / s, g.cy + ((qy - fit.oy) / fit.unit - g.cy) / s];
     };
 
+    /** Drawing coordinates → screen point (the way back from `toLocal`). */
+    const toScreen = (lx: number, ly: number) => {
+      'worklet';
+      const g = geoSV.value;
+      const s = topScale();
+      const qx = fit.ox + fit.unit * (g.cx + (lx - g.cx) * s);
+      const qy = fit.oy + fit.unit * (g.cy + (ly - g.cy) * s);
+      return {
+        x: (qx - size.w / 2) * zoom.value + size.w / 2 + tx.value,
+        y: (qy - size.h / 2) * zoom.value + size.h / 2 + ty.value,
+      };
+    };
+
     const pan = usePanGesture({
       minDistance: 6,
       onBegin: () => {
@@ -825,12 +917,18 @@ export const CityMap = memo(
     // than the ground tile behind it. Check buildings front-to-back first.
     function resolveTap(lx: number, ly: number, topView: boolean, sx: number, sy: number) {
       const at = { x: sx, y: sy };
+      // The ghost is drawn over everything, so it's hit first (a path's is just its lots).
+      const ghost = placing && !isPathId(placing.itemId) ? placing : null;
       if (topView) {
         const lot = topLot(geo, lx, ly);
+        if (ghost && [...ghost.build, ...ghost.missing].some((l) => lotKey(l.x, l.y) === lot)) {
+          onTileTap(ghost.at, at);
+          return;
+        }
         onTileTap(lot < 0 ? null : { x: keyX(lot), y: keyY(lot) }, at);
         return;
       }
-      // The ground point under the tap; lifting the tap by z moves it +z on both plan axes.
+      // The ground point under the tap.
       const X = (lx / C + 2 * ly) / 2;
       const Y = (2 * ly - lx / C) / 2;
       if (strips.length > 0) {
@@ -839,16 +937,21 @@ export const CityMap = memo(
         onGhostTap?.(strips.find((g) => inBounds(g.rect, gx, gy))?.side ?? null);
         return;
       }
-      // Front to back over every piece: is the tap inside its box (footprint × art height)?
+      /** Is the tap on this piece's walls, roof or ground? */
+      const onPiece = (itemId: ItemId, anchor: { x: number; y: number }, [dx, dy, w, d]: ArtPiece['rect']) => {
+        const x0 = (anchor.x + dx) * TILE;
+        const y0 = (anchor.y + dy) * TILE;
+        return hitsBox(X, Y, { x0, y0, x1: x0 + w * TILE, y1: y0 + d * TILE, height: getItemArt(itemId).height });
+      };
+      if (ghost && getItemArt(ghost.itemId).pieces.some((pc) => onPiece(ghost.itemId, ghost.at, pc.rect))) {
+        onTileTap(ghost.at, at);
+        return;
+      }
+      // Front to back over every piece.
       for (let i = objects.length - 1; i >= 0; i--) {
         const p = objects[i];
         if (isPathId(p.itemId)) continue;
-        const [dx, dy, w, d] = p.rect;
-        const x0 = (p.x + dx) * TILE;
-        const y0 = (p.y + dy) * TILE;
-        const lo = Math.max(0, x0 - X, y0 - Y);
-        const hi = Math.min(getItemArt(p.itemId).height, x0 + w * TILE - X, y0 + d * TILE - Y);
-        if (lo <= hi) {
+        if (onPiece(p.itemId, p, p.rect)) {
           onTileTap({ x: p.x, y: p.y }, at);
           return;
         }
@@ -900,6 +1003,55 @@ export const CityMap = memo(
       );
     }, [placing]);
 
+    /** A path ghost's tiles, joined to each other and to the paths around them. */
+    const placingTiles = useMemo(() => {
+      if (!placing || !isPathId(placing.itemId)) return null;
+      const { itemId, build } = placing;
+      if (!isPathId(itemId)) return null;
+      const city = { city: [...placed, ...build.map(({ x, y }) => ({ itemId, x, y }))] };
+      return [...build]
+        .sort((p, q) => p.x + p.y - (q.x + q.y) || p.x - q.x)
+        .map(({ x, y }) => ({ x, y, shapes: getPathShapes(itemId, pathMask(city, x, y)) }));
+    }, [placing, placed]);
+
+    // The middle of the ghost's top and bottom edges in the drawing, in either view: its
+    // buttons go there. A path line runs diagonally in the 3D view, so there its farthest
+    // and nearest lots stand in for it.
+    const ghostEdges = useMemo(() => {
+      if (!placing) return null;
+      const lots = [...placing.build, ...placing.missing];
+      if (lots.length === 0) return null;
+      const box = union(lots.map(({ x, y }) => ({ x, y, w: 1, h: 1 })));
+      const path = isPathId(placing.itemId);
+      const back = lots.reduce((a, b) => (b.x + b.y < a.x + a.y ? b : a));
+      const front = lots.reduce((a, b) => (b.x + b.y > a.x + a.y ? b : a));
+      const [midX] = project((box.x + box.w / 2) * TILE, (box.y + box.h / 2) * TILE, 0);
+      const [backX, backY] = project(back.x * TILE, back.y * TILE, 0);
+      const [frontX, frontY] = project((front.x + 1) * TILE, (front.y + 1) * TILE, 0);
+      const [, originY] = project(box.x * TILE, box.y * TILE, 0);
+      const [, cornerY] = project((box.x + box.w) * TILE, (box.y + box.h) * TILE, 0);
+      const [topX, topY] = toTop(geo, (box.x + box.w / 2) * TILE, box.y * TILE);
+      const [, topEnd] = toTop(geo, 0, (box.y + box.h) * TILE);
+      return {
+        iso: path
+          ? { above: { x: backX, y: backY }, below: { x: frontX, y: frontY } }
+          : { above: { x: midX, y: originY + itemMapArt(placing.itemId).top }, below: { x: midX, y: cornerY } },
+        // A token's art stands above it (`TokenFace`).
+        top: { above: { x: topX, y: topY - (path ? 0 : 0.3 * box.h * TILE * K) }, below: { x: topX, y: topEnd } },
+      };
+    }, [placing, geo]);
+    /** Where the ghost's buttons are in the map view. */
+    const placeSpot = useDerivedValue(() => {
+      if (!ghostEdges) return { x: 0, y: 0 };
+      const edges = top.value > 0.5 ? ghostEdges.top : ghostEdges.iso;
+      return buttonSpot(toScreen(edges.above.x, edges.above.y), toScreen(edges.below.x, edges.below.y), PLACE_BUTTONS, {
+        left: CONTROLS.left,
+        top: CONTROLS.top,
+        right: size.w - CONTROLS.right,
+        bottom: size.h - coverBottom - 8,
+      });
+    });
+
     // The lifted object follows the finger; the lot under it is outlined
     // green (free), blue (swap) or red (off the lawn).
     const liftTransform = useDerivedValue(() => [
@@ -930,112 +1082,149 @@ export const CityMap = memo(
     const tokens = useMemo(() => objects.filter((p) => p.piece === 0), [objects]);
 
     return (
-      <GestureDetector gesture={gesture}>
-        <View
-          testID="city-map"
-          className="flex-1"
-          onLayout={(e: LayoutChangeEvent) =>
-            setSize({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })
-          }
-        >
-          {size.w > 0 && (
-            <Canvas style={{ width: size.w, height: size.h }}>
-              <Group transform={camera}>
-                <Group transform={fitAnim ? fitMoving : fitStatic}>
-                  <Group transform={fitTop}>
-                    <Group opacity={isoLayer}>
-                      {forest.floor.map((f) => (
-                        <Path key={f.color} path={f.path} color={f.color} />
-                      ))}
-                      <Path path={forest.clearing} color={CLEARING} />
-                      <Atlas image={forest.sheet} sprites={forest.sprites} transforms={forest.transforms} />
-                    </Group>
-                    <Group transform={groundMorph}>
-                      {growthLayers?.behind &&
-                        growthLayers.rows.map((r) => (
-                          <RisingRow key={r.index} ground={r.ground} index={r.index} onDone={r.index === growthLayers.last ? endGrowth : undefined} />
+      <View className="flex-1">
+        <GestureDetector gesture={gesture}>
+          <View
+            testID="city-map"
+            className="flex-1"
+            onLayout={(e: LayoutChangeEvent) =>
+              setSize({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })
+            }
+          >
+            {size.w > 0 && (
+              <Canvas style={{ width: size.w, height: size.h }}>
+                <Group transform={camera}>
+                  <Group transform={fitAnim ? fitMoving : fitStatic}>
+                    <Group transform={fitTop}>
+                      <Group opacity={isoLayer}>
+                        {forest.floor.map((f) => (
+                          <Path key={f.color} path={f.path} color={f.color} />
                         ))}
-                      <Path path={(growthLayers?.old ?? ground).a} color={GRASS_A} />
-                      <Path path={(growthLayers?.old ?? ground).b} color={GRASS_B} />
-                      {growthLayers &&
-                        !growthLayers.behind &&
-                        growthLayers.rows.map((r) => (
-                          <RisingRow key={r.index} ground={r.ground} index={r.index} onDone={r.index === growthLayers.last ? endGrowth : undefined} />
+                        <Path path={forest.clearing} color={CLEARING} />
+                        <Atlas image={forest.sheet} sprites={forest.sprites} transforms={forest.transforms} />
+                      </Group>
+                      <Group transform={groundMorph}>
+                        {growthLayers?.behind &&
+                          growthLayers.rows.map((r) => (
+                            <RisingRow key={r.index} ground={r.ground} index={r.index} onDone={r.index === growthLayers.last ? endGrowth : undefined} />
+                          ))}
+                        <Path path={(growthLayers?.old ?? ground).a} color={GRASS_A} />
+                        <Path path={(growthLayers?.old ?? ground).b} color={GRASS_B} />
+                        {growthLayers &&
+                          !growthLayers.behind &&
+                          growthLayers.rows.map((r) => (
+                            <RisingRow key={r.index} ground={r.ground} index={r.index} onDone={r.index === growthLayers.last ? endGrowth : undefined} />
+                          ))}
+                        {ghostPaths.map((g) => {
+                          const on = g.side === picked;
+                          return (
+                            <Group key={g.side}>
+                              <Path path={g.fill} color={on ? colors.primary.DEFAULT : colors.mint.deep} opacity={on ? ghostPulse : 0.6} />
+                              <Path path={g.edge} style="stroke" strokeWidth={on ? 0.45 : 0.3} strokeJoin="round" color={on ? colors.primary.dark : colors.primary.DEFAULT}>
+                                {!on && <DashPathEffect intervals={[1.2, 0.9]} />}
+                              </Path>
+                            </Group>
+                          );
+                        })}
+                        {paths.map((p) => (
+                          <Building key={`${p.x}-${p.y}-${p.itemId}`} shapes={p.shapes} x={p.x} y={p.y} rect={UNIT_RECT} dragFrom={dragFrom} />
                         ))}
-                      {ghostPaths.map((g) => {
-                        const on = g.side === picked;
-                        return (
-                          <Group key={g.side}>
-                            <Path path={g.fill} color={on ? colors.primary.DEFAULT : colors.mint.deep} opacity={on ? ghostPulse : 0.6} />
-                            <Path path={g.edge} style="stroke" strokeWidth={on ? 0.45 : 0.3} strokeJoin="round" color={on ? colors.primary.dark : colors.primary.DEFAULT}>
-                              {!on && <DashPathEffect intervals={[1.2, 0.9]} />}
-                            </Path>
-                          </Group>
-                        );
-                      })}
-                      {paths.map((p) => (
-                        <Building key={`${p.x}-${p.y}-${p.itemId}`} shapes={p.shapes} x={p.x} y={p.y} rect={UNIT_RECT} dragFrom={dragFrom} />
-                      ))}
-                      {selPath && selOutline && (
+                        {selPath && selOutline && (
+                          <>
+                            <Path path={selPath} color="#FFFFFF" opacity={pulse} />
+                            <Path path={selOutline} style="stroke" strokeWidth={0.35} strokeCap="round" color="#FF8A3C" />
+                          </>
+                        )}
+                      </Group>
+
+                      <Group opacity={isoLayer}>
+                        {objects.map((p) => (
+                          <Building
+                            key={`${p.x}-${p.y}-${p.itemId}-${p.piece}`}
+                            shapes={p.shapes}
+                            x={p.x}
+                            y={p.y}
+                            rect={p.rect}
+                            dragFrom={dragFrom}
+                          />
+                        ))}
+                      </Group>
+
+                      <Group opacity={tokenLayer}>
+                        {tokens.map((p) => (
+                          <Token key={`t${p.x}-${p.y}-${p.itemId}`} itemId={p.itemId} x={p.x} y={p.y} geo={geo} dragFrom={dragFrom} />
+                        ))}
+                      </Group>
+
+                      {/* Above the buildings, so one in front (or the neighbour it hits) can't hide it. */}
+                      {placingPaths.length > 0 && (
+                        <Group transform={groundMorph}>
+                          {placingPaths.map((g) => (
+                            <Path key={g.color} path={g.fill} color={g.color} opacity={pulse} />
+                          ))}
+                          {placingTiles && (
+                            <Group layer={SEE_THROUGH}>
+                              {placingTiles.map((t) => (
+                                <Group key={`${t.x}-${t.y}`} transform={lotOffset(t.x, t.y)}>
+                                  {t.shapes.map((s, i) => (
+                                    <Path key={i} path={s.d} color={s.color} />
+                                  ))}
+                                </Group>
+                              ))}
+                            </Group>
+                          )}
+                          {placingPaths.map((g) => (
+                            <Group key={g.color}>
+                              {/* The white edge keeps the green readable on grass. */}
+                              <Path path={g.edge} style="stroke" strokeWidth={1} strokeCap="round" color="#FFFFFF" />
+                              <Path path={g.edge} style="stroke" strokeWidth={0.45} strokeCap="round" color={g.color} />
+                            </Group>
+                          ))}
+                        </Group>
+                      )}
+
+                      {placing && !isPathId(placing.itemId) && (
+                        <Preview
+                          key={`${placing.itemId}-${placing.at.x}-${placing.at.y}`}
+                          itemId={placing.itemId}
+                          x={placing.at.x}
+                          y={placing.at.y}
+                          geo={geo}
+                          isoLayer={isoLayer}
+                          tokenLayer={tokenLayer}
+                        />
+                      )}
+
+                      {dragItem && (
                         <>
-                          <Path path={selPath} color="#FFFFFF" opacity={pulse} />
-                          <Path path={selOutline} style="stroke" strokeWidth={0.35} strokeCap="round" color="#FF8A3C" />
+                          {hoverCells && (
+                            <Group transform={hoverTransform} opacity={hoverOpacity}>
+                              <Path path={hoverCells} style="stroke" strokeWidth={0.45} color={hoverColor} />
+                            </Group>
+                          )}
+                          <Group transform={liftTransform}>
+                            <TokenFace itemId={dragItem} />
+                          </Group>
                         </>
                       )}
                     </Group>
-
-                    <Group opacity={isoLayer}>
-                      {objects.map((p) => (
-                        <Building
-                          key={`${p.x}-${p.y}-${p.itemId}-${p.piece}`}
-                          shapes={p.shapes}
-                          x={p.x}
-                          y={p.y}
-                          rect={p.rect}
-                          dragFrom={dragFrom}
-                        />
-                      ))}
-                    </Group>
-
-                    <Group opacity={tokenLayer}>
-                      {tokens.map((p) => (
-                        <Token key={`t${p.x}-${p.y}-${p.itemId}`} itemId={p.itemId} x={p.x} y={p.y} geo={geo} dragFrom={dragFrom} />
-                      ))}
-                    </Group>
-
-                    {/* Above the buildings, so one in front (or the neighbour it hits) can't hide it. */}
-                    {placingPaths.length > 0 && (
-                      <Group transform={groundMorph}>
-                        {placingPaths.map((g) => (
-                          <Group key={g.color}>
-                            <Path path={g.fill} color={g.color} opacity={pulse} />
-                            {/* The white edge keeps the green readable on grass. */}
-                            <Path path={g.edge} style="stroke" strokeWidth={1} strokeCap="round" color="#FFFFFF" />
-                            <Path path={g.edge} style="stroke" strokeWidth={0.45} strokeCap="round" color={g.color} />
-                          </Group>
-                        ))}
-                      </Group>
-                    )}
-
-                    {dragItem && (
-                      <>
-                        {hoverCells && (
-                          <Group transform={hoverTransform} opacity={hoverOpacity}>
-                            <Path path={hoverCells} style="stroke" strokeWidth={0.45} color={hoverColor} />
-                          </Group>
-                        )}
-                        <Group transform={liftTransform}>
-                          <TokenFace itemId={dragItem} />
-                        </Group>
-                      </>
-                    )}
                   </Group>
                 </Group>
-              </Group>
-            </Canvas>
-          )}
-        </View>
-      </GestureDetector>
+              </Canvas>
+            )}
+          </View>
+        </GestureDetector>
+        {/* Outside the detector: a press on a button must not tap the map as well. */}
+        {placing && ghostEdges && size.w > 0 && onPlaceRemove && onPlaceConfirm && (
+          <PlaceButtons
+            spot={placeSpot}
+            canBuild={placing.build.length > 0}
+            confirmLabel={placing.confirmLabel}
+            onRemove={onPlaceRemove}
+            onConfirm={onPlaceConfirm}
+          />
+        )}
+      </View>
     );
   }),
 );
