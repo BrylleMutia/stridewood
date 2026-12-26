@@ -210,6 +210,9 @@ rest of the app keeps it in the distance, so it sets the place without competing
   blur the mystery building's silhouette.
 - **Buttons and text stay as they are.** No green theme for controls, no leaves on cards, no
   text on trees.
+- **In the shared picture** ("Share my day") the town stands in its forest as on the City tab. The far trees
+  fade into the mint before the chips and numbers above them begin. A town with few
+  buildings is shown closer, with some of its lawn and forest around it.
 
 On the City tab the town is a clearing: two lots stay open around the lawn, and the trees thin
 out into the mint. The lawn lies level with the clearing: a green checker with no sides or

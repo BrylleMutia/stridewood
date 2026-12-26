@@ -1,4 +1,4 @@
-import { Canvas } from '@shopify/react-native-skia';
+import { Canvas, Image, type SkImage } from '@shopify/react-native-skia';
 import { router } from 'expo-router';
 import React, { useMemo, useState } from 'react';
 import { View } from 'react-native';
@@ -9,6 +9,8 @@ import { FoilSetUnlockedModal } from '../../components/foil/FoilSetUnlockedModal
 import { StreakPopup } from '../../components/home/StreakModal';
 import { ItemArt } from '../../components/items/ItemArt';
 import { PityMeter } from '../../components/pity/PityMeter';
+import { makeDayPicture } from '../../components/share/makeDayPicture';
+import { SAMPLE_DAYS } from '../../components/share/sampleDays';
 import { AnimatedCounter } from '../../components/ui/AnimatedCounter';
 import { AppText } from '../../components/ui/AppText';
 import { DeleteButton } from '../../components/ui/DeleteButton';
@@ -23,8 +25,10 @@ import { footprintLabel } from '../../data/items';
 import { FOIL_SET_WOOD } from '../../data/rarity';
 import { PLAYABLE_SETS } from '../../data/sets';
 import type { CardSet } from '../../data/sets/types';
+import { dayOf, PICTURE, type Day } from '../../logic/dayPicture';
 import { STREAK, makeStreakCard, stopWood } from '../../logic/streakRewards';
 import { dayKey, type GameData, type Placed } from '../../state/gameLogic';
+import { useGameStore } from '../../state/useGameStore';
 import { colors } from '../../theme/tokens';
 
 /** The Legendary meter's states, drawn from fixed counts so none of them needs real packs. */
@@ -239,6 +243,11 @@ export default function ComponentGallery() {
       <StreakCards />
 
       <View className="mt-7">
+        <SectionHeader title="Share picture" />
+      </View>
+      <SharePictures />
+
+      <View className="mt-7">
         <SectionHeader title="Sign-up mockups" />
       </View>
       <Card className="p-4 flex-row flex-wrap" style={{ gap: 8 }}>
@@ -304,6 +313,41 @@ function StreakCards() {
         ))}
       </View>
       <StreakPopup shown={shown} onClose={() => setDays(null)} />
+    </>
+  );
+}
+
+const PICTURE_W = 288;
+const PICTURES: { key: string; label: string; day: () => Day }[] = [
+  { key: 'full', label: 'Full town', day: () => SAMPLE_DAYS.full },
+  { key: 'first', label: 'First buildings', day: () => SAMPLE_DAYS.first },
+  { key: 'empty', label: 'Empty town', day: () => SAMPLE_DAYS.empty },
+  { key: 'wide', label: '26 × 26, longest texts', day: () => SAMPLE_DAYS.wide },
+  { key: 'mine', label: 'My day', day: () => dayOf(useGameStore.getState()) },
+];
+
+/** The picture "Share my day" makes, without opening the share menu. */
+function SharePictures() {
+  const [image, setImage] = useState<SkImage | null>(null);
+  const show = (day: Day) => makeDayPicture(day).then(setImage, (e: Error) => toast.error(e.message));
+  return (
+    <>
+      <View className="flex-row flex-wrap" style={{ gap: 8 }}>
+        {PICTURES.map((p) => (
+          <Chip key={p.key} label={p.label} onPress={() => show(p.day())} testID={`gallery-share-${p.key}`} />
+        ))}
+      </View>
+      {image && (
+        <Canvas style={{ width: PICTURE_W, height: (PICTURE_W * PICTURE.height) / PICTURE.width, marginTop: 12 }}>
+          <Image
+            image={image}
+            x={0}
+            y={0}
+            width={PICTURE_W}
+            height={(PICTURE_W * PICTURE.height) / PICTURE.width}
+          />
+        </Canvas>
+      )}
     </>
   );
 }

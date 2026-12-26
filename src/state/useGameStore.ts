@@ -114,6 +114,11 @@ interface GameStore extends G.GameData, Settings {
   haul: G.Haul;
   /** Not persisted: the popup is up (set by an app open once the haul is big enough). */
   showHaul: boolean;
+  /**
+   * Not persisted: the streak card is on screen. Closing the phone's share menu counts as an
+   * app open, and the Wood popup would take the card's place: it waits for the next one.
+   */
+  streakUp: boolean;
   /** Persisted: last known tiles of the cities that aren't active (see cache.ts). */
   cityTiles: Record<string, G.Placed[]>;
   /** Persisted: the newest notifications (the bell on Home), newest first. */
@@ -262,6 +267,7 @@ interface GameStore extends G.GameData, Settings {
   markGoalCelebrated: () => void;
   /** The streak card was seen, with the rewards on it. */
   markStreakShown: (card: Pick<StreakCard, 'day' | 'walked' | 'keys'>) => void;
+  setStreakUp: (up: boolean) => void;
   /** The first-visit City hint was acted on or closed. */
   markCityHintSeen: () => void;
   /** Changes reminder settings and plans the reminders again. */
@@ -755,6 +761,7 @@ export const useGameStore = create<GameStore>()(
         hydrated: false,
         sensor: 'checking',
         cloud: 'connecting',
+        streakUp: false,
         pendingPack: null,
         pendingCity: [],
         onboarded: false,
@@ -811,7 +818,7 @@ export const useGameStore = create<GameStore>()(
               // Every open (launch or back from the background) ends here: show
               // what the walk earned once it's worth a popup.
               // (Not during onboarding: the haul waits for the first open after it.)
-              if (get().onboarded && G.haulReady(get().haul)) set({ showHaul: true });
+              if (get().onboarded && !get().streakUp && G.haulReady(get().haul)) set({ showHaul: true });
               // Name/goal picked while offline (or during the very first connect).
               if (get().profilePending) void pushProfile();
               // Notifications read while offline.
@@ -1291,6 +1298,7 @@ export const useGameStore = create<GameStore>()(
             streakSeen: [...new Set([...cur.streakSeen, ...card.keys])],
             streakShownDay: card.walked ? card.day : cur.streakShownDay,
           })),
+        setStreakUp: (streakUp) => set({ streakUp }),
         markCityHintSeen: () => set({ cityHintSeen: true }),
 
         setNotify: (patch) => {
