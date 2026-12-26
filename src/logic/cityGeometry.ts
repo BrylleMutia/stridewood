@@ -72,6 +72,12 @@ export function cityView(b: Bounds): CityView {
   };
 }
 
+/** The ground point (plan units) drawn at an isometric drawing point; works for distances too. */
+export function isoToPlan(lx: number, ly: number): [number, number] {
+  'worklet';
+  return [ly + lx / COS30 / 2, ly - lx / COS30 / 2];
+}
+
 /**
  * A lot's key that doesn't depend on any city's bounds (every lot the server
  * can hold has one, and all are ≥ 0, so -1 can mean "none"). Buying a strip in

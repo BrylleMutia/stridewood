@@ -1,5 +1,15 @@
 import { START_BOUNDS } from '../state/gameLogic';
-import { cityView, keyX, keyY, lotKey } from './cityGeometry';
+import { cityView, COS30, isoToPlan, keyX, keyY, lotKey } from './cityGeometry';
+
+describe('isoToPlan', () => {
+  it('undoes the isometric projection on the ground', () => {
+    for (const [X, Y] of [[0, 0], [12, 4], [-20, 7.5], [64, 64]]) {
+      const [x, y] = isoToPlan((X - Y) * COS30, (X + Y) / 2);
+      expect(x).toBeCloseTo(X, 10);
+      expect(y).toBeCloseTo(Y, 10);
+    }
+  });
+});
 
 describe('cityView', () => {
   it('gives a 16×16 lawn the numbers the map used before cities could grow', () => {
