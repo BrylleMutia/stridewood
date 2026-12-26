@@ -137,6 +137,16 @@ export function makeStreakCard(c: {
   };
 }
 
+const unseenRewards = (s: Pick<GameData, 'streakInfo' | 'streakSeen'>) =>
+  (s.streakInfo?.rewards ?? []).filter((r) => !s.streakSeen.includes(rewardKey(r)));
+
+/**
+ * The number for a header's Wood pill: a reward is left out until the streak card pays it
+ * in, so the prize isn't given away before. Display only: spending goes by `balance`.
+ */
+export const shownWood = (s: Pick<GameData, 'balance' | 'streakInfo' | 'streakSeen'>) =>
+  Math.max(0, s.balance - unseenRewards(s).reduce((sum, r) => sum + r.wood, 0));
+
 type CardState = Parameters<typeof streak>[0] &
   Pick<GameData, 'streakInfo' | 'streakSeen' | 'streakShownDay'> & { goalCelebratedDay: string | null };
 
@@ -146,9 +156,7 @@ type CardState = Parameters<typeof streak>[0] &
  */
 export function streakCard(s: CardState): StreakCard | null {
   const day = s.dateKey;
-  const unseen = (s.streakInfo?.rewards ?? [])
-    .filter((r) => !s.streakSeen.includes(rewardKey(r)))
-    .sort((a, b) => a.day.localeCompare(b.day) || a.days - b.days);
+  const unseen = unseenRewards(s).sort((a, b) => a.day.localeCompare(b.day) || a.days - b.days);
   const walked = s.goal > 0 && s.stepsToday >= s.goal;
   const todays = walked && s.goalCelebratedDay === day && s.streakShownDay !== day;
   if (!unseen.length && !todays) return null;

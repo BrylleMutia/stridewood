@@ -1287,7 +1287,8 @@ export const useGameStore = create<GameStore>()(
         markGoalCelebrated: () => set((cur) => ({ goalCelebratedDay: cur.dateKey })),
         markStreakShown: (card) =>
           set((cur) => ({
-            streakSeen: [...cur.streakSeen, ...card.keys],
+            // Called when the Wood leaves and again when the card closes.
+            streakSeen: [...new Set([...cur.streakSeen, ...card.keys])],
             streakShownDay: card.walked ? card.day : cur.streakShownDay,
           })),
         markCityHintSeen: () => set({ cityHintSeen: true }),

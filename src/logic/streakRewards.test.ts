@@ -2,13 +2,14 @@ import { initialData } from '../state/gameLogic';
 import {
   adoptStreak,
   makeStreakCard,
+  shownWood,
   stopWood,
   streakCard,
   streakCardDue,
+  type StreakReward,
   toStreakInfo,
   trailA11yLabel,
   trailAt,
-  type StreakReward,
 } from './streakRewards';
 
 const TODAY = '2026-12-26';
@@ -126,6 +127,21 @@ describe('streakCard', () => {
     const rewards = [reward(5, '2026-12-25'), reward(10, '2026-12-24')];
     const s = state(12, { streakInfo: { days: 12, lastDay: TODAY, rewards }, streakSeen: ['2026-12-25:5'] });
     expect(streakCard(s)).toMatchObject({ wood: 55, paidStop: 10, to: 12 });
+  });
+});
+
+describe('shownWood', () => {
+  const paid = { days: 10, lastDay: TODAY, rewards: [reward(5, '2026-12-21'), reward(10)] };
+
+  it('keeps a reward back until its card has paid it in', () => {
+    const s = { balance: 400, streakInfo: paid, streakSeen: ['2026-12-21:5'] };
+    expect(shownWood(s)).toBe(345);
+    expect(shownWood({ ...s, streakSeen: [...s.streakSeen, `${TODAY}:10`] })).toBe(400);
+    expect(shownWood({ ...s, streakInfo: null })).toBe(400);
+  });
+
+  it('never goes below zero when the Wood was spent first', () => {
+    expect(shownWood({ balance: 20, streakInfo: paid, streakSeen: [] })).toBe(0);
   });
 });
 

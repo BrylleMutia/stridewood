@@ -1113,6 +1113,9 @@ describe('streak rewards', () => {
     expect(useGameStore.getState()).toMatchObject({ streakSeen: ['a'], streakShownDay: null });
     markStreakShown({ day: today, walked: true, keys: ['b'] });
     expect(useGameStore.getState()).toMatchObject({ streakSeen: ['a', 'b'], streakShownDay: today });
+    // The Wood leaving and the card closing both report it.
+    markStreakShown({ day: today, walked: true, keys: ['b'] });
+    expect(useGameStore.getState().streakSeen).toEqual(['a', 'b']);
   });
 
   it('sends today’s steps again after a lowered goal, which may complete a streak', async () => {
