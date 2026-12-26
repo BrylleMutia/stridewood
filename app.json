@@ -37,6 +37,12 @@
       ],
       "expo-font",
       [
+        "./plugins/withDarkSplash",
+        {
+          "image": "./assets/splash-icon-dark.png"
+        }
+      ],
+      [
         "expo-splash-screen",
         {
           "image": "./assets/splash-icon.png",
@@ -78,6 +84,7 @@
         }
       ],
       "./plugins/withoutFirebaseAutoInit",
+      "./plugins/withDarkNavigationButtons",
       "@react-native-community/datetimepicker"
     ],
     "scheme": "stridewood",
