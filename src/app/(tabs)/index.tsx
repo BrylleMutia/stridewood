@@ -43,6 +43,7 @@ export default function HomeScreen() {
       stepsToday: st.stepsToday,
       history: st.history,
       historyGoals: st.historyGoals,
+      streakInfo: st.streakInfo,
       goal: st.goal,
       balance: st.balance,
       displayName: st.displayName,
