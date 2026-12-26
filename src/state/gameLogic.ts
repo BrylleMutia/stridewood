@@ -781,6 +781,16 @@ export function streak(s: DayData, today: Date): number {
   return n;
 }
 
+/**
+ * The goal card's streak line, on a day that reached its goal (`days` ≥ 1): today counts,
+ * and what tomorrow brings. It names the goal, because walking alone doesn't grow a streak.
+ */
+export function streakLine(days: number): string {
+  const n = (d: number) => d.toLocaleString('en-US');
+  const today = days === 1 ? 'Day 1 of a new streak.' : `Day ${n(days)} in a row.`;
+  return `${today} Reach tomorrow’s goal to make it ${n(days + 1)}.`;
+}
+
 /** Different items owned, out of what packs hold: foil rewards don't count ("39/39 collected", never 40). */
 export function uniqueOwned(s: Pick<GameData, 'collection'>): number {
   return (Object.entries(s.collection) as [ItemId, Owned | undefined][]).filter(

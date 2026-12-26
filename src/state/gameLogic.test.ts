@@ -41,6 +41,7 @@ import {
   spend,
   stepsForWood,
   streak,
+  streakLine,
   uniqueOwned,
   spareCards,
   spareTotal,
@@ -165,6 +166,13 @@ describe('steps', () => {
     expect(streak(addSteps(next, 1500, '2026-11-17'), new Date(2026, 10, 17))).toBe(3);
     // Two days without reaching it end the streak.
     expect(streak(rollDay(s, '2026-11-18'), new Date(2026, 10, 18))).toBe(0);
+  });
+
+  it('says what tomorrow brings for the streak', () => {
+    expect(streakLine(1)).toBe('Day 1 of a new streak. Reach tomorrow’s goal to make it 2.');
+    expect(streakLine(2)).toBe('Day 2 in a row. Reach tomorrow’s goal to make it 3.');
+    expect(streakLine(5)).toBe('Day 5 in a row. Reach tomorrow’s goal to make it 6.');
+    expect(streakLine(999)).toBe('Day 999 in a row. Reach tomorrow’s goal to make it 1,000.');
   });
 
   it('summarises a week against each day\'s goal', () => {
