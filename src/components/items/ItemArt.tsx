@@ -61,7 +61,7 @@ const solidShapes = (art: ItemArtDef) =>
   art.pieces.flatMap((piece) => piece.shapes.filter((s) => !s.color.startsWith('rgba')));
 
 /** Draws SVG path strings onto a recording canvas. */
-function pen(canvas: SkCanvas) {
+export function pen(canvas: SkCanvas) {
   const paint = Skia.Paint();
   paint.setAntiAlias(true);
   const draw = (d: string, color: string) => {
@@ -112,14 +112,16 @@ interface MapArt {
   top: number;
 }
 
-const mapArts = new Map<ItemId, MapArt>();
+const mapArts = new Map<string, MapArt>();
 
 /**
  * An item as it stands in the city: tile units, its anchor lot's back corner at 0,0. One
  * recording, so the placement preview appears at once however many shapes it has.
+ * `piece` records only that piece: among other buildings, each is sorted on its own.
  */
-export function itemMapArt(id: ItemId): MapArt {
-  const known = mapArts.get(id);
+export function itemMapArt(id: ItemId, piece?: number): MapArt {
+  const key = `${id}|${piece ?? ''}`;
+  const known = mapArts.get(key);
   if (known) return known;
   const art = getItemArt(id);
   const [W, D] = [art.size[0] * LOT, art.size[1] * LOT];
@@ -127,8 +129,8 @@ export function itemMapArt(id: ItemId): MapArt {
   const picture = createPicture(
     (canvas) => {
       const { draw } = pen(canvas);
-      for (const piece of art.pieces) {
-        for (const s of piece.shapes) {
+      for (const { shapes } of piece === undefined ? art.pieces : [art.pieces[piece]]) {
+        for (const s of shapes) {
           const path = draw(s.d, s.color);
           if (path) top = Math.min(top, path.getBounds().y);
         }
@@ -138,7 +140,7 @@ export function itemMapArt(id: ItemId): MapArt {
     Skia.XYWHRect(-(D + LOT) * COS30, -art.height - LOT, (W + D + 2 * LOT) * COS30, art.height + (W + D) / 2 + 2 * LOT),
   );
   const made = { picture, top };
-  mapArts.set(id, made);
+  mapArts.set(key, made);
   return made;
 }
 
