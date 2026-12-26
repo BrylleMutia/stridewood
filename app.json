@@ -78,6 +78,7 @@
         }
       ],
       "./plugins/withoutFirebaseAutoInit",
+      "./plugins/withDarkNavigationButtons",
       "@react-native-community/datetimepicker"
     ],
     "scheme": "stridewood",
