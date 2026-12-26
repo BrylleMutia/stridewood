@@ -177,6 +177,10 @@ export function streakCardDue(s: CardState & { showHaul: boolean; cloud: string 
   return streakCard(s) !== null;
 }
 
+/** Whether a walking popup is over the screen: the Wood popup, the goal card or the streak card. */
+export const rewardUp = (s: Parameters<typeof streakCardDue>[0]): boolean =>
+  s.showHaul || goalCelebrationDue(s, s.goalCelebratedDay) || streakCardDue(s);
+
 /** Where a day sits on the trail, 0..1. */
 export const trailAt = (c: Pick<StreakCard, 'start'>, day: number) => (day - c.start) / PAGE_DAYS;
 
