@@ -1,5 +1,5 @@
-import React, { memo } from 'react';
-import { StyleSheet } from 'react-native';
+import React, { createContext, memo, useContext } from 'react';
+import { StyleSheet, View } from 'react-native';
 import {
   GestureDetector,
   useCompetingGestures,
@@ -20,6 +20,7 @@ import Animated, {
 } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
 
+import { revealA11yLabel } from '../../logic/foilReveal';
 import type { PackCard } from '../../logic/openPack';
 import { REVEAL_FX } from '../../logic/revealFx';
 import {
@@ -81,6 +82,36 @@ export interface StackValues {
   foilBeat: SharedValue<number>;
   /** Degrees the whole stack wobbles while a legendary waits underneath (0 otherwise). */
   tremble: SharedValue<number>;
+}
+
+/** What a screen reader may read: nothing while the cards are in the pack, then the card on top, then all of them. */
+export type ReadableCards = 'none' | 'all' | number;
+
+/**
+ * A context, not a prop: only the labels follow it, so a flick doesn't
+ * re-render the cards and their gestures.
+ */
+export const ReadableCardsContext = createContext<ReadableCards>('none');
+
+/**
+ * The card's one stop for screen readers; its artwork stays hidden from them.
+ * It isn't there at all before the card may be read, so nothing gives a sealed
+ * pack away (#308). No `accessibilityRole` or action on purpose: a double tap
+ * then reaches the card as a normal touch, which its tap gesture takes as "next".
+ */
+function CardLabel({ card, index }: { card: PackCard; index: number }) {
+  const readable = useContext(ReadableCardsContext);
+  if (readable !== 'all' && readable !== index) return null;
+  const tiles = card.item.tilesPerCard ?? 1;
+  const facts = [revealA11yLabel(card), tiles > 1 && `${tiles} tiles`].filter(Boolean).join(', ');
+  return (
+    <View
+      style={StyleSheet.absoluteFill}
+      accessible
+      accessibilityLabel={`${facts}. ${card.item.flavor}`}
+      testID={`pack-card-${index}`}
+    />
+  );
 }
 
 /** Part of the burst during which the light band crosses a rare+ card. */
@@ -148,8 +179,8 @@ const StackCard = memo(function StackCard({
   const dismiss = (dirX: number, dirY: number) => {
     'worklet';
     if (V.phase.value !== PHASE_REVEAL || V.top.value !== index) return;
-    V.top.value = index + 1;
-    V.topAnim.value = withSpring(index + 1, POP_SPRING);
+    V.top.set(index + 1);
+    V.topAnim.set(withSpring(index + 1, POP_SPRING));
     const len = Math.sqrt(dirX * dirX + dirY * dirY) || 1;
     const timing = { duration: 360, easing: Easing.out(Easing.quad) };
     flyX.value = withTiming((dirX / len) * L.screenW * 1.3, timing);
@@ -294,17 +325,20 @@ const StackCard = memo(function StackCard({
           style,
         ]}
       >
-        <Card
-          card={card}
-          width={L.cardW}
-          tiltX={glareX}
-          tiltY={glareY}
-          sweep={sweeps ? sweep : undefined}
-          foilSweep={card.foil && !V.reduceMotion ? foilSweep : undefined}
-        />
-        {card.foilWood > 0 && (
-          <FoilWoodChip wood={card.foilWood} index={index} foilBeat={V.foilBeat} summary={V.summary} />
-        )}
+        <View style={StyleSheet.absoluteFill} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
+          <Card
+            card={card}
+            width={L.cardW}
+            tiltX={glareX}
+            tiltY={glareY}
+            sweep={sweeps ? sweep : undefined}
+            foilSweep={card.foil && !V.reduceMotion ? foilSweep : undefined}
+          />
+          {card.foilWood > 0 && (
+            <FoilWoodChip wood={card.foilWood} index={index} foilBeat={V.foilBeat} summary={V.summary} />
+          )}
+        </View>
+        <CardLabel card={card} index={index} />
       </Animated.View>
     </GestureDetector>
   );
