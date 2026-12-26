@@ -6,6 +6,7 @@ import Animated, {
   Easing,
   cancelAnimation,
   useAnimatedReaction,
+  useAnimatedRef,
   useAnimatedScrollHandler,
   useAnimatedStyle,
   useReducedMotion,
@@ -22,6 +23,7 @@ import { MIN_SPIN_MS, PULL_REST, isArmed, pullOffset, pullProgress } from '../..
 import { SPRING } from '../../theme/motion';
 import { cardShadow, colors } from '../../theme/tokens';
 import { toast } from './toast';
+import { PageViewContext } from './WhenSeen';
 import { WoodIcon } from './WoodIcon';
 
 const AnimatedScrollView = Animated.createAnimatedComponent(GHScrollView);
@@ -60,6 +62,8 @@ export function PullToRefresh({
   const [pulling, setPulling] = useState(false);
 
   const scrollY = useSharedValue(0);
+  const frame = useAnimatedRef<Animated.View>();
+  const page = useMemo(() => ({ scrollY, frame }), [scrollY, frame]);
   /** The finger's translation when the pull started; -1 while not pulling. */
   const anchor = useSharedValue(-1);
   const travel = useSharedValue(0);
@@ -182,7 +186,7 @@ export function PullToRefresh({
 
   return (
     <GestureDetector gesture={pan}>
-      <View className="flex-1">
+      <Animated.View ref={frame} collapsable={false} className="flex-1">
         <AnimatedScrollView
           className="flex-1"
           contentContainerStyle={contentContainerStyle}
@@ -195,7 +199,9 @@ export function PullToRefresh({
           overScrollMode="never"
           simultaneousWith={pan}
         >
-          <Animated.View style={contentStyle}>{children}</Animated.View>
+          <Animated.View style={contentStyle}>
+            <PageViewContext value={page}>{children}</PageViewContext>
+          </Animated.View>
         </AnimatedScrollView>
 
         <View
@@ -226,7 +232,7 @@ export function PullToRefresh({
             {refreshing && <View className="absolute" testID="pull-refresh-active" style={{ width: 1, height: 1 }} />}
           </Animated.View>
         </View>
-      </View>
+      </Animated.View>
     </GestureDetector>
   );
 }
