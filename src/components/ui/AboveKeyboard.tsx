@@ -1,6 +1,6 @@
-import React, { useEffect, useState } from 'react';
+import React, { useLayoutEffect, useState } from 'react';
 import { Keyboard, Platform, View, type KeyboardEvent, type ViewProps } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useSafeAreaFrame, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { roomBelow } from '../../logic/keyboardRoom';
 
@@ -12,13 +12,30 @@ import { roomBelow } from '../../logic/keyboardRoom';
  * Not React Native's `KeyboardAvoidingView`: it adds its room to the bottom inset, which in
  * Expo Go already includes the keyboard (see `roomBelow`).
  */
-export function AboveKeyboard({ children, style, onLayout, ...props }: ViewProps) {
+export function AboveKeyboard({
+  children,
+  style,
+  onLayout,
+  onKeyboardChange,
+  ...props
+}: ViewProps & {
+  /** Whether the keyboard is open: before the first layout, then before each layout it changes. */
+  onKeyboardChange?: (open: boolean) => void;
+}) {
   const insets = useSafeAreaInsets();
-  const [height, setHeight] = useState(0);
+  // Starts at the window's height, so a page that opens with the keyboard up has its final size
+  // in the first layout instead of shrinking right after it.
+  const frame = useSafeAreaFrame();
+  const [height, setHeight] = useState(frame.height);
   // The keyboard can already be open when the screen appears.
   const [keyboardTop, setKeyboardTop] = useState<number | null>(() => Keyboard.metrics()?.screenY ?? null);
 
-  useEffect(() => {
+  const open = keyboardTop !== null;
+  useLayoutEffect(() => onKeyboardChange?.(open), [open, onKeyboardChange]);
+
+  // A layout effect listens right after the first render, so a keyboard that comes or goes while
+  // the page opens isn't missed.
+  useLayoutEffect(() => {
     // iOS says it beforehand, so the screen moves along with the keyboard. Android only afterwards.
     const ios = Platform.OS === 'ios';
     const move = (e: KeyboardEvent, top: number | null) => {

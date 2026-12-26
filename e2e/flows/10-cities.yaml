@@ -119,13 +119,24 @@ tags:
     id: city-switcher
 - tapOn:
     id: city-rename-1
-# Typing before the field has focus loses the first characters ("Arbor Side").
+# Typing before the field has focus loses the first characters ("Arbor Side"), and
+# sometimes it still does while the keyboard opens ("rbor Side", #310). So the field
+# itself must show the whole name before Enter; if not, empty it and type again.
 - extendedWaitUntil:
     visible:
       id: city-name-input-1
       focused: true
     timeout: 5000
-- inputText: "Harbor Side"
+- retry:
+    maxRetries: 3
+    commands:
+      - eraseText: 30
+      - inputText: "Harbor Side"
+      - extendedWaitUntil:
+          visible:
+            id: city-name-input-1
+            text: "Harbor Side"
+          timeout: 3000
 - pressKey: Enter
 - extendedWaitUntil:
     visible:

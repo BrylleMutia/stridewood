@@ -25,6 +25,7 @@ import {
   PHASE_DONE,
   PHASE_PACK,
   PHASE_REVEAL,
+  ReadableCardsContext,
   type StackLayout,
   type StackValues,
 } from '../components/card/CardStack';
@@ -47,7 +48,7 @@ import { PillButton } from '../components/ui/kit';
 import { haptic } from '../lib/haptics';
 import { sound } from '../lib/sound';
 import { PAYOUT_DELAY_MS } from '../logic/foilPayout';
-import { foilSummary, revealA11yLabel, type FoilsShown } from '../logic/foilReveal';
+import { foilSummary, type FoilsShown } from '../logic/foilReveal';
 import { rarityFlags, type PackCard } from '../logic/openPack';
 import { packSounds } from '../logic/packSounds';
 import { nextPackGuarantee } from '../logic/pity';
@@ -551,14 +552,16 @@ export const PackSession = memo(function PackSession({
             backStyle,
           ]}
         />
-        <CardStack
-          cards={cards}
-          layout={stack}
-          values={values}
-          onPullOut={pullOut}
-          onDismiss={handleDismiss}
-          onLand={handleLand}
-        />
+        <ReadableCardsContext value={phase === 'done' ? 'all' : phase === 'reveal' ? topIndex : 'none'}>
+          <CardStack
+            cards={cards}
+            layout={stack}
+            values={values}
+            onPullOut={pullOut}
+            onDismiss={handleDismiss}
+            onLand={handleLand}
+          />
+        </ReadableCardsContext>
       </Animated.View>
       {(phase === 'reveal' || phase === 'done') && (
         <RevealOverlay values={fxValues} {...fxLayout} reduceMotion={reduceMotion} />
@@ -644,13 +647,12 @@ export const PackSession = memo(function PackSession({
         )}
         {phase === 'reveal' && (
           <>
-            {/* The card itself shows its name, rarity and foil chips, so this line only counts, in the
-                rarity's colour. Those chips are artwork: the read-out carries them. */}
+            {/* The card itself shows its name, rarity and foil chips, and reads them out (`CardLabel`),
+                so this line only counts, in the rarity's colour. */}
             <Animated.Text
               key={topIndex}
               entering={entrance(REVEAL_FX[current.rarity].pop && !reduceMotion ? LABEL_POP : LABEL_FADE)}
               style={[styles.cardCount, { color: RARITY_COLOR[current.rarity].dark }]}
-              accessibilityLabel={`${cardCount}: ${revealA11yLabel(current)}`}
               testID="reveal-card-count"
             >
               {cardCount}

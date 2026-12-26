@@ -117,14 +117,15 @@
   # Fallback seconds per flow, for flows without passing runs in
   # e2e-artifacts/*/report.xml since HistorySince: @(with other flows, alone).
   # Copied from the table in AGENTS.md section 7: update both together. 08 has no
-  # passing run alone yet, so it repeats its time with other flows.
+  # passing run alone yet, and 01 none since it got slower (2026-12-25), so they
+  # repeat their time with other flows.
   # HistorySince: #248 moved ten flows to the setup screen and was merged at
   # 11:35 that day. Runs from earlier that day timed the old flows.
   HistorySince = '2026-12-24 11:35'
   Seconds = @{
     '00-reset'           = @(40, 63)
     '11-notifications'   = @(50, 108)
-    '01-tabs'            = @(50, 45)
+    '01-tabs'            = @(67, 67)
     '12-pull-to-refresh' = @(45, 50)
     '02-steps'           = @(18, 83)
     '03-buy-and-open'    = @(87, 96)

@@ -12,3 +12,27 @@ export function roomBelow(screenHeight: number, keyboardTop: number | null, bott
   const covered = keyboardTop ? screenHeight - keyboardTop : 0;
   return Math.max(covered, bottomInset);
 }
+
+/**
+ * How far a page scrolls while the keyboard covers its lower half: to its end, but never so far
+ * that `children` (the last part of the page) slip under the buttons floating at the top.
+ *
+ * The focused input comes first: where it isn't at the top of `children` (the name under the
+ * portraits) and a short screen has no room for both, the page scrolls on until the input shows.
+ */
+export function scrollAboveKeyboard(page: {
+  /** Height of the part that shows. */
+  viewport: number;
+  /** Height of the whole page. */
+  content: number;
+  children: number;
+  /** Room to keep free above `children`. */
+  clear: number;
+  /** Bottom edge of the focused input, from the top of `children`. */
+  input: number;
+}): number {
+  const { viewport, content, children, clear, input } = page;
+  const childrenTop = content - children;
+  const end = content - viewport;
+  return Math.max(0, Math.min(end, Math.max(childrenTop - clear, childrenTop + input - viewport)));
+}

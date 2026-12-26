@@ -76,12 +76,13 @@ export const SpareRow = memo(function SpareRow({
               label={`One ${item.name} less, ${picked} of ${spare} picked`}
               testID={`recycle-minus-${item.id}`}
             />
-            {/* Not a stop of its own: both buttons say the count. */}
+            {/* Not a stop of its own: both buttons say the count. The margin keeps it out of
+                their touch areas: it's drawn after −, so it would take the taps there (#307). */}
             <AppText
               weight="heavy"
               tone={picked > 0 ? 'primary' : 'soft'}
               className="text-base text-center"
-              style={{ minWidth: 32 }}
+              style={{ minWidth: 26, marginHorizontal: STEP_SLOP }}
               importantForAccessibility="no"
               testID={`recycle-count-${item.id}`}
             >

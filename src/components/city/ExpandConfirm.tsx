@@ -6,7 +6,7 @@ import { AppText } from '../ui/AppText';
 import { Feather } from '../ui/icons';
 import { Card, PillButton, TextButton, formatNumber } from '../ui/kit';
 import { Tap } from '../ui/Tap';
-import { CHIP_GAP, CHIP_PADDING, sideChips } from '../../logic/expandCard';
+import { CHIP_GAP, CHIP_PADDING, priceGoesBelow, sideChips } from '../../logic/expandCard';
 import {
   EXPAND_LOTS,
   expandPrice,
@@ -56,6 +56,7 @@ export function ExpandConfirm({
   const short = price - balance;
   const { width, fontScale } = useWindowDimensions();
   const chips = sideChips(width, fontScale, sides.length).compact ? 'compact' : 'normal';
+  const priceBelow = priceGoesBelow(width, fontScale);
   const after = picked ? expandedBounds(city.bounds, picked) : null;
 
   // Rises in from a mount effect, not an `entering` animation: those run on the
@@ -121,7 +122,9 @@ export function ExpandConfirm({
           <View className="flex-1">
             <PillButton
               label={busy ? 'Buying…' : 'Expand'}
-              price={busy ? undefined : price}
+              // On its own line it stays while buying, so the card doesn't jump.
+              price={busy && !priceBelow ? undefined : price}
+              priceBelow={priceBelow}
               disabled={busy || short > 0 || !picked}
               onPress={onBuy}
               testID="city-expand-buy"

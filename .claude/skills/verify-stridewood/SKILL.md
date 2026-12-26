@@ -16,7 +16,7 @@ Emulator checks run in batches, when the user starts one (AGENTS.md §7 "Batch t
    - `npm run e2e -- -Changed -DryRun` prints the flows this branch needs, why, and the estimate.
    - `npm run e2e:changed` runs them. One screen you know: `npm run e2e -- -Flow 04-city-place` (or a list, comma-separated).
    - A look is enough: `npm run e2e:shot -- -Name <name>` → `e2e-artifacts/shots/<name>.png`.
-3. Full suite (`npm run e2e`, ~26 min) only for navigation, store/persistence, root layout, dependency or config changes, or when the user asks. `-Changed` picks it by itself for those.
+3. Full suite (`npm run e2e`, ~27 min) only for navigation, store/persistence, root layout, dependency or config changes, or when the user asks. `-Changed` picks it by itself for those.
 
 Before any run, tell the user the estimate (the runner prints it per flow); during it, how far along it is; afterwards, the actual time.
 
