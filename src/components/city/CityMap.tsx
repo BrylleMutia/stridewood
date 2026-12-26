@@ -1,4 +1,4 @@
-import { Atlas, Canvas, DashPathEffect, Group, Path, PathOp, Picture, Skia, rrect, rect, vec, type SkPath } from '@shopify/react-native-skia';
+import { Atlas, Canvas, DashPathEffect, Group, Paint, Path, PathOp, Picture, Skia, rrect, rect, vec, type SkPath } from '@shopify/react-native-skia';
 import React, { forwardRef, memo, useCallback, useEffect, useImperativeHandle, useMemo, useState } from 'react';
 import { View, type LayoutChangeEvent } from 'react-native';
 import {
@@ -521,7 +521,8 @@ const Preview = memo(function Preview({
   const scale = useDerivedValue(() => [{ scale: pop.value * (1 + 0.06 * carry.lift.value) }]);
   return (
     <Group layer={SEE_THROUGH}>
-      <Group transform={isoAt} opacity={isoLayer}>
+      {/* Fades through a layer: a recording is drawn at full strength whatever its group's opacity. */}
+      <Group transform={isoAt} layer={<Paint opacity={isoLayer} />}>
         <Group origin={vec(...project((w * TILE) / 2, (d * TILE) / 2, 0))} transform={scale}>
           <Picture picture={itemMapArt(itemId).picture} />
         </Group>
@@ -845,16 +846,20 @@ export const CityMap = memo(
       return [g.cx + ((qx - fit.ox) / fit.unit - g.cx) / s, g.cy + ((qy - fit.oy) / fit.unit - g.cy) / s];
     };
 
-    /** Drawing coordinates → screen point (the way back from `toLocal`). */
-    const toScreen = (lx: number, ly: number) => {
+    /**
+     * Drawing coordinates → screen point (the way back from `toLocal`). The camera is passed in:
+     * Reanimated doesn't see shared values read inside a helper, so its caller has to read them
+     * to run again when they change.
+     */
+    const toScreen = (lx: number, ly: number, cam: { zoom: number; tx: number; ty: number }) => {
       'worklet';
       const g = geoSV.value;
       const s = topScale();
       const qx = fit.ox + fit.unit * (g.cx + (lx - g.cx) * s);
       const qy = fit.oy + fit.unit * (g.cy + (ly - g.cy) * s);
       return {
-        x: (qx - size.w / 2) * zoom.value + size.w / 2 + tx.value,
-        y: (qy - size.h / 2) * zoom.value + size.h / 2 + ty.value,
+        x: (qx - size.w / 2) * cam.zoom + size.w / 2 + cam.tx,
+        y: (qy - size.h / 2) * cam.zoom + size.h / 2 + cam.ty,
       };
     };
 
@@ -1258,7 +1263,9 @@ export const CityMap = memo(
     const placeSpot = useDerivedValue(() => {
       if (!ghostEdges) return { x: 0, y: 0 };
       const edges = top.value > 0.5 ? ghostEdges.top : ghostEdges.iso;
-      return buttonSpot(toScreen(edges.above.x, edges.above.y), toScreen(edges.below.x, edges.below.y), PLACE_BUTTONS, {
+      const cam = { zoom: zoom.value, tx: tx.value, ty: ty.value };
+      const [above, below] = [toScreen(edges.above.x, edges.above.y, cam), toScreen(edges.below.x, edges.below.y, cam)];
+      return buttonSpot(above, below, PLACE_BUTTONS, {
         left: CONTROLS.left,
         top: CONTROLS.top,
         right: size.w - CONTROLS.right,
