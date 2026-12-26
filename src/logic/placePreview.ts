@@ -13,7 +13,10 @@ export interface Lot {
   y: number;
 }
 
-/** What a tap on `lot` does with a building or prop picked while `shown` is its ghost. */
+/**
+ * What a tap on `lot` does with a building or prop picked while `shown` is its ghost. The map
+ * reports a tap anywhere on the ghost (walls and roof too) as its anchor.
+ */
 export function placeTap(shown: Lot | null, lot: Lot): 'show' | 'build' {
   return shown && sameLot(shown, lot) ? 'build' : 'show';
 }
@@ -76,6 +79,58 @@ export function planLine(s: PlanScope, itemId: ItemId, line: PathLine): GhostPla
 export function planBuilding(s: CityScope, itemId: ItemId, at: Lot): GhostPlan {
   const lots = cellsOf(itemId).map(([dx, dy]) => ({ x: at.x + dx, y: at.y + dy }));
   return fits(s, itemId, at.x, at.y) ? { build: lots, missing: [] } : { build: [], missing: lots };
+}
+
+/**
+ * Is a tap at plan point (X, Y) on a box standing on the lawn: its walls, its roof or the
+ * ground under it? Lifting the tap by z moves it +z on both plan axes, so the box is hit
+ * when some height up to its own puts the point inside its footprint.
+ */
+export function hitsBox(
+  X: number,
+  Y: number,
+  box: { x0: number; y0: number; x1: number; y1: number; height: number },
+): boolean {
+  'worklet';
+  const lo = Math.max(0, box.x0 - X, box.y0 - Y);
+  const hi = Math.min(box.height, box.x1 - X, box.y1 - Y);
+  return lo <= hi;
+}
+
+/** Room between the ghost and its buttons (dp). */
+const BUTTON_GAP = 8;
+
+interface Edge {
+  x: number;
+  y: number;
+}
+
+/**
+ * Top left corner of the ghost's buttons in the map view: centred above it (`above` is the
+ * middle of its top edge), or below it when there's no room on top. Kept inside `free`, the
+ * part of the view no other control covers, so they can always be reached.
+ */
+export function buttonSpot(
+  above: Edge,
+  below: Edge,
+  size: { w: number; h: number },
+  free: { left: number; top: number; right: number; bottom: number },
+): Edge {
+  'worklet';
+  const up = above.y - BUTTON_GAP - size.h;
+  const down = below.y + BUTTON_GAP;
+  const flip = up < free.top && down >= free.top && down + size.h <= free.bottom;
+  const at = flip ? { x: below.x, y: down } : { x: above.x, y: up };
+  return {
+    x: Math.max(free.left, Math.min(free.right - size.w, at.x - size.w / 2)),
+    y: Math.max(free.top, Math.min(free.bottom - size.h, at.y)),
+  };
+}
+
+/** What the confirm button reads out. */
+export function confirmLabel(name: string, kind: 'path' | 'building', plan: GhostPlan): string {
+  const n = plan.build.length;
+  return kind === 'path' && n > 1 ? `Build ${n} ${name} tiles` : `Build ${name} here`;
 }
 
 const tiles = (n: number) => (n === 1 ? '1 tile' : `${n} tiles`);

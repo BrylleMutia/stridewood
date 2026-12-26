@@ -1,5 +1,17 @@
 import { addCards, initialData, placeItem, type GameData } from '../state/gameLogic';
-import { ghostHint, lineLots, panToKeep, pathTap, placeTap, planBuilding, planLine, undoLots } from './placePreview';
+import {
+  buttonSpot,
+  confirmLabel,
+  ghostHint,
+  hitsBox,
+  lineLots,
+  panToKeep,
+  pathTap,
+  placeTap,
+  planBuilding,
+  planLine,
+  undoLots,
+} from './placePreview';
 
 const xs = (lots: { x: number; y: number }[]) => lots.map((l) => `${l.x},${l.y}`);
 
@@ -18,7 +30,7 @@ describe('placeTap (buildings)', () => {
     expect(placeTap({ x: 3, y: 4 }, { x: 3, y: 4 })).toBe('build');
   });
 
-  it('moves the ghost when another lot is tapped, one under its own footprint too', () => {
+  it('moves the ghost when another lot is tapped', () => {
     expect(placeTap({ x: 3, y: 4 }, { x: 4, y: 4 })).toBe('show');
   });
 
@@ -111,6 +123,63 @@ describe('ghostHint', () => {
     expect(ghostHint('path', plan(4, 3), true)).toBe('4 of 7 tiles on hand. Tap the path to build them');
     expect(ghostHint('path', plan(0, 3), true)).toBe('No tiles left to lay');
     expect(ghostHint('path', plan(0, 0), true)).toBe('Every lot on this line is taken. Tap another lot');
+  });
+});
+
+describe('hitsBox', () => {
+  // A 2×1 building, 6 units tall, anchored on lot (1, 1).
+  const box = { x0: 4, y0: 4, x1: 12, y1: 8, height: 6 };
+
+  it('is hit on its ground, and on the walls and roof drawn over the lots behind it', () => {
+    expect(hitsBox(5, 5, box)).toBe(true);
+    expect(hitsBox(0, 0, box)).toBe(true); // 4 to 6 units up its back corner
+    expect(hitsBox(-1, -1, box)).toBe(true);
+  });
+
+  it('is missed above its roof, in front of it and beside it', () => {
+    expect(hitsBox(-3, -3, box)).toBe(false);
+    expect(hitsBox(13, 9, box)).toBe(false);
+    expect(hitsBox(14, 5, box)).toBe(false);
+    expect(hitsBox(5, 9, box)).toBe(false);
+  });
+
+  it('is only its ground when flat', () => {
+    expect(hitsBox(5, 5, { ...box, height: 0 })).toBe(true);
+    expect(hitsBox(3, 3, { ...box, height: 0 })).toBe(false);
+  });
+});
+
+describe('buttonSpot', () => {
+  const size = { w: 96, h: 44 };
+  const free = { left: 12, top: 56, right: 300, bottom: 400 };
+  const spot = (above: [number, number], below: [number, number]) =>
+    buttonSpot({ x: above[0], y: above[1] }, { x: below[0], y: below[1] }, size, free);
+
+  it('is centred above the ghost', () => {
+    expect(spot([150, 200], [150, 260])).toEqual({ x: 102, y: 148 });
+  });
+
+  it('goes below it when the top has no room', () => {
+    expect(spot([150, 90], [150, 160])).toEqual({ x: 102, y: 168 });
+  });
+
+  it('stays reachable for a ghost near or past any edge', () => {
+    expect(spot([5, 200], [5, 260]).x).toBe(12);
+    expect(spot([390, 200], [390, 260]).x).toBe(204);
+    expect(spot([150, 900], [150, 960]).y).toBe(356);
+    expect(spot([150, -300], [150, -240]).y).toBe(56);
+    // Zoomed in so far that neither side has room.
+    expect(spot([150, 20], [150, 390]).y).toBe(56);
+  });
+});
+
+describe('confirmLabel', () => {
+  const lots = (n: number) => Array.from({ length: n }, (_, x) => ({ x, y: 0 }));
+
+  it('names what gets built, with the number of tiles for a longer path', () => {
+    expect(confirmLabel('Bakery', 'building', { build: lots(2), missing: [] })).toBe('Build Bakery here');
+    expect(confirmLabel('Brick Sidewalk', 'path', { build: lots(1), missing: [] })).toBe('Build Brick Sidewalk here');
+    expect(confirmLabel('Brick Sidewalk', 'path', { build: lots(4), missing: lots(2) })).toBe('Build 4 Brick Sidewalk tiles');
   });
 });
 
