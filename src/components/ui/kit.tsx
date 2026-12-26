@@ -72,6 +72,7 @@ export function PillButton({
   variant = 'primary',
   icon,
   price,
+  priceBelow,
   style,
   role,
   selected,
@@ -86,6 +87,11 @@ export function PillButton({
   icon?: FeatherName;
   /** Wood cost shown after the label ("Buy pack · 🪵 200"), so the price is visible at the tap. */
   price?: number;
+  /**
+   * The price on its own line under the label, for a button too narrow for both: beside a
+   * price the label shrinks, and breaks inside a word (#309). Not together with `icon`.
+   */
+  priceBelow?: boolean;
   style?: ViewProps['style'];
 }) {
   const bg = disabled
@@ -103,6 +109,14 @@ export function PillButton({
   // Disabled buttons often carry the message ("~3,000 more steps to go"), so their text stays readable.
   const tone = disabled ? 'soft' : light ? 'primary' : 'white';
   const iconColor = disabled ? colors.ink.soft : light ? colors.primary.dark : colors.card;
+  const cost = price !== undefined && (
+    <>
+      <WoodChip className="mr-1.5" />
+      <AppText weight="strong" tone={tone} className="text-base">
+        {formatNumber(price)}
+      </AppText>
+    </>
+  );
   return (
     <Tap
       onPress={onPress}
@@ -113,21 +127,19 @@ export function PillButton({
       role={role}
       selected={selected}
       accessibilityLabel={price === undefined ? undefined : `${label}, ${formatNumber(price)} Wood`}
-      className={`min-h-[56px] py-2 px-6 rounded-tile flex-row items-center justify-center ${bg}`}
+      className={`min-h-[56px] py-2 px-6 rounded-tile items-center justify-center ${priceBelow ? '' : 'flex-row'} ${bg}`}
     >
       {icon && <Feather name={icon} size={18} color={iconColor} style={{ marginRight: 8 }} />}
       <AppText weight="strong" tone={tone} className="text-base text-center shrink">
         {label}
       </AppText>
-      {price !== undefined && (
+      {cost && priceBelow && <View className="flex-row items-center">{cost}</View>}
+      {cost && !priceBelow && (
         <>
           <AppText weight="strong" tone={tone} className="text-base mx-2">
             ·
           </AppText>
-          <WoodChip className="mr-1.5" />
-          <AppText weight="strong" tone={tone} className="text-base">
-            {formatNumber(price)}
-          </AppText>
+          {cost}
         </>
       )}
     </Tap>
