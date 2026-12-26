@@ -24,6 +24,7 @@ import { useGameStore } from '../../state/useGameStore';
 import { REDUCE_MOTION, SPRING } from '../../theme/motion';
 import { colors } from '../../theme/tokens';
 import { PackWood, type Payout } from '../card/PackWood';
+import { ShareMyDay } from '../share/ShareMyDay';
 import { AppText } from '../ui/AppText';
 import { CardForest, REWARD_CARD } from '../ui/CardForest';
 import { Card, PillButton, formatNumber } from '../ui/kit';
@@ -291,6 +292,8 @@ function StreakBody({
               <StreakTrail card={card} at={at} paidRef={paidRef} />
             </ScrollView>
             <PillButton label={cheer} onPress={close} testID="streak-close" style={{ alignSelf: 'stretch' }} />
+            {/* A reward can also show before today's goal is reached: then there is no "Goal reached" to share. */}
+            {card.walked && <ShareMyDay />}
           </Card>
         </Animated.View>
       </View>
