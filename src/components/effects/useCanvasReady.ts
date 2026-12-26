@@ -6,10 +6,11 @@ import { scheduleOnRN } from 'react-native-worklets';
 import { canvasReadyStep } from '../../logic/canvasReady';
 
 /** Skia's view API, installed on the global object by its native module (not exported by the package). */
-interface SkiaViewSize {
+interface SkiaViewApi {
   size: (nativeId: number) => { width: number; height: number };
+  requestRedraw: (nativeId: number) => void;
 }
-const viewApi = (globalThis as unknown as { SkiaViewApi?: SkiaViewSize }).SkiaViewApi;
+const viewApi = (globalThis as unknown as { SkiaViewApi?: SkiaViewApi }).SkiaViewApi;
 
 /**
  * Sets `drawn` to 1 once the canvas behind `ref` has its first frame on screen
@@ -17,6 +18,9 @@ const viewApi = (globalThis as unknown as { SkiaViewApi?: SkiaViewSize }).SkiaVi
  * for it instead of showing on their own (#115). Render the returned
  * `recorded` value's `<CanvasRecorded>` inside that canvas. Checks once per
  * frame on the UI thread, then stops.
+ *
+ * It also repairs a lost first drawing (#329, AGENTS.md §8), so a canvas that
+ * never changes needs this hook even when nothing waits for it.
  */
 export function useCanvasReady(ref: RefObject<CanvasRef | null>, drawn: SharedValue<number>) {
   const nativeId = useSharedValue(-1);
@@ -30,7 +34,11 @@ export function useCanvasReady(ref: RefObject<CanvasRef | null>, drawn: SharedVa
     const width = id >= 0 && viewApi ? viewApi.size(id).width : 0;
     const step = canvasReadyStep(sizedFrames.value, recorded.value === 1, width, frame.timeSinceFirstFrame);
     sizedFrames.set(step.sizedFrames);
-    if (step.ready) drawn.set(1);
+    if (!step.ready) return;
+    // Skia 2 forgets a drawing that arrives while it draws the still empty canvas (#329).
+    // It draws on this thread, so a request made here can't be forgotten the same way.
+    if (id >= 0) viewApi?.requestRedraw(id);
+    drawn.set(1);
   });
   const stop = useCallback(() => check.setActive(false), [check]);
   useAnimatedReaction(
