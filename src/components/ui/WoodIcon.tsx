@@ -1,7 +1,7 @@
 import { Canvas, Group, ImageSVG, Skia, useCanvasRef, type SkSVG } from '@shopify/react-native-skia';
 import React, { memo } from 'react';
 import { View, type StyleProp, type ViewStyle } from 'react-native';
-import Animated, { useAnimatedStyle, useSharedValue } from 'react-native-reanimated';
+import Animated, { useAnimatedStyle, useSharedValue, type SharedValue } from 'react-native-reanimated';
 
 import { CanvasRecorded, useCanvasReady } from '../effects/useCanvasReady';
 import { LOG_SVG_MARKUP, LOG_SVG_SIZE } from './logSvg';
@@ -25,13 +25,22 @@ function LogDrawing({ size }: { size: number }) {
   );
 }
 
-/** The Wood currency icon, drawn by Skia. */
-export const WoodIcon = memo(function WoodIcon({ size = 24, style }: { size?: number; style?: StyleProp<ViewStyle> }) {
+/** The log in a canvas of its own; `drawn` turns 1 once it's on screen. */
+function LogCanvas({ size, style, drawn }: { size: number; style?: StyleProp<ViewStyle>; drawn: SharedValue<number> }) {
+  const canvas = useCanvasRef();
+  const recorded = useCanvasReady(canvas, drawn);
   return (
-    <Canvas style={[{ width: size, height: size }, style]}>
+    <Canvas ref={canvas} style={[{ width: size, height: size }, style]}>
       <LogDrawing size={size} />
+      <CanvasRecorded recorded={recorded} />
     </Canvas>
   );
+}
+
+/** The Wood currency icon, drawn by Skia. */
+export const WoodIcon = memo(function WoodIcon({ size = 24, style }: { size?: number; style?: StyleProp<ViewStyle> }) {
+  const drawn = useSharedValue(0);
+  return <LogCanvas size={size} style={style} drawn={drawn} />;
 });
 
 const CHIP_BG = { soft: 'bg-accent-soft', card: 'bg-card' } as const;
@@ -55,17 +64,12 @@ export const WoodChip = memo(function WoodChip({
   /** Spacing only (e.g. `mr-1.5`); the chip's size and colour are fixed. */
   className?: string;
 }) {
-  const canvas = useCanvasRef();
   const drawn = useSharedValue(0);
-  const recorded = useCanvasReady(canvas, drawn);
   const shown = useAnimatedStyle(() => ({ opacity: drawn.value }));
   return (
     <Animated.View style={shown}>
       <View className={`w-6 h-6 rounded-full items-center justify-center ${CHIP_BG[tone]} ${className}`}>
-        <Canvas ref={canvas} style={{ width: size, height: size }}>
-          <LogDrawing size={size} />
-          <CanvasRecorded recorded={recorded} />
-        </Canvas>
+        <LogCanvas size={size} drawn={drawn} />
       </View>
     </Animated.View>
   );
