@@ -49,11 +49,12 @@ const payoutRarity = (card: StreakCard) => ((card.paidStop ?? 0) % (STREAK.every
  * server paid a reward this phone hasn't shown. When it's due: `logic/streakRewards.ts`.
  */
 export function StreakModal() {
-  const { due, covered, markStreakShown } = useGameStore(
+  const { due, covered, markStreakShown, setStreakUp } = useGameStore(
     useShallow((s) => ({
       due: streakCardDue(s),
       covered: s.showHaul || goalCelebrationDue(s, s.goalCelebratedDay),
       markStreakShown: s.markStreakShown,
+      setStreakUp: s.setStreakUp,
     })),
   );
   // Kept from the moment it opens: coming back to the app reconnects, which would hide
@@ -64,6 +65,11 @@ export function StreakModal() {
     const card = streakCard(s);
     if (card) setShown({ card, balance: s.balance });
   }
+  const up = !!shown && !covered;
+  useEffect(() => {
+    setStreakUp(up);
+    return () => setStreakUp(false);
+  }, [up, setStreakUp]);
   const close = () => {
     if (shown) markStreakShown(shown.card);
     setShown(null);

@@ -103,6 +103,7 @@ beforeEach(() => {
     onboarded: true,
     haul: { steps: 0, wood: 0 },
     showHaul: false,
+    streakUp: false,
     cityTiles: {},
     notifications: [],
     notificationsReadPending: [],
@@ -1166,6 +1167,17 @@ describe('wood haul popup', () => {
     await useGameStore.getState().connect();
     useGameStore.getState().dismissHaul();
     expect(useGameStore.getState()).toMatchObject({ showHaul: false, haul: { steps: 0, wood: 0 } });
+  });
+
+  it('leaves the streak card alone, and opens on the next app open', async () => {
+    useGameStore.getState().setStreakUp(true);
+    walked(900, 90, 490);
+    await useGameStore.getState().connect();
+    expect(useGameStore.getState()).toMatchObject({ showHaul: false, haul: { steps: 900, wood: 90 } });
+    useGameStore.getState().setStreakUp(false);
+    mocked.syncSteps.mockResolvedValue({ day: '', steps: 900, credited: 0, wood: 0, balance: 490 });
+    await useGameStore.getState().connect();
+    expect(useGameStore.getState()).toMatchObject({ showHaul: true, haul: { steps: 900, wood: 90 } });
   });
 
   it('waits for the first open after onboarding', async () => {
