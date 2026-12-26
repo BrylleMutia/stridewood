@@ -67,7 +67,7 @@ tags:
 # second tap too (one tile; no zoom).
 - runFlow:
     when:
-      visible: "Tap again (to build|for one tile.*)"
+      visible: "Tap again (to build|for one tile).*"
     commands:
       - tapOn:
           id: city-map

@@ -1,10 +1,14 @@
-import { addCards, initialData, placeItem, type GameData } from '../state/gameLogic';
+import { cellsOf } from '../data/items';
+import { addCards, boundsOf, fits, initialData, placeItem, type GameData } from '../state/gameLogic';
+import { lotKey } from './cityGeometry';
 import {
   buttonSpot,
   confirmLabel,
   ghostHint,
   hitsBox,
+  landing,
   lineLots,
+  lotOwners,
   panToKeep,
   pathTap,
   placeTap,
@@ -112,7 +116,7 @@ describe('ghostHint', () => {
   const plan = (build: number, missing: number) => ({ build: lots(build), missing: lots(missing) });
 
   it('asks for a second tap on a building that fits, another lot otherwise', () => {
-    expect(ghostHint('building', plan(2, 0), false)).toBe('Tap again to build');
+    expect(ghostHint('building', plan(2, 0), false)).toBe('Tap again to build, or hold to move');
     expect(ghostHint('building', plan(0, 2), false)).toBe('Doesn’t fit here. Tap another lot');
   });
 
@@ -146,6 +150,38 @@ describe('hitsBox', () => {
   it('is only its ground when flat', () => {
     expect(hitsBox(5, 5, { ...box, height: 0 })).toBe(true);
     expect(hitsBox(3, 3, { ...box, height: 0 })).toBe(false);
+  });
+});
+
+describe('landing', () => {
+  const cells = (id: Parameters<typeof cellsOf>[0]) => cellsOf(id).flat();
+
+  it('agrees with fits on every lot, for each footprint, on a grown lawn too', () => {
+    const start = placeItem(addCards(city(0), [{ item: { id: 'bakery' }, foil: false }]), 'bakery', 6, 6)!;
+    const grown = {
+      ...start,
+      activeCityId: 'a',
+      cities: [{ id: 'a', name: '', lots: 0, bounds: { x: -5, y: 0, w: 21, h: 16 }, expansions: 1 }],
+    } as unknown as GameData;
+    expect(boundsOf(grown).x).toBe(-5);
+    for (const s of [start, grown]) {
+      const owners = lotOwners(s.city);
+      for (const id of ['lamp-post', 'bakery', 'corner-cafe', 'grand-theater', 'great-cherry-tree'] as const) {
+        for (let x = -7; x < 18; x++) {
+          for (let y = -2; y < 18; y++) {
+            expect([id, x, y, landing(cells(id), x, y, boundsOf(s), owners) === 'free']).toEqual([id, x, y, fits(s, id, x, y)]);
+          }
+        }
+      }
+    }
+  });
+
+  it('tells a taken lot from one off the lawn, and ignores the object being moved', () => {
+    const s = city(0); // a lamp post on (3, 0)
+    const owners = lotOwners(s.city);
+    expect(landing(cells('bakery'), 2, 0, boundsOf(s), owners)).toBe('taken');
+    expect(landing(cells('bakery'), 15, 0, boundsOf(s), owners)).toBe('off');
+    expect(landing(cells('lamp-post'), 3, 0, boundsOf(s), owners, lotKey(3, 0))).toBe('free');
   });
 });
 

@@ -1,6 +1,7 @@
 import { cellsOf } from '../data/items';
 import type { ItemId } from '../data/sets/types';
-import { activeCityOf, available, fits, tileAt, type CityScope, type GameData } from '../state/gameLogic';
+import { activeCityOf, available, fits, tileAt, type Bounds, type CityScope, type GameData, type Placed } from '../state/gameLogic';
+import { lotKey } from './cityGeometry';
 
 /**
  * Building from the inventory: the first tap on a lot shows the item's
@@ -97,6 +98,48 @@ export function hitsBox(
   return lo <= hi;
 }
 
+/** Holding the ghost this long picks it up. */
+export const HOLD_MS = 600;
+/**
+ * The ring that shows how long to hold waits this long, so a quick tap never flashes it. From
+ * here on it's a hold: letting go early does nothing, where a tap would build.
+ */
+export const RING_DELAY_MS = 200;
+
+/** The anchor (`lotKey`) covering each taken lot, for worklets that can't call `fits`. */
+export function lotOwners(placed: readonly Placed[]): Record<number, number> {
+  const owners: Record<number, number> = {};
+  for (const p of placed) {
+    for (const [dx, dy] of cellsOf(p.itemId)) owners[lotKey(p.x + dx, p.y + dy)] = lotKey(p.x, p.y);
+  }
+  return owners;
+}
+
+/**
+ * `fits` for the UI thread, while a footprint (flat [dx, dy, dx, dy, …]) is dragged with its
+ * anchor on (ax, ay): 'off' the lawn, on a 'taken' lot, or 'free'. `moving` is the anchor of
+ * the object being dragged, whose own lots don't count.
+ */
+export function landing(
+  cells: readonly number[],
+  ax: number,
+  ay: number,
+  lawn: Bounds,
+  owners: Record<number, number>,
+  moving = -1,
+): 'free' | 'taken' | 'off' {
+  'worklet';
+  let free = true;
+  for (let i = 0; i < cells.length; i += 2) {
+    const x = ax + cells[i];
+    const y = ay + cells[i + 1];
+    if (x < lawn.x || y < lawn.y || x >= lawn.x + lawn.w || y >= lawn.y + lawn.h) return 'off';
+    const owner = owners[lotKey(x, y)];
+    if (owner !== undefined && owner !== moving) free = false;
+  }
+  return free ? 'free' : 'taken';
+}
+
 /** Room between the ghost and its buttons (dp). */
 const BUTTON_GAP = 8;
 
@@ -139,7 +182,7 @@ const tiles = (n: number) => (n === 1 ? '1 tile' : `${n} tiles`);
 export function ghostHint(kind: 'path' | 'building', plan: GhostPlan, line: boolean): string {
   const n = plan.build.length;
   const total = n + plan.missing.length;
-  if (kind === 'building') return total > 0 && n === total ? 'Tap again to build' : 'Doesn’t fit here. Tap another lot';
+  if (kind === 'building') return total > 0 && n === total ? 'Tap again to build, or hold to move' : 'Doesn’t fit here. Tap another lot';
   if (total === 0) return line ? 'Every lot on this line is taken. Tap another lot' : 'That lot is taken. Tap another lot';
   if (n === 0) return 'No tiles left to lay';
   if (!line) return 'Tap again for one tile, or tap where the path ends';

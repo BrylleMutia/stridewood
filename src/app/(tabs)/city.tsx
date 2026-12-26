@@ -305,6 +305,21 @@ export default function CityScreen() {
   }, [sel, buildPath, buildAt]);
   const removeGhost = useCallback(() => setSel(withoutGhost), []);
 
+  /** Puts a building's ghost on a lot, and says whether it fits there. */
+  const showGhost = useCallback((itemId: ItemId, lot: Lot) => {
+    const plan = planBuilding(useGameStore.getState(), itemId, lot);
+    if (plan.missing.length === 0) haptic.tick();
+    else haptic.warning();
+    AccessibilityInfo.announceForAccessibility(ghostHint('building', plan, false));
+    setSel({ kind: 'item', itemId, at: lot });
+  }, []);
+  const onPlaceCarry = useCallback(
+    (lot: Lot) => {
+      if (sel?.kind === 'item') showGhost(sel.itemId, lot);
+    },
+    [sel, showGhost],
+  );
+
   /** A path card's tap on the lawn: start or end a line, or build what it shows. */
   const layPath = useCallback(
     (itemId: ItemId, shown: PathLine | null, step: ReturnType<typeof pathTap>, lot: Lot) => {
@@ -371,17 +386,13 @@ export default function CityScreen() {
         return;
       }
       if (sel?.kind === 'item') {
-        const plan = planBuilding(s, sel.itemId, lot);
-        if (plan.missing.length === 0) haptic.tick();
-        else haptic.warning();
-        AccessibilityInfo.announceForAccessibility(ghostHint('building', plan, false));
         if (!sel.at) map.current?.zoomToBuild(at);
-        setSel({ ...sel, at: lot });
+        showGhost(sel.itemId, lot);
         return;
       }
       setSel(null);
     },
-    [sel, layPath, buildAt],
+    [sel, layPath, buildAt, showGhost],
   );
 
   /** Drag-and-drop in the top view (a taken lot swaps the two objects). */
@@ -512,6 +523,7 @@ export default function CityScreen() {
           placing={placing}
           onPlaceRemove={removeGhost}
           onPlaceConfirm={confirmGhost}
+          onPlaceCarry={onPlaceCarry}
           coverBottom={cardHeight + 12}
           cityId={activeCity}
           ghosts={expand ? sides : undefined}
@@ -629,7 +641,7 @@ export default function CityScreen() {
             entering={riseIn()}
             exiting={FadeOutDown.duration(150)}
             className="absolute left-3 top-3 bg-card rounded-chip px-3 py-2"
-            style={cardShadow}
+            style={[cardShadow, { maxWidth: '78%' }]}
           >
             <AppText weight="semi" className="text-xs">
               {hint
