@@ -1,4 +1,4 @@
-import { Group, PaintStyle, Path, Skia, createPicture, type SkPicture } from '@shopify/react-native-skia';
+import { Group, PaintStyle, Path, Skia, createPicture, type SkCanvas, type SkPicture } from '@shopify/react-native-skia';
 import React, { memo, useMemo } from 'react';
 
 import type { ItemId } from '../../data/sets/types';
@@ -60,6 +60,20 @@ const SHADOW_COLOR = 'rgba(30,20,10,0.16)';
 const solidShapes = (art: ItemArtDef) =>
   art.pieces.flatMap((piece) => piece.shapes.filter((s) => !s.color.startsWith('rgba')));
 
+/** Draws SVG path strings onto a recording canvas. */
+function pen(canvas: SkCanvas) {
+  const paint = Skia.Paint();
+  paint.setAntiAlias(true);
+  const draw = (d: string, color: string) => {
+    const path = Skia.Path.MakeFromSVGString(d);
+    if (!path) return;
+    paint.setColor(Skia.Color(color));
+    canvas.drawPath(path, paint);
+    return path;
+  };
+  return { paint, draw };
+}
+
 const pictures = new Map<string, SkPicture>();
 
 /**
@@ -76,14 +90,7 @@ export function itemArtPicture({ id, x, y, width, height, silhouette }: Props): 
   const picture = createPicture((canvas) => {
     canvas.translate(originX, originY);
     canvas.scale(unit, unit);
-    const paint = Skia.Paint();
-    paint.setAntiAlias(true);
-    const draw = (d: string, color: string) => {
-      const path = Skia.Path.MakeFromSVGString(d);
-      if (!path) return;
-      paint.setColor(Skia.Color(color));
-      canvas.drawPath(path, paint);
-    };
+    const { paint, draw } = pen(canvas);
     if (silhouette) {
       const solid = solidShapes(art);
       for (const s of solid) draw(s.d, silhouette);
@@ -97,6 +104,42 @@ export function itemArtPicture({ id, x, y, width, height, silhouette }: Props): 
   });
   pictures.set(key, picture);
   return picture;
+}
+
+interface MapArt {
+  picture: SkPicture;
+  /** The drawing's highest point (tile units, negative: up from the anchor's back corner). */
+  top: number;
+}
+
+const mapArts = new Map<ItemId, MapArt>();
+
+/**
+ * An item as it stands in the city: tile units, its anchor lot's back corner at 0,0. One
+ * recording, so the placement preview appears at once however many shapes it has.
+ */
+export function itemMapArt(id: ItemId): MapArt {
+  const known = mapArts.get(id);
+  if (known) return known;
+  const art = getItemArt(id);
+  const [W, D] = [art.size[0] * LOT, art.size[1] * LOT];
+  let top = 0;
+  const picture = createPicture(
+    (canvas) => {
+      const { draw } = pen(canvas);
+      for (const piece of art.pieces) {
+        for (const s of piece.shapes) {
+          const path = draw(s.d, s.color);
+          if (path) top = Math.min(top, path.getBounds().y);
+        }
+      }
+    },
+    // Without bounds a recording starts at 0,0, and most of the drawing lies up and left of it.
+    Skia.XYWHRect(-(D + LOT) * COS30, -art.height - LOT, (W + D + 2 * LOT) * COS30, art.height + (W + D) / 2 + 2 * LOT),
+  );
+  const made = { picture, top };
+  mapArts.set(id, made);
+  return made;
 }
 
 /**
