@@ -37,6 +37,12 @@
       ],
       "expo-font",
       [
+        "./plugins/withDarkSplash",
+        {
+          "image": "./assets/splash-icon-dark.png"
+        }
+      ],
+      [
         "expo-splash-screen",
         {
           "image": "./assets/splash-icon.png",
