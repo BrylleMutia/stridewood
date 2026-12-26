@@ -10,6 +10,8 @@ import {
   useTapGesture,
 } from 'react-native-gesture-handler';
 import {
+  Easing,
+  ReduceMotion,
   interpolate,
   useDerivedValue,
   useSharedValue,
@@ -28,8 +30,17 @@ import type { ItemId } from '../../data/sets/types';
 import { haptic } from '../../lib/haptics';
 import { depthOrder } from '../../logic/depthOrder';
 import { FOREST_GAP, floorPath, forestTrees } from '../../logic/cityForest';
-import { cityView, FRONT_ROOM, keyX, keyY, lotKey, TILE, type CityView } from '../../logic/cityGeometry';
-import { buttonSpot, hitsBox, panToKeep, type GhostPlan } from '../../logic/placePreview';
+import { cityView, FRONT_ROOM, isoToPlan, keyX, keyY, lotKey, TILE, type CityView } from '../../logic/cityGeometry';
+import {
+  buttonSpot,
+  HOLD_MS,
+  hitsBox,
+  landing,
+  lotOwners,
+  panToKeep,
+  RING_DELAY_MS,
+  type GhostPlan,
+} from '../../logic/placePreview';
 import {
   expandStrip,
   grownSide,
@@ -139,6 +150,8 @@ interface Props {
   /** The ghost's own buttons: take it away, or build it. */
   onPlaceRemove?: () => void;
   onPlaceConfirm?: () => void;
+  /** The ghost of a building or prop was held and dragged: its anchor goes to this lot. */
+  onPlaceCarry?: (lot: { x: number; y: number }) => void;
   /** Pixels at the bottom covered by the detail card: the ghost's buttons stay above it. */
   coverBottom?: number;
   /** Top view: an object was dragged so its anchor moves from one lot to another (same shape there = swap). */
@@ -186,6 +199,67 @@ SEE_THROUGH.setAlphaf(0.6);
 
 /** What the map's own controls cover, off limits for the ghost's buttons: the hint on top, the zoom column on the right. */
 const CONTROLS = { left: 12, top: 56, right: 72 };
+
+/** The hold ring's radius (dp): wide enough to show around a fingertip. */
+const RING_R = 34;
+const RING = Skia.PathBuilder.Make().addArc(rect(-RING_R, -RING_R, 2 * RING_R, 2 * RING_R), -90, 359.999).detach();
+
+/** Has the finger been on the ghost since `downAt` (0: it isn't) for long enough to see the ring? */
+function isHold(downAt: number): boolean {
+  'worklet';
+  return downAt > 0 && Date.now() - downAt >= RING_DELAY_MS;
+}
+
+/** The ghost of a building or prop, as gestures need it: what a finger can hold, and its footprint. */
+interface GhostBody {
+  x: number;
+  y: number;
+  /** Flat [dx, dy, dx, dy, …]. */
+  cells: number[];
+  /** Its pieces in plan units. */
+  boxes: Parameters<typeof hitsBox>[2][];
+}
+
+/** Is this drawing point on the ghost: any lot of its token, or its walls and roof in the 3D view? */
+function hitsGhost(g: CityView, body: GhostBody, lx: number, ly: number, topView: boolean): boolean {
+  'worklet';
+  if (topView) {
+    const lot = topLot(g, lx, ly);
+    if (lot < 0) return false;
+    for (let i = 0; i < body.cells.length; i += 2) {
+      if (lotKey(body.x + body.cells[i], body.y + body.cells[i + 1]) === lot) return true;
+    }
+    return false;
+  }
+  const [X, Y] = isoToPlan(lx, ly);
+  return body.boxes.some((b) => hitsBox(X, Y, b));
+}
+
+/**
+ * The ghost being carried by the finger. React only hears where it was dropped, a few frames
+ * later, so until its `at` has caught up these values say where the ghost is.
+ */
+interface Carry {
+  /** 1 while the finger holds it. */
+  active: SharedValue<number>;
+  /** Where it was picked up and dropped (`lotKey`); the same once React has caught up. */
+  from: SharedValue<number>;
+  to: SharedValue<number>;
+  /** The art's anchor in lots, fractions included: it follows the finger 1:1. */
+  x: SharedValue<number>;
+  y: SharedValue<number>;
+  /** The lot its anchor is over, and whether it fits there. */
+  lotX: SharedValue<number>;
+  lotY: SharedValue<number>;
+  fits: SharedValue<boolean>;
+  lift: SharedValue<number>;
+}
+
+/** Is the block of the ghost on lot `here` still where `carry` says, not where React says? */
+function carried(c: Carry, here: number): boolean {
+  'worklet';
+  return c.active.value === 1 || (here === c.from.value && c.to.value !== c.from.value);
+}
 
 const NO_SIDES: readonly CitySide[] = [];
 /** How far below its place a new row of land starts (drawing units): barely, level ground has nothing to rise out of. */
@@ -396,7 +470,50 @@ function TokenFace({ itemId }: { itemId: ItemId }) {
   );
 }
 
-/** The picked building or prop on its ghost lots, see-through, in whichever view is showing. Pops in on each new lot. */
+/** The block under a building's ghost: green where it fits, red where it doesn't. Snaps from lot to lot while carried. */
+function GhostBlock({
+  itemId,
+  x,
+  y,
+  fits,
+  pulse,
+  carry,
+}: {
+  itemId: ItemId;
+  x: number;
+  y: number;
+  fits: boolean;
+  pulse: SharedValue<number>;
+  carry: Carry;
+}) {
+  const { fill, edge } = useMemo(() => {
+    const cells = cellsOf(itemId);
+    return { fill: cells.map(([dx, dy]) => diamond(dx, dy)).join(''), edge: outline(cells) };
+  }, [itemId]);
+  const here = lotKey(x, y);
+  const transform = useDerivedValue(() => {
+    const on = carried(carry, here);
+    const X = (on ? carry.lotX.value : x) * TILE;
+    const Y = (on ? carry.lotY.value : y) * TILE;
+    return [{ translateX: (X - Y) * C }, { translateY: (X + Y) / 2 }];
+  });
+  const color = useDerivedValue(() =>
+    (carried(carry, here) ? carry.fits.value : fits) ? colors.primary.DEFAULT : colors.danger.DEFAULT,
+  );
+  return (
+    <Group transform={transform}>
+      <Path path={fill} color={color} opacity={pulse} />
+      {/* The white edge keeps the green readable on grass. */}
+      <Path path={edge} style="stroke" strokeWidth={1} strokeCap="round" color="#FFFFFF" />
+      <Path path={edge} style="stroke" strokeWidth={0.45} strokeCap="round" color={color} />
+    </Group>
+  );
+}
+
+/**
+ * The picked building or prop on its ghost lots, see-through, in whichever view is showing.
+ * Pops in on each new lot; carried, it follows the finger.
+ */
 const Preview = memo(function Preview({
   itemId,
   x,
@@ -404,6 +521,7 @@ const Preview = memo(function Preview({
   geo,
   isoLayer,
   tokenLayer,
+  carry,
 }: {
   itemId: ItemId;
   x: number;
@@ -411,23 +529,41 @@ const Preview = memo(function Preview({
   geo: CityView;
   isoLayer: SharedValue<number>;
   tokenLayer: SharedValue<number>;
+  carry: Carry;
 }) {
   const [w, d] = getItemArt(itemId).size;
-  const [ox, oy] = project(x * TILE, y * TILE, 0);
-  const [px, py] = toTop(geo, x * TILE, y * TILE);
+  const here = lotKey(x, y);
   const pop = useSharedValue(0.9);
   useEffect(() => {
+    // Just dropped here: it's settling already.
+    if (carry.to.get() === here) {
+      pop.set(1);
+      return;
+    }
+    pop.set(0.9);
     pop.set(withSpring(1, SPRING.pop));
-  }, [pop]);
-  const scale = useDerivedValue(() => [{ scale: pop.value }]);
+  }, [pop, here, carry]);
+  /** The anchor in lots: under the finger while carried, then springing onto its lot. */
+  const at = useDerivedValue(() =>
+    carried(carry, here) || here === carry.to.value ? { x: carry.x.value, y: carry.y.value } : { x, y },
+  );
+  const isoAt = useDerivedValue(() => [
+    { translateX: (at.value.x - at.value.y) * TILE * C },
+    { translateY: ((at.value.x + at.value.y) * TILE) / 2 - 1.4 * carry.lift.value },
+  ]);
+  const topAt = useDerivedValue(() => {
+    const [px, py] = toTop(geo, at.value.x * TILE, at.value.y * TILE);
+    return [{ translateX: px }, { translateY: py - 0.4 * TOKEN * carry.lift.value }];
+  });
+  const scale = useDerivedValue(() => [{ scale: pop.value * (1 + 0.06 * carry.lift.value) }]);
   return (
     <Group layer={SEE_THROUGH}>
-      <Group transform={[{ translateX: ox }, { translateY: oy }]} opacity={isoLayer}>
+      <Group transform={isoAt} opacity={isoLayer}>
         <Group origin={vec(...project((w * TILE) / 2, (d * TILE) / 2, 0))} transform={scale}>
           <Picture picture={itemMapArt(itemId).picture} />
         </Group>
       </Group>
-      <Group transform={[{ translateX: px }, { translateY: py }]} opacity={tokenLayer}>
+      <Group transform={topAt} opacity={tokenLayer}>
         <Group origin={vec((w * TILE * K) / 2, (d * TILE * K) / 2)} transform={scale}>
           <TokenFace itemId={itemId} />
         </Group>
@@ -482,7 +618,7 @@ const Token = memo(function Token({
  * `view="top"` morphs the same drawing into a top-down editing view (one shared
  * value drives the ground transform and the cross-fade to tokens). There, a
  * press-and-hold on an object picks it up: drag it to another lot, drop it on a
- * taken lot to swap the two.
+ * taken lot to swap the two. A building's ghost can be held and carried in both views.
  */
 export const CityMap = memo(
   forwardRef<CityMapHandle, Props>(function CityMap(
@@ -496,6 +632,7 @@ export const CityMap = memo(
       placing = null,
       onPlaceRemove,
       onPlaceConfirm,
+      onPlaceCarry,
       coverBottom = 0,
       cityId = null,
       ghosts,
@@ -579,15 +716,9 @@ export const CityMap = memo(
     const owner = useSharedValue<Record<number, number>>({});
     const shapeAt = useSharedValue<Record<number, number[]>>({});
     useEffect(() => {
-      const owners: Record<number, number> = {};
       const shapes: Record<number, number[]> = {};
-      for (const p of placed) {
-        const anchor = lotKey(p.x, p.y);
-        const cells = cellsOf(p.itemId);
-        for (const [dx, dy] of cells) owners[lotKey(p.x + dx, p.y + dy)] = anchor;
-        shapes[anchor] = cells.flat();
-      }
-      owner.set(owners);
+      for (const p of placed) shapes[lotKey(p.x, p.y)] = cellsOf(p.itemId).flat();
+      owner.set(lotOwners(placed));
       shapeAt.set(shapes);
     }, [placed, owner, shapeAt]);
 
@@ -596,16 +727,8 @@ export const CityMap = memo(
       'worklet';
       const from = dragFrom.value;
       const cells = shapeAt.value[from] ?? [0, 0];
-      const b = geoSV.value.bounds;
-      let free = true;
-      for (let i = 0; i < cells.length; i += 2) {
-        const x = ax + cells[i];
-        const y = ay + cells[i + 1];
-        if (x < b.x || y < b.y || x >= b.x + b.w || y >= b.y + b.h) return 3;
-        const o = owner.value[lotKey(x, y)];
-        if (o !== undefined && o !== from) free = false;
-      }
-      if (free) return 1;
+      const spot = landing(cells, ax, ay, geoSV.value.bounds, owner.value, from);
+      if (spot !== 'taken') return spot === 'free' ? 1 : 3;
       // Swap: an object with the very same footprint anchored right there.
       const other = shapeAt.value[lotKey(ax, ay)];
       if (other && other.length === cells.length && other.every((v, i) => v === cells[i])) return 2;
@@ -819,19 +942,183 @@ export const CityMap = memo(
       },
     });
 
-    const tap = useTapGesture({
-      maxDistance: 10,
+    /** The ghost of a building or prop, for the finger to tap or hold (a path's is only its lots). */
+    const ghostBody = useMemo((): GhostBody | null => {
+      if (!placing || isPathId(placing.itemId)) return null;
+      const { x, y } = placing.at;
+      const { pieces, height } = getItemArt(placing.itemId);
+      return {
+        x,
+        y,
+        cells: cellsOf(placing.itemId).flat(),
+        boxes: pieces.map(({ rect: [dx, dy, w, d] }) => ({
+          x0: (x + dx) * TILE,
+          y0: (y + dy) * TILE,
+          x1: (x + dx + w) * TILE,
+          y1: (y + dy + d) * TILE,
+          height,
+        })),
+      };
+    }, [placing]);
+
+    const active = useSharedValue(0);
+    const from = useSharedValue(-1);
+    const to = useSharedValue(-1);
+    const artX = useSharedValue(0);
+    const artY = useSharedValue(0);
+    const lotX = useSharedValue(0);
+    const lotY = useSharedValue(0);
+    const fitsThere = useSharedValue(true);
+    const carryLift = useSharedValue(0);
+    const carry = useMemo(
+      (): Carry => ({ active, from, to, x: artX, y: artY, lotX, lotY, fits: fitsThere, lift: carryLift }),
+      [active, from, to, artX, artY, lotX, lotY, fitsThere, carryLift],
+    );
+    const ghostKey = ghostBody ? lotKey(ghostBody.x, ghostBody.y) : -1;
+    useEffect(() => {
+      // React has caught up with the drop: from here on it says where the ghost is.
+      if (ghostKey >= 0 && ghostKey === to.get()) from.set(ghostKey);
+    }, [ghostKey, from, to]);
+    /** Where the finger went down, in the drawing. */
+    const holdX = useSharedValue(0);
+    const holdY = useSharedValue(0);
+    /** The hold ring: how full, how visible, and where (the finger, in the map view). */
+    const ring = useSharedValue(0);
+    const ringShown = useSharedValue(0);
+    const ringX = useSharedValue(0);
+    const ringY = useSharedValue(0);
+    /** When the finger went down on the ghost, 0 for anywhere else. */
+    const ghostDownAt = useSharedValue(0);
+
+    const onGhost = (lx: number, ly: number): boolean => {
+      'worklet';
+      return ghostBody !== null && hitsGhost(geoSV.value, ghostBody, lx, ly, top.value > 0.5);
+    };
+
+    // Hold the ghost until the ring is full, then drag it to another lot. Moving before that
+    // lets the camera pan win; a second finger ends it, for the pinch.
+    const hold = usePanGesture({
+      enabled: ghostBody !== null,
+      maxPointers: 1,
+      activateAfterLongPress: HOLD_MS,
+      onBegin: (e) => {
+        'worklet';
+        if (!onGhost(...toLocal(e.x, e.y))) return;
+        ringX.set(e.x);
+        ringY.set(e.y);
+        ringShown.set(1);
+        ring.set(0);
+        // Under reduced motion too: it says how long to hold.
+        ring.set(
+          withDelay(
+            RING_DELAY_MS,
+            withTiming(1, {
+              duration: HOLD_MS - RING_DELAY_MS,
+              easing: Easing.linear,
+              reduceMotion: ReduceMotion.Never,
+            }),
+            ReduceMotion.Never,
+          ),
+        );
+      },
       onActivate: (e) => {
         'worklet';
+        const [lx, ly] = toLocal(e.x, e.y);
+        if (!ghostBody || !onGhost(lx, ly)) {
+          // A long press anywhere else: behave like a normal camera drag.
+          startX.set(tx.value - e.translationX);
+          startY.set(ty.value - e.translationY);
+          return;
+        }
+        holdX.set(lx);
+        holdY.set(ly);
+        artX.set(ghostBody.x);
+        artY.set(ghostBody.y);
+        lotX.set(ghostBody.x);
+        lotY.set(ghostBody.y);
+        fitsThere.set(landing(ghostBody.cells, ghostBody.x, ghostBody.y, geoSV.value.bounds, owner.value) === 'free');
+        from.set(ghostKey);
+        to.set(ghostKey);
+        active.set(1);
+        carryLift.set(withSpring(1, SPRING.settle));
+        ring.set(1);
+        ringShown.set(withTiming(0, { duration: 220 }));
+        scheduleOnRN(haptic.light);
+      },
+      onUpdate: (e) => {
+        'worklet';
+        if (!ghostBody || active.value === 0) {
+          tx.set(clampPan(startX.value + e.translationX, size.w));
+          ty.set(clampPan(startY.value + e.translationY, size.h));
+          return;
+        }
+        // The anchor moves over the ground as far as the finger does, wherever it holds the ghost.
+        const [lx, ly] = toLocal(e.x, e.y);
+        const dx = lx - holdX.value;
+        const dy = ly - holdY.value;
+        const [X, Y] = top.value > 0.5 ? [dx / K, dy / K] : isoToPlan(dx, dy);
+        artX.set(ghostBody.x + X / TILE);
+        artY.set(ghostBody.y + Y / TILE);
+        const ax = Math.round(ghostBody.x + X / TILE);
+        const ay = Math.round(ghostBody.y + Y / TILE);
+        if (ax === lotX.value && ay === lotY.value) return;
+        lotX.set(ax);
+        lotY.set(ay);
+        fitsThere.set(landing(ghostBody.cells, ax, ay, geoSV.value.bounds, owner.value) === 'free');
+        scheduleOnRN(haptic.tick);
+      },
+      onDeactivate: (e) => {
+        'worklet';
+        if (!ghostBody || active.value === 0) return;
+        const b = geoSV.value.bounds;
+        const [ax, ay] = [lotX.value, lotY.value];
+        const stays = !e.canceled && ax >= b.x && ay >= b.y && ax < b.x + b.w && ay < b.y + b.h;
+        const [x, y] = stays ? [ax, ay] : [ghostBody.x, ghostBody.y];
+        to.set(lotKey(x, y));
+        artX.set(withSpring(x, SPRING.settle));
+        artY.set(withSpring(y, SPRING.settle));
+        carryLift.set(withSpring(0, SPRING.settle));
+        active.set(0);
+        scheduleOnRN(endCarry, x, y, stays);
+      },
+      onFinalize: () => {
+        'worklet';
+        // Let go (or moved) too early: the ring drains away.
+        if (ring.value < 1) ring.set(withTiming(0, { duration: 120 }));
+        if (active.value === 0) return;
+        // The ghost went away while it was held: forget where the finger had it.
+        active.set(0);
+        from.set(-1);
+        to.set(-1);
+        carryLift.set(0);
+      },
+    });
+
+    function endCarry(x: number, y: number, stays: boolean) {
+      if (!stays) haptic.warning();
+      else if (lotKey(x, y) !== ghostKey) onPlaceCarry?.({ x, y });
+    }
+
+    const tap = useTapGesture({
+      maxDistance: 10,
+      onBegin: (e) => {
+        'worklet';
+        ghostDownAt.set(onGhost(...toLocal(e.x, e.y)) ? Date.now() : 0);
+      },
+      onActivate: (e) => {
+        'worklet';
+        // The ring was showing: a hold let go early, which must not build.
+        if (isHold(ghostDownAt.value)) return;
         const [lx, ly] = toLocal(e.x, e.y);
         scheduleOnRN(resolveTap, lx, ly, top.value > 0.5, e.x, e.y);
       },
     });
 
     // Top view only: hold still on an object to pick it up, then drag. Moving
-    // before the hold lets the camera pan win instead (competing gestures).
+    // before the hold lets the camera pan win instead (competing gestures). Off while a
+    // building's ghost is up, which has its own, longer hold.
     const drag = usePanGesture({
-      enabled: view === 'top',
+      enabled: view === 'top' && ghostBody === null,
       activateAfterLongPress: 280,
       onActivate: (e) => {
         'worklet';
@@ -894,7 +1181,7 @@ export const CityMap = memo(
       },
     });
 
-    const gesture = useCompetingGestures(drag, tap, useSimultaneousGestures(pan, pinch));
+    const gesture = useCompetingGestures(hold, drag, tap, useSimultaneousGestures(pan, pinch));
 
     function beginDrag(lot: number) {
       const item = placed.find((p) => lotKey(p.x, p.y) === lot);
@@ -917,41 +1204,32 @@ export const CityMap = memo(
     // than the ground tile behind it. Check buildings front-to-back first.
     function resolveTap(lx: number, ly: number, topView: boolean, sx: number, sy: number) {
       const at = { x: sx, y: sy };
-      // The ghost is drawn over everything, so it's hit first (a path's is just its lots).
-      const ghost = placing && !isPathId(placing.itemId) ? placing : null;
+      // The ghost is drawn over everything, so it's hit first.
+      if (ghostBody && hitsGhost(geo, ghostBody, lx, ly, topView)) {
+        onTileTap({ x: ghostBody.x, y: ghostBody.y }, at);
+        return;
+      }
       if (topView) {
         const lot = topLot(geo, lx, ly);
-        if (ghost && [...ghost.build, ...ghost.missing].some((l) => lotKey(l.x, l.y) === lot)) {
-          onTileTap(ghost.at, at);
-          return;
-        }
         onTileTap(lot < 0 ? null : { x: keyX(lot), y: keyY(lot) }, at);
         return;
       }
       // The ground point under the tap.
-      const X = (lx / C + 2 * ly) / 2;
-      const Y = (2 * ly - lx / C) / 2;
+      const [X, Y] = isoToPlan(lx, ly);
       if (strips.length > 0) {
         const gx = Math.floor(X / TILE);
         const gy = Math.floor(Y / TILE);
         onGhostTap?.(strips.find((g) => inBounds(g.rect, gx, gy))?.side ?? null);
         return;
       }
-      /** Is the tap on this piece's walls, roof or ground? */
-      const onPiece = (itemId: ItemId, anchor: { x: number; y: number }, [dx, dy, w, d]: ArtPiece['rect']) => {
-        const x0 = (anchor.x + dx) * TILE;
-        const y0 = (anchor.y + dy) * TILE;
-        return hitsBox(X, Y, { x0, y0, x1: x0 + w * TILE, y1: y0 + d * TILE, height: getItemArt(itemId).height });
-      };
-      if (ghost && getItemArt(ghost.itemId).pieces.some((pc) => onPiece(ghost.itemId, ghost.at, pc.rect))) {
-        onTileTap(ghost.at, at);
-        return;
-      }
-      // Front to back over every piece.
+      // Front to back over every piece: is the tap inside its box (footprint × art height)?
       for (let i = objects.length - 1; i >= 0; i--) {
         const p = objects[i];
         if (isPathId(p.itemId)) continue;
-        if (onPiece(p.itemId, p, p.rect)) {
+        const [dx, dy, w, d] = p.rect;
+        const x0 = (p.x + dx) * TILE;
+        const y0 = (p.y + dy) * TILE;
+        if (hitsBox(X, Y, { x0, y0, x1: x0 + w * TILE, y1: y0 + d * TILE, height: getItemArt(p.itemId).height })) {
           onTileTap({ x: p.x, y: p.y }, at);
           return;
         }
@@ -992,8 +1270,9 @@ export const CityMap = memo(
     const selPath = selCells.length > 0 ? selCells.map(([x, y]) => diamond(x, y)).join('') : null;
     const selOutline = selCells.length > 0 ? outline(selCells) : null;
 
+    /** A path line's lots, in two colours (a building's ghost is a `GhostBlock`). */
     const placingPaths = useMemo(() => {
-      if (!placing) return [];
+      if (!placing || !isPathId(placing.itemId)) return [];
       const group = (lots: PlaceGhost['build'], color: string) => {
         const cells = lots.map(({ x, y }) => [x, y] as Cell);
         return { color, fill: cells.map(([x, y]) => diamond(x, y)).join(''), edge: outline(cells) };
@@ -1051,6 +1330,16 @@ export const CityMap = memo(
         bottom: size.h - coverBottom - 8,
       });
     });
+
+    /** Out of the way while the ghost is carried, back once React knows its new lot. */
+    const buttonsShown = useDerivedValue<number>(() => withTiming(carried(carry, ghostKey) ? 0 : 1, { duration: 120 }));
+    const ringTransform = useDerivedValue(() => [
+      { translateX: ringX.value },
+      { translateY: ringY.value },
+      // Full: a small swell as it fades.
+      { scale: 1 + 0.15 * (1 - ringShown.value) },
+    ]);
+    const ringOpacity = useDerivedValue(() => Math.min(1, ring.value * 8) * ringShown.value);
 
     // The lifted object follows the finger; the lot under it is outlined
     // green (free), blue (swap) or red (off the lawn).
@@ -1183,16 +1472,29 @@ export const CityMap = memo(
                         </Group>
                       )}
 
-                      {placing && !isPathId(placing.itemId) && (
-                        <Preview
-                          key={`${placing.itemId}-${placing.at.x}-${placing.at.y}`}
-                          itemId={placing.itemId}
-                          x={placing.at.x}
-                          y={placing.at.y}
-                          geo={geo}
-                          isoLayer={isoLayer}
-                          tokenLayer={tokenLayer}
-                        />
+                      {placing && ghostBody && (
+                        <>
+                          <Group transform={groundMorph}>
+                            <GhostBlock
+                              itemId={placing.itemId}
+                              x={ghostBody.x}
+                              y={ghostBody.y}
+                              fits={placing.missing.length === 0}
+                              pulse={pulse}
+                              carry={carry}
+                            />
+                          </Group>
+                          <Preview
+                            key={placing.itemId}
+                            itemId={placing.itemId}
+                            x={ghostBody.x}
+                            y={ghostBody.y}
+                            geo={geo}
+                            isoLayer={isoLayer}
+                            tokenLayer={tokenLayer}
+                            carry={carry}
+                          />
+                        </>
                       )}
 
                       {dragItem && (
@@ -1210,6 +1512,14 @@ export const CityMap = memo(
                     </Group>
                   </Group>
                 </Group>
+                {/* On the screen, not the map: the same size at any zoom, around the finger. */}
+                {ghostBody && (
+                  <Group transform={ringTransform} opacity={ringOpacity}>
+                    <Path path={RING} style="stroke" strokeWidth={9} color={colors.card} />
+                    <Path path={RING} style="stroke" strokeWidth={5} color={colors.primary.soft} />
+                    <Path path={RING} style="stroke" strokeWidth={5} strokeCap="round" color={colors.primary.DEFAULT} start={0} end={ring} />
+                  </Group>
+                )}
               </Canvas>
             )}
           </View>
@@ -1218,6 +1528,7 @@ export const CityMap = memo(
         {placing && ghostEdges && size.w > 0 && onPlaceRemove && onPlaceConfirm && (
           <PlaceButtons
             spot={placeSpot}
+            visible={buttonsShown}
             canBuild={placing.build.length > 0}
             confirmLabel={placing.confirmLabel}
             onRemove={onPlaceRemove}

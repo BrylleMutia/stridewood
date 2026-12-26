@@ -18,12 +18,15 @@ export const PLACE_BUTTONS = { w: 2 * SIZE + GAP, h: SIZE };
  */
 export function PlaceButtons({
   spot,
+  visible,
   canBuild,
   confirmLabel,
   onRemove,
   onConfirm,
 }: {
   spot: SharedValue<{ x: number; y: number }>;
+  /** 0 while the preview is carried around, else 1. */
+  visible: SharedValue<number>;
   canBuild: boolean;
   /** What the confirm button reads out ("Build Bakery here"). */
   confirmLabel: string;
@@ -37,7 +40,7 @@ export function PlaceButtons({
     shown.set(withSpring(1, SPRING.pop));
   }, [shown]);
   const style = useAnimatedStyle(() => ({
-    opacity: Math.min(1, shown.value),
+    opacity: Math.min(1, shown.value) * visible.value,
     transform: [{ translateX: spot.value.x }, { translateY: spot.value.y }, { scale: 0.9 + 0.1 * shown.value }],
   }));
 
