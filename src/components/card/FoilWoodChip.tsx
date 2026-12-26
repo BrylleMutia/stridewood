@@ -46,7 +46,7 @@ export const FoilWoodChip = memo(function FoilWoodChip({ wood, index, foilBeat, 
     transform: [{ scale: 0.9 + pop.value * 0.1 }],
   }));
   return (
-    // The card count's label already says "plus 20 Wood" (`revealA11yLabel`).
+    // The card's label already says "plus 20 Wood" (`CardLabel` in CardStack).
     <Animated.View style={[styles.corner, style]} pointerEvents="none" importantForAccessibility="no-hide-descendants">
       <View
         className="flex-row items-center bg-card rounded-full px-3.5 py-1.5"
