@@ -2,6 +2,7 @@ import { initialData } from '../state/gameLogic';
 import {
   adoptStreak,
   makeStreakCard,
+  rewardUp,
   shownWood,
   stopWood,
   streakCard,
@@ -87,6 +88,14 @@ describe('streakCard', () => {
     expect(streakCardDue(state(6, { showHaul: true }))).toBe(false);
     expect(streakCardDue(state(6, { cloud: 'connecting' }))).toBe(false);
     expect(streakCardDue(state(6, { cloud: 'offline' }))).toBe(true);
+  });
+
+  it('knows when any of the three popups is up', () => {
+    const closed = { streakShownDay: TODAY };
+    expect(rewardUp(state(6, closed))).toBe(false);
+    expect(rewardUp(state(6, { ...closed, showHaul: true }))).toBe(true);
+    expect(rewardUp(state(6, { ...closed, goalCelebratedDay: null }))).toBe(true);
+    expect(rewardUp(state(6))).toBe(true);
   });
 
   it('waits on a reward day until the server has paid', () => {
