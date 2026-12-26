@@ -43,7 +43,7 @@ tags:
 - tapOn:
     id: city-map
     retryTapIfNoChange: false
-- assertVisible: "Tap again to build"
+- assertVisible: "Tap again to build.*"
 - assertVisible: "0 of 256 lots built"
 - waitForAnimationToEnd:
     timeout: 3000
@@ -59,7 +59,7 @@ tags:
 - tapOn:
     id: city-map
     retryTapIfNoChange: false
-- assertVisible: "Tap again to build"
+- assertVisible: "Tap again to build.*"
 # The map zoomed in around that point: the same tap builds, and Undo takes it back.
 # Its message closes after 4 s.
 - tapOn:
@@ -87,7 +87,7 @@ tags:
 - tapOn:
     id: city-map
     retryTapIfNoChange: false
-- assertVisible: "Tap again to build"
+- assertVisible: "Tap again to build.*"
 # The confirm button builds it too.
 - tapOn:
     id: place-confirm
@@ -121,7 +121,7 @@ tags:
 # second tap too (one tile; no zoom).
 - runFlow:
     when:
-      visible: "Tap again (to build|for one tile.*)"
+      visible: "Tap again (to build|for one tile).*"
     commands:
       - tapOn:
           id: city-map
