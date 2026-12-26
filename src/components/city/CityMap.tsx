@@ -28,8 +28,6 @@ import { cellsOf, getItem, type Cell } from '../../data/items';
 import { RARITY_COLOR } from '../../data/rarity';
 import type { ItemId } from '../../data/sets/types';
 import { haptic } from '../../lib/haptics';
-import { depthOrder } from '../../logic/depthOrder';
-import { FOREST_GAP, floorPath, forestTrees } from '../../logic/cityForest';
 import { cityView, FRONT_ROOM, isoToPlan, keyX, keyY, lotKey, TILE, type CityView } from '../../logic/cityGeometry';
 import {
   buttonSpot,
@@ -53,12 +51,12 @@ import {
 } from '../../state/gameLogic';
 import { REDUCE_MOTION, SPRING } from '../../theme/motion';
 import { colors } from '../../theme/tokens';
-import { project, shade, type Shape } from '../items/iso';
+import { project, type Shape } from '../items/iso';
 import { ItemArt, itemMapArt } from '../items/ItemArt';
 import { getItemArt, type ArtPiece } from '../items/itemShapes';
 import { getPathShapes, isPathId } from '../items/pathShapes';
-import { forestSheet, forestStamps } from './forestSheet';
 import { PLACE_BUTTONS, PlaceButtons } from './PlaceButtons';
+import { buildGround, CLEARING, diamond, GRASS_A, GRASS_B, townForest, townObjects } from './townScene';
 
 const C = 0.8660254;
 const MIN_ZOOM = 0.7;
@@ -70,9 +68,6 @@ const CLOSE_ENOUGH = 0.75;
 // and are already calm (damping ratio ~0.86-0.9). Everything else is theme/motion.
 const CAMERA_SPRING = { stiffness: 220, damping: 24, mass: 0.8 } as const;
 const VIEW_SPRING = { stiffness: 150, damping: 20, mass: 0.9 } as const;
-
-const GRASS_A = '#A3DC86';
-const GRASS_B = '#96D479';
 
 /**
  * Top-down view. The iso projection is the plan squashed to half height, so
@@ -185,14 +180,6 @@ interface Fit {
   oy: number;
 }
 
-/** The forest floor, outermost first: [lots past the lawn, colour]. */
-const FOREST_FLOOR = [
-  [17, shade(colors.mint.DEFAULT, 0.36)],
-  [11, shade(colors.mint.DEFAULT, 0.16)],
-] as const;
-/** The clearing between the trees and the lawn: the panel's own colour. */
-const CLEARING = colors.mint.soft;
-
 /** The ghost's item, faded as one piece: a group's own opacity would fade each wall and show the ones behind. */
 const SEE_THROUGH = Skia.Paint();
 SEE_THROUGH.setAlphaf(0.6);
@@ -272,16 +259,6 @@ const fmt = (v: number) => Math.round(v * 1000) / 1000;
 /** A 1×1 piece (path tiles). */
 const UNIT_RECT: ArtPiece['rect'] = [0, 0, 1, 1];
 
-function diamond(x: number, y: number): string {
-  const p = [
-    project(x * TILE, y * TILE, 0),
-    project((x + 1) * TILE, y * TILE, 0),
-    project((x + 1) * TILE, (y + 1) * TILE, 0),
-    project(x * TILE, (y + 1) * TILE, 0),
-  ];
-  return `M${fmt(p[0][0])} ${fmt(p[0][1])} L${fmt(p[1][0])} ${fmt(p[1][1])} L${fmt(p[2][0])} ${fmt(p[2][1])} L${fmt(p[3][0])} ${fmt(p[3][1])} Z `;
-}
-
 /** Moves a drawing from lot (0, 0) to this one. */
 const lotOffset = (x: number, y: number) => {
   const [ox, oy] = project(x * TILE, y * TILE, 0);
@@ -338,20 +315,6 @@ function tokenPath(itemId: ItemId): SkPath {
   }
   tokenPaths.set(itemId, path!);
   return path!;
-}
-
-/** The lots of a piece of land as two checker colours. */
-function buildGround(lawn: Bounds) {
-  let a = '';
-  let b = '';
-  for (let x = lawn.x; x < lawn.x + lawn.w; x++) {
-    for (let y = lawn.y; y < lawn.y + lawn.h; y++) {
-      // Same checker on every lot, negative ones too ((-1 + 0) % 2 is -1 in JS).
-      if (Math.abs(x + y) % 2 === 0) a += diamond(x, y);
-      else b += diamond(x, y);
-    }
-  }
-  return { a, b };
 }
 
 /** The four edges of a rectangle of lots on the ground. */
@@ -661,15 +624,7 @@ export const CityMap = memo(
     );
     // The town is a clearing: pines all around the lawn, off the strips on sale. One still
     // layer under everything, so it costs nothing until the camera moves.
-    const forest = useMemo(() => {
-      const cleared = [bounds, ...strips.map((g) => g.rect)];
-      return {
-        floor: FOREST_FLOOR.map(([lots, color]) => ({ color, path: floorPath(bounds, lots) })),
-        clearing: cleared.map((r) => floorPath(r, FOREST_GAP - 0.4)).join(' '),
-        ...forestStamps(forestTrees(cleared)),
-        sheet: forestSheet(),
-      };
-    }, [bounds, strips]);
+    const forest = useMemo(() => townForest([bounds, ...strips.map((g) => g.rect)]), [bounds, strips]);
     /** What the zoom-1 view frames: the lawn, plus the ghost strips in expand mode. */
     const frameGeo = useMemo(
       () => (strips.length > 0 ? cityView(union([bounds, ...strips.map((g) => g.rect)])) : geo),
@@ -1239,28 +1194,8 @@ export const CityMap = memo(
       onTileTap(inBounds(bounds, gx, gy) ? { x: gx, y: gy } : null, at);
     }
 
-    // Back-to-front, with each path tile shaped by its walkable neighbours.
     // Paths are flat, so they ride the ground morph; everything else fades to tokens.
-    const { paths, objects } = useMemo(() => {
-      const city = { city: placed };
-      const sorted = [...placed].sort((p, q) => p.x + p.y - (q.x + q.y) || p.x - q.x);
-      return {
-        paths: sorted
-          .flatMap((p) =>
-            isPathId(p.itemId) ? [{ ...p, shapes: getPathShapes(p.itemId, pathMask(city, p.x, p.y)) }] : [],
-          ),
-        // Big and L-shaped objects break the x + y order: sort their pieces.
-        objects: (() => {
-          const pieces = placed
-            .filter((p) => !isPathId(p.itemId))
-            .flatMap((p) => getItemArt(p.itemId).pieces.map((pc, i) => ({ ...p, piece: i, rect: pc.rect, shapes: pc.shapes })));
-          const order = depthOrder(
-            pieces.map((p) => ({ x: p.x + p.rect[0], y: p.y + p.rect[1], w: p.rect[2], d: p.rect[3] })),
-          );
-          return order.map((i) => pieces[i]);
-        })(),
-      };
-    }, [placed]);
+    const { paths, objects } = useMemo(() => townObjects(placed), [placed]);
     // The selection covers every lot of the object anchored there (or just the lot).
     const selCells = useMemo((): Cell[] => {
       if (!selected) return [];
