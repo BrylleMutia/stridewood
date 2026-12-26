@@ -1,6 +1,6 @@
 import { Canvas, Group, Path, Skia } from '@shopify/react-native-skia';
 import React, { useEffect, useRef } from 'react';
-import { Modal, StyleSheet, View } from 'react-native';
+import { Modal, ScrollView, StyleSheet, View } from 'react-native';
 import Animated, {
   Easing,
   useAnimatedReaction,
@@ -18,7 +18,7 @@ import { useShallow } from 'zustand/react/shallow';
 import { pickCheer } from '../../data/cheers';
 import { haptic } from '../../lib/haptics';
 import { sound } from '../../lib/sound';
-import { goalCelebrationDue, streak } from '../../state/gameLogic';
+import { goalCelebrationDue, streak, streakLine } from '../../state/gameLogic';
 import { useGameStore } from '../../state/useGameStore';
 import { REDUCE_MOTION, SPRING } from '../../theme/motion';
 import { colors } from '../../theme/tokens';
@@ -77,7 +77,7 @@ export function GoalReachedModal() {
   return (
     <Modal visible={visible} transparent animationType="fade" statusBarTranslucent onRequestClose={markGoalCelebrated}>
       <Animated.View style={[StyleSheet.absoluteFill, { backgroundColor: colors.scrim }, scrimStyle]} />
-      <View className="flex-1 items-center justify-center" style={{ paddingHorizontal: REWARD_CARD.screenPad }}>
+      <View className="flex-1 items-center justify-center py-10" style={{ paddingHorizontal: REWARD_CARD.screenPad }}>
         {visible && <GoalCard scrim={scrim} onClose={markGoalCelebrated} />}
       </View>
     </Modal>
@@ -168,9 +168,13 @@ function GoalCard({ scrim, onClose }: { scrim: SharedValue<number>; onClose: () 
     // Android still taps a view at opacity 0: a stray tap would close the popup before it was seen.
     <Animated.View
       pointerEvents={entered ? 'auto' : 'none'}
-      style={[{ width: '100%', maxWidth: REWARD_CARD.maxWidth }, cardStyle]}
+      style={[{ width: '100%', maxWidth: REWARD_CARD.maxWidth, maxHeight: '100%' }, cardStyle]}
     >
-      <Card className="items-center px-6 pb-6" style={{ paddingTop: REWARD_CARD.padTop }} testID="goal-reached">
+      <Card
+        className="items-center px-6 pb-6"
+        style={{ paddingTop: REWARD_CARD.padTop, maxHeight: '100%' }}
+        testID="goal-reached"
+      >
         <CardForest rise={forest} drawn={forestDrawn} />
         <View style={{ width: REWARD_CARD.headerW, height: REWARD_CARD.headerH }} className="items-center justify-center">
           {!reduceMotion && (
@@ -192,26 +196,32 @@ function GoalCard({ scrim, onClose }: { scrim: SharedValue<number>; onClose: () 
           </GoalRing>
         </View>
 
-        <AppText weight="heavy" className="text-2xl text-center" accessibilityRole="header">
-          Daily goal reached!
-        </AppText>
-        <AppText tone="soft" className="text-base text-center mt-1">
-          <AppText weight="strong" className="text-base">
-            {formatNumber(shown.steps)} steps
-          </AppText>{' '}
-          today.
-        </AppText>
-        <AppText tone="soft" className="text-sm text-center mt-4">
-          The beavers got enough wood for building!
-        </AppText>
-        {shown.streak > 1 && (
-          <View className="flex-row items-center mt-4 bg-accent-soft rounded-chip px-4 py-2">
-            <Feather name="zap" size={16} color={colors.accent.DEFAULT} />
-            <AppText weight="strong" className="text-sm ml-2">
-              {shown.streak}-day streak, keep it going
-            </AppText>
-          </View>
-        )}
+        {/* Scrolls only when large text makes the card taller than the screen: the button always stays in view. */}
+        <ScrollView
+          style={{ alignSelf: 'stretch', flexGrow: 0, flexShrink: 1 }}
+          contentContainerStyle={{ alignItems: 'center' }}
+        >
+          <AppText weight="heavy" className="text-2xl text-center" accessible accessibilityRole="header">
+            Daily goal reached!
+          </AppText>
+          <AppText tone="soft" className="text-base text-center mt-1" accessible>
+            <AppText weight="strong" className="text-base">
+              {formatNumber(shown.steps)} steps
+            </AppText>{' '}
+            today.
+          </AppText>
+          <AppText tone="soft" className="text-sm text-center mt-4" accessible>
+            The beavers got enough wood for building!
+          </AppText>
+          {shown.streak > 0 && (
+            <View className="flex-row items-center mt-4 bg-accent-soft rounded-chip px-4 py-2" accessible>
+              <Feather name="zap" size={16} color={colors.accent.DEFAULT} />
+              <AppText weight="strong" className="text-sm ml-2 shrink">
+                {streakLine(shown.streak)}
+              </AppText>
+            </View>
+          )}
+        </ScrollView>
 
         <PillButton label={cheer} onPress={close} testID="goal-reached-close" style={{ alignSelf: 'stretch', marginTop: 20 }} />
       </Card>
