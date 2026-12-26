@@ -496,7 +496,7 @@ The visual language follows a travel-app reference: **mint background, white rou
 - **`ui-catalogue` is a mood board, not a source** (decided 2026-11-30): it mirrors other people's work, so nothing from it (images, videos, code) enters this repo. Notes on how a design behaves, credited to its creator, are fine. See §2 "Design references".
 - **Server-authoritative** game state with **anonymous** Supabase accounts (no login screen yet).
 - **Git workflow** (decided 2026-11-30): **one GitHub issue = one branch = one PR.**
-  - `gh-issue`: turns requests into small, self-contained issues (templates in `.github/ISSUE_TEMPLATE/`; ask before creating them) and works an issue end to end: read it and earlier PRs → plan small tasks → post the approved plan as an issue comment → branch → build → code checks → PR with `Closes #n` → note what to test in the open batch (§7 "Batch testing"). Work each issue in a fresh session; the issue and its plan comment carry the context.
+  - `gh-issue`: turns requests into small, self-contained issues (templates in `.github/ISSUE_TEMPLATE/`; ask before creating them) and works an issue end to end: read it and earlier PRs → plan small tasks → post the approved plan as an issue comment → branch → build → code checks → preview in the chat (§7) → PR with `Closes #n` → note what to test in the open batch (§7 "Batch testing"). Work each issue in a fresh session; the issue and its plan comment carry the context.
   - `gh-branch`: before changing anything, decide whether the request needs its own branch (one per feature, adjustment or fix group, named `feat/<issue>-topic`) and **ask before creating it**.
   - `gh-pull`: when the user asks to merge or open a PR, make modular commits (one per change), push the branch and open a PR against `main`. The user reviews it (ideally `/code-review` in a fresh session) and merges by hand. Never merge, never push to `main`, never force-push.
   - The skills live in `~/.claude/skills/` (Claude Code) and `~/.agents/skills/` (Codex); keep both copies identical.
@@ -520,11 +520,21 @@ The visual language follows a travel-app reference: **mint background, white rou
 
 ## 7. Testing policy
 
-**Every PR gets the code checks; everything on the emulator or a phone waits for a batch test** (decided 2026-12-24).
+**Every PR gets the code checks and a preview; all other testing on the emulator or a phone waits for a batch test** (decided 2026-12-24, preview added 2026-12-26).
+
+### Preview after every change
+The owner wants to see each change before merging it, UI/UX above all. Show it in the chat when the change is finished, without being asked.
+1. **Visible changes:** emulator screenshots of each state the change affects, before and after when something existing changed. When text or layout changed, also a 360 × 640 dp phone (`adb shell wm size 1080x1920`, `wm density 480`) and font size 1.3. Reopen the app after changing the font size: Android restarts the screen, which closes popups.
+2. **Animations and gestures:** a short recording (`adb shell screenrecord`) or a few frames; one picture can't show them.
+3. **Changes nobody can see** (server, tests, docs): the result in a line or two, for example before and after. No emulator.
+4. **Getting there:** the setup screen (`shared/setup.yaml`, below) in a temporary flow, or by hand. Only open what the change touches; this is not a test run. A value that is hard to reach may be set in the code for a moment, but say so.
+5. **Look at the pictures before sending them.** The PR's **Tests** section says what was seen.
+6. **Put everything back:** temporary code and flows, screen size, density, font size, and the servers and emulator you started ("Always check the running servers" below). When another session uses the emulator, wait and say so.
+7. **A preview is not a test:** the batch comment (below) is still needed, with what the preview showed ticked.
 
 ### Batch testing
 1. **In every PR:** `npm run typecheck`, `npm run lint` and `npm test` (add/extend a unit test in the matching `*.test.ts` for logic changes). They take under a minute, and CI blocks the merge without them.
-2. **Not run per issue:** Maestro flows, screenshots and checks by hand, unless the user asks. The PR's **Tests** section says "in the batch test" and links the comment from step 3.
+2. **Not run per issue:** Maestro test flows and checks by hand, unless the user asks. The preview above is the only exception. The PR's **Tests** section says "in the batch test" and links the comment from step 3.
 3. **Write it down when the PR opens:** one comment on the open GitHub issue titled "Batch test N" (none open: create the next one, with the text of the last). It names the issue and PR, the flows (`npm run e2e:changed -- -DryRun` on the branch picks them: after the merge there's no diff left to pick from; narrow a full-suite pick and say why), the checks by hand with what should happen, and what is risky. One comment per issue, never edits to someone else's: sessions work in parallel.
 4. **Database changes don't wait.** A migration reaches the live database at once, so test its functions before and right after applying it (§5 "Changing the DB").
 5. **Only the user starts the batch** ("start the batch test"). Then: read every comment, skip PRs that aren't merged yet, run each flow once on an up-to-date `main` with the estimate first, do the checks by hand, and post the results as a comment. A failure becomes a bug issue that names the likely PR (ask before creating it, as always). Close the batch once everything in it passed or has its own issue.

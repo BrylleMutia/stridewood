@@ -1,6 +1,6 @@
 ---
 name: verify-stridewood
-description: Run Stridewood on the Android emulator and prove a change works the way a player would see it (Maestro flows, screenshots, logcat). Use when asked to run, launch, screenshot or verify the app, to check a UI/animation change in the real app, or to start the batch test. Not part of opening a PR. Points to the existing e2e scripts; it doesn't replace them.
+description: Run Stridewood on the Android emulator and prove a change works the way a player would see it (Maestro flows, screenshots, logcat). Use when asked to run, launch, screenshot or verify the app, to check a UI/animation change in the real app, to show the preview of a finished change, or to start the batch test. Points to the existing e2e scripts; it doesn't replace them.
 ---
 
 # Verify Stridewood
@@ -9,7 +9,7 @@ A pointer, not a second copy. The recipe lives in `AGENTS.md` §7 (policy, timin
 
 ## 1. Pick the narrowest check
 
-Emulator checks run in batches, when the user starts one (AGENTS.md §7 "Batch testing"): per issue, only write down what to test. For a batch, take the flows from the comments on the open "Batch test N" issue instead of `-Changed`.
+Emulator checks run in batches, when the user starts one (AGENTS.md §7 "Batch testing"): per issue, only show a preview of the finished change (§7 "Preview after every change") and write down what to test. For a batch, take the flows from the comments on the open "Batch test N" issue instead of `-Changed`.
 
 1. Always: `npm run typecheck` and `npm run lint`. Logic changes: `npm test` too.
 2. UI or animation change: dry-run first, then run what it picked.
