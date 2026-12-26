@@ -20,10 +20,12 @@ import { ConnectionChip } from '../../components/ui/ConnectionChip';
 import { NotificationBell } from '../../components/ui/NotificationBell';
 import { Screen } from '../../components/ui/Screen';
 import { Tap } from '../../components/ui/Tap';
+import { WalletSpot } from '../../components/ui/WalletSpot';
 import { useFitsBeside } from '../../components/ui/useFitsBeside';
 import { SET_LISTINGS, type SetListing } from '../../data/sets';
 import { openStepSettings } from '../../lib/healthSteps';
 import { walkEstimates } from '../../logic/estimates';
+import { shownWood } from '../../logic/streakRewards';
 import { recentDays, streak } from '../../state/gameLogic';
 import { unreadCount } from '../../state/notifications';
 import { useScreenStore } from '../../state/useScreenStore';
@@ -46,6 +48,7 @@ export default function HomeScreen() {
       streakInfo: st.streakInfo,
       goal: st.goal,
       balance: st.balance,
+      wallet: shownWood(st),
       displayName: st.displayName,
       avatarId: st.avatarId,
       sensor: st.sensor,
@@ -103,14 +106,16 @@ export default function HomeScreen() {
         <View className="flex-1 ml-3">{greetingBeside && greeting}</View>
         {/* Wallet: the balance lives in the top bar, like the Shop's header; the bag shows a pack is affordable. */}
         <View className="ml-3">
-          <WoodPill
-            balance={s.balance}
-            compact
-            canBuy={canBuy}
-            onPress={toShop}
-            testID="home-wallet"
-            accessibilityLabel={`${formatNumber(s.balance)} Wood${canBuy ? ', enough for a pack' : ''}. Open the shop`}
-          />
+          <WalletSpot compact canBuy={canBuy}>
+            <WoodPill
+              balance={s.wallet}
+              compact
+              canBuy={canBuy}
+              onPress={toShop}
+              testID="home-wallet"
+              accessibilityLabel={`${formatNumber(s.wallet)} Wood${canBuy ? ', enough for a pack' : ''}. Open the shop`}
+            />
+          </WalletSpot>
         </View>
         <View className="ml-2.5">
           <NotificationBell
