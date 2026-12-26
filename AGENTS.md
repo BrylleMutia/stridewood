@@ -532,7 +532,7 @@ The visual language follows a travel-app reference: **mint background, white rou
    - **Changed:** `npm run e2e:changed` maps the branch's changed files (`git diff origin/main...HEAD` + uncommitted + untracked) to flow tags through `scripts/e2e/flow-map.psd1`. It prints each file's rule and each chosen flow's reasons; e.g. `PackSession.tsx` alone → `03` + `09`, ~5 min. Its `-DryRun` is the default way to pick what a PR's batch comment lists.
    - **Smoke:** `npm run e2e:smoke` (`-Smoke` = `-Tags smoke`, flows `00`–`04`), ~6 min (calculated from the table below), for shared code or a quick sanity check. `-Tags pack,city` runs every flow with any of those tags.
    - When a `motion` flow (`03`, `12`) is picked, the runner prints a hint: after an animation change, run those again with `-FullMotion`.
-2. **Full `npm run e2e` only** (~26 min) for potentially app-breaking changes (navigation/routing, store shape or persistence, root layout, dependency/config changes, gesture-zone changes on the pack) — **or when the user asks.** `-Changed` picks the full suite by itself when such files changed (`ALL` rules in `flow-map.psd1`).
+2. **Full `npm run e2e` only** (~27 min) for potentially app-breaking changes (navigation/routing, store shape or persistence, root layout, dependency/config changes, gesture-zone changes on the pack) — **or when the user asks.** `-Changed` picks the full suite by itself when such files changed (`ALL` rules in `flow-map.psd1`).
 
 If the user says stop, stop the run immediately and make sure no Maestro/runner processes are left.
 
@@ -551,7 +551,7 @@ Measured on the `Pixel_10_Pro` emulator, Maestro 2.12.1, with `run.ps1`'s defaul
 |---|---|---|
 | `00-reset` | 40 s ¹ | 34–63 s (130 s with a cold start) ¹ |
 | `11-notifications` | 50 s ¹ | 108 s (resets first) |
-| `01-tabs` | 50 s | 45 s ¹ |
+| `01-tabs` | 67 s ² | — |
 | `12-pull-to-refresh` | 45 s ¹ | 50 s ¹ |
 | `02-steps` | 18 s ¹ | 83 s (resets first) ¹ |
 | `03-buy-and-open` | 87 s | 96 s |
@@ -567,9 +567,11 @@ Measured on the `Pixel_10_Pro` emulator, Maestro 2.12.1, with `run.ps1`'s defaul
 | `07-onboarding` | 205 s | 192 s ¹ |
 | `14-city-expand` | 59 s | 66 s |
 | `17-delete-account` | 90 s | 96 s |
-| **full suite** (`npm run e2e`, 18 flows) | **~26 min**, calculated: the times above plus the setup | |
+| **full suite** (`npm run e2e`, 18 flows) | **~27 min**, calculated: the times above plus the setup | |
 
 ¹ Not measured on 2026-12-24: the older time, from before that day. `08` has no passing run alone yet; the runner uses 68 s for it. The full suite was last measured on 2026-12-09, with 16 flows: 24 min 18 s.
+
+² Measured on 2026-12-25 (batch test 3, #310); 70 s in the batch test before it. No run alone since it got slower: the runner uses 67 s for that too.
 
 ### E2E setup (Android emulator + Expo Go + Maestro)
 - Emulator: Android Studio AVD `Pixel_10_Pro` (Android 17). Fallback `loro-verification-api35` only if something is incompatible — say so when you switch.

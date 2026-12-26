@@ -40,7 +40,7 @@ Pick the smallest tier that proves the change; the full suite is for app-breakin
 | One flow | `-Flow <flow>` (or a list) | 20 s–3.5 min + ~70 s setup | You know which screen changed |
 | Changed | `npm run e2e:changed` | depends on the change, e.g. ~5 min for the pack flows | Picks a PR's flows (`-DryRun`) for the batch test (AGENTS.md §7) |
 | Smoke | `npm run e2e:smoke` | ~6 min (calculated) | Shared code (UI kit, runner, a migration) or a quick sanity check |
-| Full | `npm run e2e` | ~26 min (calculated) | Navigation, store/persistence, root layout, dependencies or config; `-Changed` picks it by itself for those |
+| Full | `npm run e2e` | ~27 min (calculated) | Navigation, store/persistence, root layout, dependencies or config; `-Changed` picks it by itself for those |
 
 **`-Changed`** collects the files this branch changed since it left `origin/main` (`git diff origin/main...HEAD`), plus uncommitted and untracked files (`-Base <ref>` compares with another ref). It maps each one to flow tags through [`scripts/e2e/flow-map.psd1`](../scripts/e2e/flow-map.psd1), then prints every file with the rule it matched, and every chosen flow with the files that chose it:
 - The first rule whose glob matches wins (`**` crosses folders, `*` doesn't, `{a,b}` is either).
@@ -96,7 +96,7 @@ Measured on 2026-12-24 with reduced motion, after #248 (batch test 1, #243); the
 |---|---|---|
 | `00-reset` | 40 s ¹ | 34–63 s (130 s with a cold start) ¹ |
 | `11-notifications` | 50 s ¹ | 108 s (resets first) |
-| `01-tabs` | 50 s | 45 s ¹ |
+| `01-tabs` | 67 s ² | — |
 | `12-pull-to-refresh` | 45 s ¹ | 50 s ¹ |
 | `02-steps` | 18 s ¹ | 83 s (resets first) ¹ |
 | `03-buy-and-open` | 87 s | 96 s |
@@ -112,9 +112,11 @@ Measured on 2026-12-24 with reduced motion, after #248 (batch test 1, #243); the
 | `07-onboarding` | 205 s | 192 s ¹ |
 | `14-city-expand` | 59 s | 66 s |
 | `17-delete-account` | 90 s | 96 s |
-| **full suite** (`npm run e2e`, 18 flows) | **~26 min**, calculated: the times above plus the setup | |
+| **full suite** (`npm run e2e`, 18 flows) | **~27 min**, calculated: the times above plus the setup | |
 
 ¹ Not measured on 2026-12-24: the older time, from before that day. `08` has no passing run alone yet; the runner uses 68 s for it. The full suite was last measured on 2026-12-09, with 16 flows: 24 min 18 s.
+
+² Measured on 2026-12-25 (batch test 3, #310); 70 s in the batch test before it. No run alone since it got slower: the runner uses 67 s for that too.
 
 ## The flows (`e2e/flows/`)
 
@@ -164,6 +166,8 @@ Tags in each flow's header group them by area: `home`, `shop`, `pack`, `city`, `
 - A `formSheet` (the cities sheet, notification settings) doesn't hide the screen under it from Maestro: a check on something of that screen passes while the sheet is still open. Prove a sheet closed by waiting until one of **its own** elements is gone (`extendedWaitUntil: notVisible: { id: cities-close }`).
 - A `formSheet` can sit at its full-height detent (the keyboard leaves it there in some runs, or a drag does), and there its header (✕) is under the toasts, which are pinned to the top of the screen. A toast up at that moment takes the tap (#103), so a sheet that toasts and stays open must either wait to show it until it closes (`10-cities` drags its sheet to full height to keep that covered) or have no full-height detent, like the Reminders sheet (#110; `11-notifications` tries to drag it up, toasts and closes it with one tap).
 - Target controls by `testID`. On Android it becomes the view id, so `tapOn: { id: buy-pack }`. Add a `testID` to the control first (`Tap`, `PillButton`, `IconButton` and the others accept one).
+- Give a `scrollUntilVisible` that leads to a tap or a screenshot `centerElement: true` (#310). Without it, it stops as soon as a few pixels show, and the tap lands on the screen's edge; `visibilityPercentage` doesn't help, because Android reports only the visible part of an element, which then counts as 100%. Something at the very start or end of a page can't be centred (Maestro tries five more swipes, then goes on): leave `centerElement` out there and add one `scroll` (down) or `swipe: { direction: DOWN }` (up) instead. At the top this is needed, because a button under the status bar counts as visible too.
+- Check typed text in the field itself before sending it: the first letters can get lost while the keyboard opens, even when the field already has focus (#310). Put `eraseText`, `inputText` and an `extendedWaitUntil` on the field's `id` and full `text` in a `retry` (`10-cities`).
 - Add `retryTapIfNoChange: false` to any tap that changes game state. Otherwise Maestro may tap again when it thinks nothing happened, and you buy two packs.
 - Give every `waitForAnimationToEnd` a `timeout:` (3000 ms here). Without one it waits ~15 s on any screen that keeps animating. It returns as soon as the screen is still, so a longer timeout costs nothing on calm screens.
 - Taps and swipes on screens that keep animating (tab bar, the pack, the cards, the Shop rows) get `waitToSettleTimeoutMs: 1500`. Maestro 2.12.1 applies it to the wait before the tap ("Tap aimed via settled hierarchy") as well as the one after.
