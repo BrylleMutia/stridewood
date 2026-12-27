@@ -152,6 +152,7 @@ Reuse the kit (`src/components/ui/`) before making anything new; new shared UI g
 | Destructive confirm | `DeleteButton` | Confirms in place |
 | A label on artwork | `GlowTag` | `new` orange, `completed` green, `foil-complete` `sky` with ink text and the four-point star (foil's mark everywhere), Legendary meter tags gold. One badge per set: `foil-complete` replaces `completed` |
 | Feedback | `toast()` | `<Toaster />` is mounted once in the root layout |
+| The picked item, over the city map | `DetailCard` (`components/city/`) | Built like a Shop card, lying down: the picture side is filled with the rarity's `main` at 40%, to the card's edge. Above it on the right float the count (`mint`) and the actions (icon and word on `accent.soft`), both with a white edge, or the mint one is lost against the forest. Only the colour shows the rarity, so the screen-reader label says it |
 | Tooltip / menu | `Popover` | Above its trigger, caret on the trigger's centre |
 
 **Chips and pills keep labels on one line** (`numberOfLines={1}`): Android can measure a label a hair narrower
