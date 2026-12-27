@@ -1,0 +1,45 @@
+import { Children, isValidElement, type ReactElement, type ReactNode } from 'react';
+
+import { getItem } from '../../data/items';
+import { DetailCard } from './DetailCard';
+
+// They load Skia's and Reanimated's native side, which Jest doesn't have. Only the props they're given matter here.
+jest.mock('@shopify/react-native-skia', () => ({ Canvas: () => null }));
+jest.mock('../items/ItemArt', () => ({ ItemArt: () => null }));
+jest.mock('../ui/Tap', () => ({ Tap: () => null }));
+jest.mock('../ui/kit', () => ({ Card: () => null }));
+
+type Props = { children?: ReactNode; testID?: string; accessibilityLabel?: string; pointerEvents?: string };
+type El = ReactElement<Props>;
+
+const childrenOf = (el: El) => Children.toArray(el.props.children).filter((c): c is El => isValidElement(c));
+const all = (el: El): El[] => [el, ...childrenOf(el).flatMap(all)];
+
+const card = (id: Parameters<typeof getItem>[0], left?: number) =>
+  DetailCard({
+    item: getItem(id)!,
+    left,
+    onPutDown: () => {},
+    actions: [{ icon: 'refresh-cw', label: 'Recycle', onPress: () => {}, testID: 'city-recycle' }],
+  }) as El;
+const labels = (el: El) => all(el).map((e) => e.props.accessibilityLabel).filter(Boolean);
+const count = (el: El) => all(el).find((e) => e.props.testID === 'city-left')?.props.accessibilityLabel;
+
+it('says the rarity, which only the colour shows', () => {
+  expect(labels(card('ferris-wheel', 1))).toContainEqual(expect.stringMatching(/^Ferris Wheel, legendary\. /));
+});
+
+it('says what the number counts', () => {
+  expect(count(card('bakery', 2))).toBe('2 left to place');
+  expect(count(card('cobblestone-street', 20))).toBe('20 tiles left to place');
+  expect(count(card('cobblestone-street', 1))).toBe('1 tile left to place');
+});
+
+it('has no count for an item that stands on the map', () => {
+  expect(count(card('bakery'))).toBeUndefined();
+});
+
+it('leaves the map beside the count and the actions touchable', () => {
+  const root = card('bakery', 2);
+  expect([root, childrenOf(root)[0]].map((e) => e.props.pointerEvents)).toEqual(['box-none', 'box-none']);
+});
