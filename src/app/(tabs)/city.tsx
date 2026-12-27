@@ -7,6 +7,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useShallow } from 'zustand/react/shallow';
 
 import { CityMap, type CityMapHandle, type MapPoint, type PlaceGhost } from '../../components/city/CityMap';
+import { DetailCard, type CardAction } from '../../components/city/DetailCard';
 import { ExpandConfirm } from '../../components/city/ExpandConfirm';
 import { FootprintShape } from '../../components/city/FootprintShape';
 import { ItemArt } from '../../components/items/ItemArt';
@@ -17,7 +18,7 @@ import { Tap } from '../../components/ui/Tap';
 import { WalletSpot } from '../../components/ui/WalletSpot';
 import { dismissToast, toast } from '../../components/ui/toast';
 import { ALL_ITEMS, footprintLabel } from '../../data/items';
-import { RARITY_COLOR, RARITY_LABEL } from '../../data/rarity';
+import { RARITY_COLOR } from '../../data/rarity';
 import type { ItemDef, ItemId } from '../../data/sets/types';
 import { haptic } from '../../lib/haptics';
 import { sound } from '../../lib/sound';
@@ -60,6 +61,11 @@ const ITEMS: Record<ItemId, ItemDef> = Object.fromEntries(ALL_ITEMS.map((i) => [
 const RARITY_RANK: Record<ItemDef['rarity'], number> = { common: 0, uncommon: 1, rare: 2, epic: 3, legendary: 4 };
 /** One inventory tile (58 art + padding + border) plus the gap after it. */
 const INVENTORY_STRIDE = 76;
+/** The round buttons down the map's right side. Recenter: 12 inset + 3 zoom buttons × 48 + 2 dividers, then a 10 gap. */
+const RECENTER_TOP = 12 + 3 * 48 + 2 + 10;
+const EXPAND_TOP = RECENTER_TOP + 48 + 10;
+/** The detail card with its count and actions, at the normal text size. */
+const DETAIL_HEIGHT = 130;
 /** How long the Wood pill stays after buying land, so the balance is seen counting down. */
 const WOOD_AFTER_BUY_MS = 1600;
 
@@ -155,6 +161,7 @@ export default function CityScreen() {
   const hint = placing && sel?.kind === 'item' ? ghostHint(kindOf(sel.itemId), placing, !!sel.end) : null;
   /** The detail card's height: the ghost's buttons stay above it. */
   const [cardHeight, setCardHeight] = useState(0);
+  const [mapHeight, setMapHeight] = useState(0);
   /**
    * Expand mode: buying a strip of land (`picked`: the side chosen so far). It
    * belongs to the lawn it was opened on: once that lawn changes (bought here,
@@ -469,7 +476,25 @@ export default function CityScreen() {
 
   const focusItem: ItemDef | undefined =
     sel?.kind === 'item' ? ITEMS[sel.itemId] : tileBuilding ? ITEMS[tileBuilding.itemId] : undefined;
-  const moving = sel?.kind === 'moving';
+
+  // From the map's height, not the card's: that one is only known a frame later, and the pills would jump.
+  const controlsBottom = (sides.length > 0 ? EXPAND_TOP : RECENTER_TOP) + 48;
+  const shortMap = mapHeight - 12 - DETAIL_HEIGHT * fontScale < controlsBottom;
+
+  const cardActions = (item: ItemDef): CardAction[] => {
+    if (sel?.kind === 'moving') {
+      const { x, y } = sel;
+      return [{ icon: 'x', label: 'Cancel move', onPress: () => setSel({ kind: 'tile', x, y }), testID: 'cancel-move' }];
+    }
+    if (selectedTile) {
+      return [
+        { icon: 'move', label: 'Move', onPress: () => setSel({ kind: 'moving', ...selectedTile }), testID: 'move-building' },
+        { icon: 'corner-up-left', label: 'Put away', onPress: removeSelected, testID: 'remove-building' },
+      ];
+    }
+    if (spareCards(state, item.id) === 0) return [];
+    return [{ icon: 'refresh-cw', label: 'Recycle', onPress: () => router.push(`/recycle?item=${item.id}`), testID: 'city-recycle' }];
+  };
 
   return (
     <View className="flex-1 bg-canvas">
@@ -514,7 +539,10 @@ export default function CityScreen() {
       </View>
 
       {/* map */}
-      <View className="flex-1 mt-4 mx-3 rounded-card overflow-hidden bg-mint-soft">
+      <View
+        className="flex-1 mt-4 mx-3 rounded-card overflow-hidden bg-mint-soft"
+        onLayout={(e) => setMapHeight(Math.round(e.nativeEvent.layout.height))}
+      >
         <CityMap
           ref={map}
           placed={state.city}
@@ -580,23 +608,21 @@ export default function CityScreen() {
           testID="city-recenter"
           accessibilityLabel="Recenter the city"
           haptics="tick"
-          // Below the control column: 12 inset + 3 buttons × 48 + 2 dividers, then a 10 gap.
-          style={{ position: 'absolute', right: 12, top: 12 + 3 * 48 + 2 + 10 }}
+          style={{ position: 'absolute', right: 12, top: RECENTER_TOP }}
           className="bg-card rounded-full w-12 h-12 items-center justify-center"
           surfaceStyle={cardShadow}
         >
           <Feather name="crosshair" size={20} color={colors.primary.dark} />
         </Tap>
 
-        {/* Expand: buy a strip of land, while any side can still grow. */}
-        {sides.length > 0 && !expand && (
+        {/* Expand: buy a strip of land, while any side can still grow. On a short map the detail card lies over it. */}
+        {sides.length > 0 && !expand && !(shortMap && focusItem) && (
           <Tap
             onPress={startExpand}
             testID="city-expand"
             accessibilityLabel="Expand the city"
             haptics="medium"
-            // Under Recenter, with the same gap.
-            style={{ position: 'absolute', right: 12, top: 12 + 3 * 48 + 2 + 10 + 48 + 10 }}
+            style={{ position: 'absolute', right: 12, top: EXPAND_TOP }}
             className="bg-card rounded-full w-12 h-12 items-center justify-center"
             surfaceStyle={cardShadow}
           >
@@ -665,6 +691,7 @@ export default function CityScreen() {
         {/* floating detail card, like the "Eco Camping" card */}
         <View
           className="absolute left-3 right-3 bottom-3"
+          pointerEvents="box-none"
           onLayout={(e) => setCardHeight(Math.round(e.nativeEvent.layout.height))}
         >
           {expand ? (
@@ -683,56 +710,15 @@ export default function CityScreen() {
               key={sel?.kind === 'tile' || sel?.kind === 'moving' ? `t${sel.x}-${sel.y}` : `i${focusItem.id}`}
               entering={riseIn()}
               layout={LAYOUT}
+              pointerEvents="box-none"
             >
-              <Card className="p-2.5 flex-row items-center">
-                <View
-                  className="rounded-tile overflow-hidden"
-                  style={{ width: 84, height: 84, backgroundColor: RARITY_COLOR[focusItem.rarity].light + '88' }}
-                >
-                  <Canvas style={{ width: 84, height: 84 }}>
-                    <ItemArt id={focusItem.id} x={4} y={4} width={76} height={76} />
-                  </Canvas>
-                </View>
-                <View className="flex-1 ml-3">
-                  <AppText weight="strong" className="text-base" numberOfLines={1}>
-                    {focusItem.name}
-                  </AppText>
-                  <AppText tone="soft" className="text-xs mt-0.5" numberOfLines={2}>
-                    {RARITY_LABEL[focusItem.rarity]} · {focusItem.flavor}
-                  </AppText>
-                  <View className="flex-row flex-wrap mt-2" style={{ gap: 8 }}>
-                    {moving ? (
-                      <Chip icon="x" label="Cancel move" onPress={() => selectedTile && setSel({ kind: 'tile', ...selectedTile })} testID="cancel-move" />
-                    ) : tileBuilding ? (
-                      <>
-                        <Chip
-                          icon="move"
-                          label="Move"
-                          onPress={() => selectedTile && setSel({ kind: 'moving', ...selectedTile })}
-                          testID="move-building"
-                        />
-                        <Chip icon="corner-up-left" label="Put away" onPress={removeSelected} testID="remove-building" />
-                      </>
-                    ) : (
-                      <>
-                        <Chip
-                          icon="map-pin"
-                          label={`${available(state, focusItem.id)}${focusItem.kind === 'path' ? ' tiles' : ''} left to place`}
-                          onPress={() => setSel(null)}
-                        />
-                        {spareCards(state, focusItem.id) > 0 && (
-                          <Chip
-                            icon="refresh-cw"
-                            label="Recycle"
-                            onPress={() => router.push(`/recycle?item=${focusItem.id}`)}
-                            testID="city-recycle"
-                          />
-                        )}
-                      </>
-                    )}
-                  </View>
-                </View>
-              </Card>
+              <DetailCard
+                item={focusItem}
+                left={tileBuilding ? undefined : available(state, focusItem.id)}
+                onPutDown={() => setSel(null)}
+                actions={cardActions(focusItem)}
+                clearOfControls={shortMap}
+              />
             </Animated.View>
           ) : inventory.length === 0 ? (
             <Card className="p-4 flex-row items-center">
@@ -806,17 +792,14 @@ function Chip({
   icon,
   label,
   onPress,
-  testID,
 }: {
   icon: React.ComponentProps<typeof Feather>['name'];
   label: string;
   onPress?: () => void;
-  testID?: string;
 }) {
   return (
     <Tap
       onPress={onPress}
-      testID={testID}
       haptics="tick"
       className="flex-row items-center bg-accent-soft rounded-chip px-3 py-1.5"
     >
