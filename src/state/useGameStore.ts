@@ -310,6 +310,8 @@ let localGen = 0;
 /** Push registration in flight, and whether the wish changed while it was out. */
 let pushing: Promise<void> | null = null;
 let pushAgain = false;
+/** The profile save on its way (one at a time, see pushProfile). */
+let savingProfile: Promise<void> | null = null;
 /** Bumped when the phone's account changes, so a late push answer can't be credited to the new one. */
 let accountGen = 0;
 /** The `accountGen` that began because the login was lost, not because the account was deleted. */
@@ -453,23 +455,48 @@ export const useGameStore = create<GameStore>()(
         }
       };
 
-      /** Sends locally changed name/goal/avatar; pending until the server has those exact values. */
-      const pushProfile = async () => {
+      /**
+       * Sends locally changed name/goal/avatar; pending until the server has those exact values.
+       * One request at a time: the server keeps whichever arrives last, so with two on their way
+       * an older goal could win (#333). A change made meanwhile goes out once the answer is in.
+       */
+      const pushProfile = (): Promise<void> => {
+        savingProfile ??= (async () => {
+          try {
+            do {
+              await sendProfile();
+              // Not online any more: the next connect sends what's left.
+            } while (get().profilePending && get().cloud === 'online');
+          } finally {
+            savingProfile = null;
+          }
+        })();
+        return savingProfile;
+      };
+
+      const sendProfile = async () => {
+        const gen = accountGen;
         const { goal, displayName, avatarId } = get();
-        try {
-          // Today's local day, taken when it goes out: a goal changed offline yesterday applies from today.
-          await api.updateProfile({ displayName, goal, avatarId, day: G.dayKey() });
-          // Changed again while this was out: the newer values are still pending.
+        // Changed again while the request was out: the newer values are still pending.
+        const settle = () => {
           const now = get();
           if (now.goal === goal && now.displayName === displayName && now.avatarId === avatarId) {
             set({ profilePending: false });
           }
+        };
+        try {
+          // Today's local day, taken when it goes out: a goal changed offline yesterday applies from today.
+          await api.updateProfile({ displayName, goal, avatarId, day: G.dayKey() });
+          if (gen !== accountGen) return;
+          // A download that began before this may still hold the old values.
+          localGen++;
+          settle();
           // A lowered goal can complete a streak, and the server only pays on a step sync.
-          if (now.stepsToday >= goal) scheduleStepSync();
+          if (get().stepsToday >= goal) scheduleStepSync();
         } catch (e) {
           if (e instanceof BackendError && e.reason === 'offline') set({ cloud: 'offline' });
           // Refused for another reason: stop retrying, the server's profile wins.
-          else set({ profilePending: false });
+          else if (gen === accountGen) settle();
         }
       };
 
@@ -669,6 +696,7 @@ export const useGameStore = create<GameStore>()(
       const quietSync = async () => {
         await connecting?.catch(() => {});
         await pushing?.catch(() => {});
+        await savingProfile;
         get().pauseLive();
         if (stepSyncTimer) clearTimeout(stepSyncTimer);
         stepSyncTimer = null;
@@ -813,6 +841,8 @@ export const useGameStore = create<GameStore>()(
               const queued = get().pendingCity.length;
               const toldOffline = offlineNoticeShown;
               await replayCityQueue();
+              // Same for a profile save still on its way.
+              await savingProfile;
               const server = await api.fetchState(G.activeCityOf(get()));
               set((cur) => ({ ...adopt(cur, server, today, false, cur.pendingCity), cloud: 'online' }));
               // Every open (launch or back from the background) ends here: show

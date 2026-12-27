@@ -373,6 +373,183 @@ describe('step goal', () => {
   });
 });
 
+describe('quick profile changes (#333)', () => {
+  type Sent = Parameters<typeof api.updateProfile>[0];
+  /** Requests on their way: the server keeps a request's values when it arrives, then answers. */
+  let out: { sent: Sent; arrive: () => void; fail: (e: Error) => void }[];
+  let server: { goal: number; displayName: string; avatarId: string };
+  const refused = () => new (api.BackendError as unknown as new (r: string) => Error)('unknown');
+  const serverState = () =>
+    ({
+      profile: {
+        display_name: server.displayName,
+        step_goal: server.goal,
+        avatar_id: server.avatarId,
+        balance: 3000,
+        lifetime_steps: 0,
+        packs_opened: 0,
+      },
+      steps: {},
+      inventory: {},
+      city: [],
+    }) as unknown as ServerState;
+
+  /** Lets every request arrive, the newest first: the worst order there is. */
+  const arriveNewestFirst = async () => {
+    while (out.length > 0) {
+      out.pop()!.arrive();
+      await flush();
+    }
+  };
+
+  beforeEach(async () => {
+    out = [];
+    server = { goal: 8000, displayName: 'Walker', avatarId: 'sprout' };
+    mocked.fetchState.mockImplementation(async () => serverState());
+    mocked.updateProfile.mockImplementation(
+      (sent) =>
+        new Promise((resolve, reject) => {
+          out.push({
+            sent,
+            arrive: () => {
+              server = { goal: sent.goal, displayName: sent.displayName, avatarId: sent.avatarId };
+              resolve({ display_name: sent.displayName, step_goal: sent.goal, avatar_id: sent.avatarId });
+            },
+            fail: reject,
+          });
+        }),
+    );
+    useGameStore.setState({ profilePending: false });
+    await useGameStore.getState().connect();
+  });
+
+  afterEach(async () => {
+    // A request left out would hold back the next test's.
+    await arriveNewestFirst();
+    mocked.updateProfile.mockReset();
+  });
+
+  it('ends on the last of ten quick taps, on the phone and on the server', async () => {
+    for (let i = 1; i <= 10; i++) useGameStore.getState().setGoal(8000 - i * 500);
+    await arriveNewestFirst();
+
+    expect(server.goal).toBe(3000);
+    expect(useGameStore.getState()).toMatchObject({ goal: 3000, profilePending: false });
+    // The first tap, then the newest number: the ones between never go out.
+    expect(mocked.updateProfile.mock.calls.map(([sent]) => sent.goal)).toEqual([7500, 3000]);
+
+    await useGameStore.getState().connect();
+    expect(useGameStore.getState().goal).toBe(3000);
+  });
+
+  it('ends on the last name and portrait', async () => {
+    useGameStore.getState().setDisplayName('Bry');
+    useGameStore.getState().setAvatar('curly');
+    useGameStore.getState().setDisplayName('Brylle');
+    useGameStore.getState().setAvatar('bun');
+    await arriveNewestFirst();
+
+    expect(server).toEqual({ goal: 8000, displayName: 'Brylle', avatarId: 'bun' });
+    expect(useGameStore.getState()).toMatchObject({ displayName: 'Brylle', avatarId: 'bun', profilePending: false });
+  });
+
+  it('ignores a download that began before the goal was saved', async () => {
+    let answer!: (s: ServerState) => void;
+    const before = serverState();
+    mocked.fetchState.mockImplementationOnce(() => new Promise((r) => (answer = r)));
+    // A refused city change downloads the state again.
+    mocked.placeItem.mockRejectedValueOnce(refused());
+    useGameStore.setState({ collection: { bakery: { count: 1, foil: 0 } } });
+    useGameStore.getState().placeItem('bakery', 2, 3);
+    await flush();
+
+    useGameStore.getState().setGoal(5000);
+    await arriveNewestFirst();
+    answer(before);
+    await flush();
+
+    expect(useGameStore.getState().goal).toBe(5000);
+  });
+
+  it('ignores the download of a connect that began before the goal was saved', async () => {
+    useGameStore.getState().setGoal(5000);
+    let answer: ((s: ServerState) => void) | undefined;
+    mocked.fetchState.mockImplementationOnce(() => {
+      const before = serverState();
+      return new Promise((r) => (answer = () => r(before)));
+    });
+    const connected = useGameStore.getState().connect();
+    await flush();
+    await arriveNewestFirst();
+    await flush();
+    answer?.(serverState());
+    await connected;
+
+    expect(useGameStore.getState()).toMatchObject({ goal: 5000, profilePending: false });
+  });
+
+  it('keeps the newest goal for the next connect when the connection drops', async () => {
+    useGameStore.getState().setGoal(7000);
+    useGameStore.getState().setGoal(6000);
+    out.pop()!.fail(offline());
+    await flush();
+    expect(out).toHaveLength(0);
+    expect(useGameStore.getState()).toMatchObject({ goal: 6000, profilePending: true, cloud: 'offline' });
+
+    await useGameStore.getState().connect();
+    await arriveNewestFirst();
+    expect(server.goal).toBe(6000);
+    expect(useGameStore.getState()).toMatchObject({ goal: 6000, profilePending: false });
+  });
+
+  it('still sends a newer goal when the one before is refused', async () => {
+    useGameStore.getState().setGoal(7000);
+    useGameStore.getState().setGoal(6000);
+    out.shift()!.fail(refused());
+    await flush();
+    await arriveNewestFirst();
+    expect(server.goal).toBe(6000);
+    expect(useGameStore.getState()).toMatchObject({ goal: 6000, profilePending: false });
+  });
+
+  it('stops after a refusal when nothing newer was picked', async () => {
+    useGameStore.getState().setGoal(7000);
+    out.pop()!.fail(refused());
+    await flush();
+    expect(out).toHaveLength(0);
+    expect(useGameStore.getState().profilePending).toBe(false);
+  });
+
+  it('saves the guest’s goal before signing in to an account', async () => {
+    mocked.verifySignInCode.mockResolvedValue(SIGNED_IN);
+    useGameStore.getState().setGoal(7000);
+    useGameStore.getState().setGoal(6000);
+    const signedIn = useGameStore.getState().signIn('bry@example.com', '123456');
+    await flush();
+    expect(mocked.verifySignInCode).not.toHaveBeenCalled();
+
+    await arriveNewestFirst();
+    await signedIn;
+    const lastSave = Math.max(...mocked.updateProfile.mock.invocationCallOrder);
+    expect(lastSave).toBeLessThan(mocked.verifySignInCode.mock.invocationCallOrder[0]);
+  });
+
+  it('doesn’t count the old account’s late answer for a new guest', async () => {
+    useGameStore.getState().setGoal(7000);
+    // The login ended: the same phone is a new guest now, who picks the same goal.
+    mocked.ensureSession.mockResolvedValue('user-2');
+    const late = out.pop()!;
+    const connected = useGameStore.getState().connect();
+    await flush();
+    useGameStore.setState({ goal: 7000, profilePending: true });
+    late.arrive();
+    await connected;
+    await flush();
+    await flush();
+    expect(out.map((o) => o.sent.goal)).toEqual([7000]);
+  });
+});
+
 const WELCOME = {
   id: '00000000-0000-4000-8000-000000000001',
   kind: 'welcome',
