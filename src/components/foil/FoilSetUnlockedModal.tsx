@@ -42,6 +42,7 @@ const FILL_DELAY_MS = 700;
 const FILL_MS = 1100;
 /** From the reveal to its Wood: the name has been read and the chime has mostly rung out. */
 const PAYOUT_WAIT_MS = 1000;
+const CLOSE_MS = 160;
 /** The prize pays like the biggest foil, whatever its Wood. */
 const JACKPOT = 'legendary';
 
@@ -70,29 +71,20 @@ interface Props {
  * It only shows what the player already owns, so closing it at any point loses nothing.
  */
 export function FoilSetUnlockedModal({ visible, onClose, ...card }: Props) {
-  // Dims the screen together with the card, so a slow start doesn't leave it dark and empty.
-  const scrim = useSharedValue(REDUCE_MOTION ? 1 : 0);
-  const scrimStyle = useAnimatedStyle(() => ({ opacity: scrim.value }));
   return (
     <Modal visible={visible} transparent animationType="fade" statusBarTranslucent onRequestClose={onClose}>
-      <Animated.View style={[StyleSheet.absoluteFill, { backgroundColor: colors.scrim }, scrimStyle]} />
-      <View className="flex-1 items-center justify-center px-6">
-        {visible && <UnlockCard {...card} scrim={scrim} onClose={onClose} />}
-      </View>
+      {visible && <UnlockCard {...card} onClose={onClose} />}
     </Modal>
   );
 }
 
-function UnlockCard({
-  set,
-  wood,
-  onPlace,
-  onClose,
-  scrim,
-}: Omit<Props, 'visible'> & { scrim: SharedValue<number> }) {
+function UnlockCard({ set, wood, onPlace, onClose }: Omit<Props, 'visible'>) {
   const { reward } = set;
   const closing = useRef(false);
   const drawn = useSharedValue(0);
+  // Dims the screen together with the card, so a slow start doesn't leave it dark and empty.
+  // Here, not beside the Modal: kept there, it would still be dark when the popup opens again (#343).
+  const scrim = useSharedValue(REDUCE_MOTION ? 1 : 0);
   const card = useSharedValue(REDUCE_MOTION ? 1 : 0);
   const fill = useSharedValue(REDUCE_MOTION ? 1 : 0);
   const pop = useSharedValue(REDUCE_MOTION ? 1 : 0);
@@ -129,12 +121,7 @@ function UnlockCard({
   );
 
   useEffect(() => {
-    if (REDUCE_MOTION) return;
-    if (!entered) {
-      // Still 1 from an earlier unlock when the screen stayed mounted.
-      scrim.set(0);
-      return;
-    }
+    if (REDUCE_MOTION || !entered) return;
     scrim.set(withTiming(1, { duration: 200 }));
     card.set(withSpring(1, SPRING.settle));
     haptic.light();
@@ -182,63 +169,70 @@ function UnlockCard({
       closing.current = true;
       top.set(-1);
       sound.stopPayout();
+      scrim.set(withTiming(0, { duration: CLOSE_MS }));
       card.set(
-        withTiming(0, { duration: 160, easing: Easing.in(Easing.quad) }, (done) => {
+        withTiming(0, { duration: CLOSE_MS, easing: Easing.in(Easing.quad) }, (done) => {
           if (done) scheduleOnRN(then);
         }),
       );
     },
-    [card, top],
+    [scrim, card, top],
   );
 
+  const scrimStyle = useAnimatedStyle(() => ({ opacity: scrim.value }));
   const cardStyle = useAnimatedStyle(() => ({
     opacity: Math.min(1, card.value * 1.5),
     transform: REDUCE_MOTION ? [] : [{ scale: 0.85 + 0.15 * card.value }, { translateY: (1 - card.value) * 24 }],
   }));
 
   return (
-    // Android still taps a view at opacity 0: a stray tap would close it before it was seen.
-    <Animated.View pointerEvents={entered ? 'auto' : 'none'} style={[styles.card, cardStyle]}>
-      <Card className="px-6 pt-6 pb-3" testID="foil-set-unlocked">
-        {/* The payout's logs fly inside this box, from the building into the pill. */}
-        <View className="items-center" onLayout={onLayout}>
-          <UnlockArt set={set} fill={fill} pop={pop} burst={burst} drawn={drawn} />
-          <AppText weight="strong" tone="soft" className="text-sm text-center mt-4">
-            Foil set complete!
-          </AppText>
-          {/* The name isn't rendered before its reveal: hidden text would still reach screen readers. */}
-          <Animated.View key={revealed ? 'name' : 'mystery'} entering={revealed ? popIn() : undefined}>
-            <AppText
-              weight="heavy"
-              className="text-2xl text-center"
-              accessibilityRole="header"
-              accessibilityLabel={revealed ? undefined : 'Mystery building'}
-              testID="foil-set-unlocked-name"
-            >
-              {revealed ? reward.name : '???'}
-            </AppText>
-          </Animated.View>
-          <View style={styles.prize} onLayout={onPrizeLayout}>
-            <PackWood
-              balance={REDUCE_MOTION ? wood : 0}
-              prize
-              payout={payout}
-              hasFoil
-              origin={origin}
-              width={box.width}
-              height={box.height}
+    <>
+      <Animated.View style={[StyleSheet.absoluteFill, { backgroundColor: colors.scrim }, scrimStyle]} />
+      <View className="flex-1 items-center justify-center px-6">
+        {/* Android still taps a view at opacity 0: a stray tap would close it before it was seen. */}
+        <Animated.View pointerEvents={entered ? 'auto' : 'none'} style={[styles.card, cardStyle]}>
+          <Card className="px-6 pt-6 pb-3" testID="foil-set-unlocked">
+            {/* The payout's logs fly inside this box, from the building into the pill. */}
+            <View className="items-center" onLayout={onLayout}>
+              <UnlockArt set={set} fill={fill} pop={pop} burst={burst} drawn={drawn} />
+              <AppText weight="strong" tone="soft" className="text-sm text-center mt-4">
+                Foil set complete!
+              </AppText>
+              {/* The name isn't rendered before its reveal: hidden text would still reach screen readers. */}
+              <Animated.View key={revealed ? 'name' : 'mystery'} entering={revealed ? popIn() : undefined}>
+                <AppText
+                  weight="heavy"
+                  className="text-2xl text-center"
+                  accessibilityRole="header"
+                  accessibilityLabel={revealed ? undefined : 'Mystery building'}
+                  testID="foil-set-unlocked-name"
+                >
+                  {revealed ? reward.name : '???'}
+                </AppText>
+              </Animated.View>
+              <View style={styles.prize} onLayout={onPrizeLayout}>
+                <PackWood
+                  balance={REDUCE_MOTION ? wood : 0}
+                  prize
+                  payout={payout}
+                  hasFoil
+                  origin={origin}
+                  width={box.width}
+                  height={box.height}
+                />
+              </View>
+            </View>
+            <PillButton
+              label="Add to city"
+              onPress={() => leave(onPlace)}
+              testID="foil-set-place"
+              style={styles.place}
             />
-          </View>
-        </View>
-        <PillButton
-          label="Add to city"
-          onPress={() => leave(onPlace)}
-          testID="foil-set-place"
-          style={styles.place}
-        />
-        <TextButton label="Not now" onPress={() => leave(onClose)} testID="foil-set-close" />
-      </Card>
-    </Animated.View>
+            <TextButton label="Not now" onPress={() => leave(onClose)} testID="foil-set-close" />
+          </Card>
+        </Animated.View>
+      </View>
+    </>
   );
 }
 
