@@ -2731,6 +2731,202 @@ describe('server answers that are out of date (#359)', () => {
     });
   });
 
+  describe('city changes made while connecting (#365)', () => {
+    const refused = (r: string) => new (api.BackendError as unknown as new (r: string) => Error)(r);
+    const placed = (item_id: string, x: number, y: number) => () => {
+      server.city.push({ x, y, item_id });
+      return { city_id: HOME, x, y, item_id };
+    };
+    const sent = () => mocked.placeItem.mock.calls.map(([, item]) => item);
+
+    /** Connects, and makes the changes while the state is on its way. */
+    const whileConnecting = async (change: () => void) => {
+      const old = holdState();
+      await ask.connect();
+      change();
+      await old.answer();
+    };
+
+    beforeEach(() => {
+      useToastStore.setState({ toasts: [] });
+      mocked.placeItem.mockClear();
+      mocked.moveItem.mockImplementation(async (_city, fx, fy, tx, ty) => {
+        server.city = server.city.map((t) => (t.x === fx && t.y === fy ? { ...t, x: tx, y: ty } : t));
+        return { swapped: false } as never;
+      });
+    });
+
+    it('go up once connecting ends', async () => {
+      await whileConnecting(() => {
+        state().placeItem('bakery', 3, 3);
+        expect(mocked.placeItem).not.toHaveBeenCalled();
+      });
+      expect(server.city).toEqual([{ item_id: 'bakery', x: 3, y: 3 }]);
+      expect(state()).toMatchObject({ cloud: 'online', pendingCity: [], city: [{ itemId: 'bakery', x: 3, y: 3 }] });
+    });
+
+    it('go up before one made right after connecting, without an offline notice', async () => {
+      const placing = hold(mocked.placeItem as never, placed('bakery', 3, 3), 'answered');
+      await whileConnecting(() => state().placeItem('bakery', 3, 3));
+      state().moveItem(3, 3, 7, 7);
+      await tick();
+      expect(mocked.moveItem).not.toHaveBeenCalled();
+      expect(useToastStore.getState().toasts).toEqual([]);
+
+      await placing.answer();
+      expect(server.city).toEqual([{ item_id: 'bakery', x: 7, y: 7 }]);
+      expect(state()).toMatchObject({ pendingCity: [], city: [{ itemId: 'bakery', x: 7, y: 7 }] });
+    });
+
+    it.each(['answer', 'lose'] as const)('go up after one sent before connecting (%s)', async (how) => {
+      const placing = hold(mocked.placeItem as never, placed('bakery', 3, 3), 'answered');
+      state().placeItem('bakery', 3, 3);
+      await whileConnecting(() => state().moveItem(3, 3, 7, 7));
+      expect(mocked.moveItem).not.toHaveBeenCalled();
+
+      await placing[how]();
+      if (how === 'lose') {
+        expect(state().pendingCity.map((o) => o.op)).toEqual(['place', 'move']);
+        await ask.connect();
+      }
+      expect(server.city).toEqual([{ item_id: 'bakery', x: 7, y: 7 }]);
+      expect(state()).toMatchObject({ cloud: 'online', pendingCity: [] });
+    });
+
+    it('reload the city when the server refuses one', async () => {
+      server.city = [{ item_id: 'bookshop', x: 3, y: 3 }];
+      mocked.placeItem.mockRejectedValueOnce(refused('tile_occupied'));
+      await whileConnecting(() => state().placeItem('lamp-post', 8, 8));
+      expect(state()).toMatchObject({ pendingCity: [], city: [{ itemId: 'bookshop', x: 3, y: 3 }] });
+      expect(useToastStore.getState().toasts.map((t) => t.id)).toEqual(['city-rejected']);
+    });
+
+    it('stay queued when the connection fails halfway, and none goes up twice', async () => {
+      await whileConnecting(() => {
+        mocked.placeItem.mockImplementationOnce(async (_city, item, x, y) => placed(item, x, y)());
+        mocked.placeItem.mockRejectedValueOnce(offline());
+        state().placeItem('bakery', 3, 3);
+        state().placeItem('lamp-post', 8, 8);
+      });
+      expect(state()).toMatchObject({ cloud: 'offline', pendingCity: [{ itemId: 'lamp-post' }] });
+      expect(state().city).toHaveLength(2);
+
+      await ask.connect();
+      expect(sent()).toEqual(['bakery', 'lamp-post', 'lamp-post']);
+      expect(server.city).toHaveLength(2);
+      expect(state()).toMatchObject({ cloud: 'online', pendingCity: [] });
+    });
+
+    it('go up once when the app connects again meanwhile', async () => {
+      const placing = hold(mocked.placeItem as never, placed('bakery', 3, 3), 'answered');
+      await whileConnecting(() => {
+        state().placeItem('bakery', 3, 3);
+        state().placeItem('lamp-post', 8, 8);
+      });
+      await ask.connect();
+      expect(sent()).toEqual(['bakery']);
+      await placing.answer();
+      expect(sent()).toEqual(['bakery', 'lamp-post']);
+      expect(state()).toMatchObject({ cloud: 'online', pendingCity: [] });
+      expect(state().city).toHaveLength(2);
+    });
+
+    it('are dropped when their city is cleared, and only those', async () => {
+      const placing = hold(mocked.placeItem as never, placed('bakery', 3, 3));
+      await whileConnecting(() => {
+        state().placeItem('bakery', 3, 3);
+        const elsewhere = { cityId: SECOND, op: 'place', itemId: 'lamp-post', x: 1, y: 1 } as const;
+        useGameStore.setState((s) => ({ pendingCity: [...s.pendingCity, elsewhere] }));
+      });
+      mocked.clearCity.mockImplementationOnce(async () => {
+        server.city = [];
+        return undefined as never;
+      });
+      // The other city's building isn't part of what this server answers for the first one.
+      mocked.placeItem.mockResolvedValueOnce({ city_id: SECOND, x: 1, y: 1, item_id: 'lamp-post' });
+      const reloaded = holdState();
+      const clearing = state().clearCity(HOME);
+      await tick();
+      // Confirmed only after the clear: it must not come back on top of the reloaded city.
+      await placing.answer();
+      await reloaded.answer();
+      await clearing;
+      expect(mocked.placeItem).toHaveBeenLastCalledWith(SECOND, 'lamp-post', 1, 1);
+      expect(state()).toMatchObject({ pendingCity: [], city: [] });
+    });
+
+    it('give no warning for one whose city was deleted meanwhile', async () => {
+      server.cities.push({ id: SECOND, name: null, position: 1, lots: 0, expansions: 0 });
+      let refuse = () => {};
+      mocked.placeItem.mockImplementationOnce(
+        () => new Promise((_, reject) => (refuse = () => reject(refused('city_not_found')))),
+      );
+      await whileConnecting(() =>
+        useGameStore.setState({ pendingCity: [{ cityId: SECOND, op: 'place', itemId: 'lamp-post', x: 1, y: 1 }] }),
+      );
+      mocked.deleteCity.mockImplementationOnce(async () => {
+        server.cities.pop();
+        return undefined as never;
+      });
+      await state().deleteCity(SECOND);
+      refuse();
+      await tick();
+      expect(state()).toMatchObject({ cloud: 'online', pendingCity: [] });
+      expect(useToastStore.getState().toasts).toEqual([]);
+    });
+
+    it('go up before signing out right after', async () => {
+      mocked.getAccountEmail.mockResolvedValue('bry@example.com');
+      const placing = hold(mocked.placeItem as never, placed('bakery', 3, 3), 'answered');
+      await whileConnecting(() => state().placeItem('bakery', 3, 3));
+      const out = state().signOut();
+      await tick();
+      expect(mocked.signOutDevice).not.toHaveBeenCalled();
+      mocked.getAccountEmail.mockResolvedValue(null);
+      await placing.answer();
+      await expect(out).resolves.toBe('ok');
+      expect(server.city).toHaveLength(1);
+    });
+
+    it('keep the player signed in when they can’t go up', async () => {
+      mocked.getAccountEmail.mockResolvedValue('bry@example.com');
+      const placing = hold(mocked.placeItem as never, placed('bakery', 3, 3), 'answered');
+      await whileConnecting(() => state().placeItem('bakery', 3, 3));
+      const out = state().signOut();
+      await tick();
+      mocked.getAccountEmail.mockResolvedValue(null);
+      await placing.lose();
+      await expect(out).resolves.toBe('unsynced');
+      expect(mocked.signOutDevice).not.toHaveBeenCalled();
+      expect(state().pendingCity).toHaveLength(1);
+    });
+
+    it('go up before spare cards are recycled', async () => {
+      const placing = hold(mocked.placeItem as never, placed('bakery', 3, 3), 'answered');
+      await whileConnecting(() => state().placeItem('bakery', 3, 3));
+      mocked.recycleCards.mockResolvedValueOnce({ wood: 5, balance: 3005, inventory: { bakery: 2 } });
+      const recycled = state().recycleCards([{ itemId: 'bakery', cards: 1 }]);
+      await tick();
+      expect(mocked.recycleCards).not.toHaveBeenCalled();
+      await placing.answer();
+      await expect(recycled).resolves.toEqual({ ok: true });
+    });
+
+    it.each(['queued', 'sent directly'])('go up before another account signs in (%s)', async (how) => {
+      const placing = hold(mocked.placeItem as never, placed('bakery', 3, 3), 'answered');
+      if (how === 'queued') await whileConnecting(() => state().placeItem('bakery', 3, 3));
+      else state().placeItem('bakery', 3, 3);
+      mocked.verifySignInCode.mockResolvedValueOnce(SIGNED_IN);
+      mocked.ensureSession.mockResolvedValue('user-2');
+      const signingIn = state().signIn('bry@example.com', '123456');
+      await tick();
+      expect(mocked.verifySignInCode).not.toHaveBeenCalled();
+      await placing.answer();
+      await signingIn;
+      expect(sent()).toEqual(['bakery']);
+    });
+  });
+
   describe('purchases', () => {
     it.each(['connect', 'refresh'] as const)('counts a pack once when a %s brings it in first', async (how) => {
       const buying = hold(mocked.buyPack as never, packBought);

@@ -330,6 +330,8 @@ let sentCity: { op: G.CityOp; confirmed: Confirmed }[] = [];
 let cityOrder = new WeakMap<G.CityOp, number>();
 /** The same changes as promises, for what must wait until the server has them (recycling). */
 const cityCalls = new Set<Promise<void>>();
+/** The queue on its way while online (one sender at a time, see sendCityQueue). */
+let sendingCity: Promise<void> | null = null;
 /** The "saved for later" toast shows once per offline stretch, not on every placement. */
 let offlineNoticeShown = false;
 /** Purchases in progress: an answer taken over then could count what they bought twice (see `purchase`). */
@@ -400,6 +402,11 @@ export const useGameStore = create<GameStore>()(
         scheduleRefresh();
       };
 
+      const inOrder = (ops: G.CityOp[]) => {
+        const madeAt = (op: G.CityOp) => cityOrder.get(op) ?? 0;
+        return ops.sort((a, b) => madeAt(a) - madeAt(b));
+      };
+
       /** The server's state with this phone's own steps and city changes that it may not have yet on top. */
       const adopt = (cur: GameStore, server: ServerState, asked: number): Partial<GameStore> => {
         const today = G.dayKey();
@@ -430,8 +437,7 @@ export const useGameStore = create<GameStore>()(
         const notifications = server.notifications
           ? mergeServerNotices(server.notifications, cur.notificationsReadPending, new Date().toISOString())
           : cur.notifications;
-        const madeAt = (op: G.CityOp) => cityOrder.get(op) ?? 0;
-        const ops = [...cur.pendingCity, ...sentCity.map((c) => c.op)].sort((a, b) => madeAt(a) - madeAt(b));
+        const ops = inOrder([...cur.pendingCity, ...sentCity.map((c) => c.op)]);
         return { ...G.reapplyCityOps(next, ops, cur.city), cityTiles, notifications };
       };
 
@@ -610,9 +616,14 @@ export const useGameStore = create<GameStore>()(
       };
 
       const enqueue = (op: G.CityOp) => {
-        set((s) => ({ pendingCity: [...s.pendingCity, op] }));
-        // While still connecting the queue replays in a moment: nothing to tell.
-        if (offlineNoticeShown || get().cloud === 'connecting') return;
+        set((s) => ({ pendingCity: inOrder([...s.pendingCity, op]) }));
+        tellQueued();
+      };
+
+      const tellQueued = () => {
+        const { cloud } = get();
+        // Online or still connecting, the queue goes up in a moment: nothing to tell.
+        if (offlineNoticeShown || cloud === 'connecting' || cloud === 'online') return;
         offlineNoticeShown = true;
         toast.info('Offline: city saved on this phone', {
           id: 'city-offline',
@@ -700,11 +711,22 @@ export const useGameStore = create<GameStore>()(
         return { ok: false, reason: 'unconfirmed' };
       };
 
+      /** The server refused a city change: its city counts. */
+      const cityRejected = () => {
+        toast.warning('Couldn’t save that change', {
+          id: 'city-rejected',
+          description: 'Your city was reloaded from the server.',
+        });
+        void refresh();
+      };
+
       /** Sends one city change; queues it if the connection fails, re-syncs if rejected. */
       const sendCityOp = (op: G.CityOp) => {
         cityOrder.set(op, ++clock);
-        if (get().cloud !== 'online') {
+        // Behind older changes it waits its turn: it may move a building the server doesn't have yet.
+        if (get().cloud !== 'online' || get().pendingCity.length > 0) {
           enqueue(op);
+          if (get().cloud === 'online') void sendCityQueue();
           return;
         }
         const call = sendOp(op);
@@ -720,11 +742,7 @@ export const useGameStore = create<GameStore>()(
             set({ cloud: 'offline' });
             enqueue(op);
           } else {
-            toast.warning('Couldn’t save that change', {
-              id: 'city-rejected',
-              description: 'Your city was reloaded from the server.',
-            });
-            void refresh();
+            cityRejected();
           }
         });
         cityCalls.add(done);
@@ -732,21 +750,57 @@ export const useGameStore = create<GameStore>()(
       };
 
       /**
-       * Replays queued city changes in order. A change the server rejects (tile
-       * taken, item no longer owned) is dropped: the server state wins. Stops at
-       * the first network failure and keeps the rest queued.
+       * Sends queued city changes in order, as long as `goOn`. A change the server rejects
+       * (tile taken, item no longer owned) is dropped: the server state wins. Stops at the
+       * first network failure and keeps the rest queued. True when one was rejected.
        */
-      const replayCityQueue = async () => {
-        while (get().pendingCity.length > 0) {
+      const replayCityQueue = async (goOn = () => true): Promise<boolean> => {
+        // Made before these, and still on their way.
+        if (get().pendingCity.length > 0) await Promise.all(cityCalls);
+        let rejected = false;
+        while (get().pendingCity.length > 0 && goOn()) {
           const op = get().pendingCity[0];
+          let saved = true;
           try {
             await sendOp(op);
-            sentCity = [...sentCity, { op, confirmed: ++clock }];
           } catch (e) {
             if (e instanceof BackendError && e.reason === 'offline') throw e;
+            saved = false;
           }
-          set((s) => ({ pendingCity: s.pendingCity.slice(1) }));
+          // Its city was cleared or deleted meanwhile, or the account changed.
+          if (!get().pendingCity.includes(op)) continue;
+          if (saved) sentCity = [...sentCity, { op, confirmed: ++clock }];
+          else rejected = true;
+          set((s) => ({ pendingCity: s.pendingCity.filter((o) => o !== op) }));
         }
+        return rejected;
+      };
+
+      /**
+       * Sends the queue while online: changes made while connecting, and those that joined
+       * behind them (#365). Stops when the app isn't online any more: connect() sends the rest.
+       */
+      const sendCityQueue = (): Promise<void> => {
+        sendingCity ??= (async () => {
+          try {
+            // Unlike in connect(), no download follows that would put the city right.
+            if (await replayCityQueue(() => get().cloud === 'online')) cityRejected();
+          } catch {
+            // Connecting again already: that finds out by itself.
+            if (get().cloud !== 'online') return;
+            set({ cloud: 'offline' });
+            tellQueued();
+          } finally {
+            sendingCity = null;
+          }
+        })();
+        return sendingCity;
+      };
+
+      /** Waits until no city change is on its way: each is saved, refused, or queued while offline. */
+      const citySettled = async () => {
+        await Promise.all(cityCalls);
+        await sendingCity;
       };
 
       /** Days with steps the server hasn't confirmed, oldest first. */
@@ -818,6 +872,7 @@ export const useGameStore = create<GameStore>()(
         await connecting?.catch(() => {});
         await pushing?.catch(() => {});
         await savingProfile;
+        await citySettled();
         get().pauseLive();
         if (stepSyncTimer) clearTimeout(stepSyncTimer);
         stepSyncTimer = null;
@@ -959,6 +1014,8 @@ export const useGameStore = create<GameStore>()(
               // so re-sending is harmless), then take the server's state as truth.
               const days = G.recentDays(get(), new Date(), 8).filter((d) => d.steps > 0);
               for (const d of days) await syncDayTotal(d.key, d.steps);
+              // One still on its way from before this connect: never sent twice.
+              await sendingCity;
               // City changes made offline go up before we download, so the
               // server state we adopt already includes them.
               const queued = get().pendingCity.length;
@@ -969,8 +1026,9 @@ export const useGameStore = create<GameStore>()(
               takeOver(await askState());
               // Also when the answer was held back: a purchase must not keep the app connecting.
               set({ cloud: 'online' });
-              // Steps counted while connecting.
+              // Steps counted and city changes made while connecting.
               void flushPendingSteps();
+              void sendCityQueue();
               // Every open (launch or back from the background) ends here: show
               // what the walk earned once it's worth a popup.
               // (Not during onboarding: the haul waits for the first open after it.)
@@ -1128,6 +1186,7 @@ export const useGameStore = create<GameStore>()(
           if (get().profilePending) await pushProfile();
           await flushPendingSteps();
           await pushReads();
+          await citySettled();
           if (hasUnsynced()) return 'unsynced';
           await quietSync();
           // No more pushes for this account on this phone. Best effort: if it fails, the
@@ -1396,8 +1455,11 @@ export const useGameStore = create<GameStore>()(
         recycleCards: async (picks) => {
           // A building put away or placed a moment ago changes what the server counts as spare.
           // Before the connection check: one that fails offline is queued, and connecting replays it.
-          await Promise.all(cityCalls);
+          await citySettled();
           if (!(await ensureOnline())) return { ok: false, reason: 'offline' };
+          // Changes made while that was connecting.
+          await citySettled();
+          if (get().cloud !== 'online') return { ok: false, reason: 'offline' };
           await flushPendingSteps();
           const count = (id: ItemId) => get().collection[id]?.count ?? 0;
           const items = picks.map(({ itemId, cards }) => ({ itemId, cards, have: count(itemId) }));
