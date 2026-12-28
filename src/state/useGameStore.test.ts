@@ -2347,3 +2347,510 @@ describe('a pack purchase that fails without a reason', () => {
     await expect(buy()).resolves.toEqual({ ok: false, reason: 'unconfirmed' });
   });
 });
+
+describe('server answers that are out of date (#359)', () => {
+  const HOME = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+  const SECOND = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+  const state = () => useGameStore.getState();
+  const tick = (ms = 0) => jest.advanceTimersByTimeAsync(ms);
+  const daysAgo = (n: number) => {
+    const now = new Date();
+    return dayKey(new Date(now.getFullYear(), now.getMonth(), now.getDate() - n));
+  };
+
+  let server: {
+    steps: Record<string, number>;
+    lifetime: number;
+    balance: number;
+    packs: number;
+    bakeries: number;
+    city: ServerState['city'];
+    cities: { id: string; name: null; position: number; lots: number; expansions: number }[];
+  };
+  let nudge: () => void;
+
+  /** What the server would answer right now. */
+  const snapshot = () =>
+    structuredClone({
+      profile: {
+        display_name: 'Walker',
+        step_goal: 6000,
+        avatar_id: 'timber',
+        balance: server.balance,
+        lifetime_steps: server.lifetime,
+        packs_opened: server.packs,
+      },
+      steps: server.steps,
+      inventory: { bakery: { count: server.bakeries, foil: 0 }, 'lamp-post': { count: 1, foil: 0 } },
+      city: server.city,
+      cities: server.cities,
+      city_id: HOME,
+      placed: {},
+    }) as unknown as ServerState;
+
+  /** Requests still out when a test ends (or fails), which would hang the next one. */
+  let open: (() => void)[];
+
+  /**
+   * Holds back the answer of the next request. The server handles it when it's `asked`
+   * (the answer is old by the time it arrives) or only when it's `answered`.
+   */
+  const hold = <T>(
+    call: { mockImplementationOnce: (fn: () => Promise<T>) => unknown },
+    handle: () => T,
+    handled: 'asked' | 'answered' = 'asked',
+  ) => {
+    let answer = () => {};
+    let lose = () => {};
+    call.mockImplementationOnce(() => {
+      const early = handled === 'asked' ? handle() : null;
+      return new Promise<T>((resolve, reject) => {
+        answer = () => resolve(early ?? handle());
+        lose = () => reject(offline());
+        open.push(lose);
+      });
+    });
+    return {
+      answer: async () => {
+        answer();
+        await tick();
+      },
+      lose: async () => {
+        lose();
+        await tick();
+      },
+    };
+  };
+  const holdState = (handled?: 'asked' | 'answered') => hold(mocked.fetchState as never, snapshot, handled);
+
+  /** Asks for the state in each of the two ways the app does. */
+  const ask = {
+    connect: async () => {
+      void state().connect();
+      await tick();
+    },
+    refresh: async () => {
+      nudge();
+      await tick(400);
+    },
+  };
+
+  const packBought = () => {
+    server.packs += 1;
+    server.bakeries += 1;
+    server.balance -= 300;
+    return {
+      opening_id: 'o-1',
+      set_id: 'cozy-downtown',
+      balance: server.balance,
+      cards: [{ position: 0, item_id: 'bakery', rarity: 'uncommon', foil: false }],
+    };
+  };
+
+  beforeEach(async () => {
+    jest.useFakeTimers();
+    open = [];
+    for (const call of [mocked.moveItem, mocked.expandCity, mocked.createCity, mocked.recycleCards]) call.mockReset();
+    server = {
+      steps: { [dayKey()]: 1000 },
+      lifetime: 1000,
+      balance: 3000,
+      packs: 2,
+      bakeries: 3,
+      city: [],
+      cities: [{ id: HOME, name: null, position: 0, lots: 0, expansions: 0 }],
+    };
+    mocked.subscribePlayer.mockImplementation(async (_user, onChange) => {
+      nudge = onChange;
+      return () => {};
+    });
+    mocked.fetchState.mockReset();
+    mocked.fetchState.mockImplementation(async () => snapshot());
+    mocked.syncSteps.mockImplementation(async (day, total) => {
+      const had = server.steps[day] ?? 0;
+      const steps = Math.max(had, Math.min(total, 60000));
+      const wood = Math.floor((steps - had) / 10);
+      server.steps[day] = steps;
+      server.lifetime += steps - had;
+      server.balance += wood;
+      return { day, steps, credited: steps - had, wood, balance: server.balance };
+    });
+    mocked.placeItem.mockImplementation(async (_city, item_id, x, y) => {
+      server.city.push({ x, y, item_id });
+      return { city_id: HOME, x, y, item_id };
+    });
+    mocked.buyPack.mockReset();
+    mocked.buyPack.mockImplementation(async () => packBought());
+    await state().connect();
+    await tick();
+  });
+
+  afterEach(async () => {
+    open.forEach((lose) => lose());
+    // Lets the step timer run out: it lives outside the store.
+    await tick(5000);
+    state().pauseLive();
+    jest.useRealTimers();
+  });
+
+  describe('steps', () => {
+    it.each(['connect', 'refresh'] as const)('keeps steps counted while the answer of a %s is on its way', async (how) => {
+      const old = holdState();
+      await ask[how]();
+      state().addSteps(50);
+      await old.answer();
+
+      expect(state()).toMatchObject({ stepsToday: 1050, lifetimeSteps: 1050, cloud: 'online' });
+      await tick(1200);
+      expect(server.steps[dayKey()]).toBe(1050);
+    });
+
+    it('sends steps whose timer ran out while connecting', async () => {
+      const old = holdState();
+      await ask.connect();
+      state().addSteps(50);
+      await tick(3000);
+      await old.answer();
+
+      expect(state().stepsToday).toBe(1050);
+      expect(server.steps[dayKey()]).toBe(1050);
+    });
+
+    it('keeps steps confirmed after the answer was requested, and their Wood', async () => {
+      const old = holdState();
+      await ask.refresh();
+      state().addSteps(500);
+      await tick(1200);
+      expect(server.steps[dayKey()]).toBe(1500);
+      await old.answer();
+
+      expect(state()).toMatchObject({ stepsToday: 1500, lifetimeSteps: 1500, balance: 3050 });
+    });
+
+    it('keeps past days raised while connecting, and sends them once it is done', async () => {
+      const old = holdState();
+      await ask.connect();
+      state().raisePastDays([
+        { key: daysAgo(2), steps: 4000 },
+        { key: daysAgo(1), steps: 3000 },
+      ]);
+      await old.answer();
+
+      expect(state()).toMatchObject({
+        history: { [daysAgo(2)]: 4000, [daysAgo(1)]: 3000 },
+        lifetimeSteps: 8000,
+      });
+      expect(server.steps).toMatchObject({ [daysAgo(2)]: 4000, [daysAgo(1)]: 3000 });
+    });
+
+    it('keeps past days confirmed after the answer was requested', async () => {
+      const old = holdState();
+      await ask.refresh();
+      state().raisePastDays([{ key: daysAgo(1), steps: 3000 }]);
+      await tick();
+      await old.answer();
+      expect(state()).toMatchObject({ history: { [daysAgo(1)]: 3000 }, lifetimeSteps: 4000 });
+    });
+
+    it('takes the server’s number once it confirmed a day, and stops sending', async () => {
+      state().addSteps(64000);
+      await tick(1200);
+      const sent = mocked.syncSteps.mock.calls.length;
+      await ask.refresh();
+      expect(state()).toMatchObject({ stepsToday: 60000, lifetimeSteps: 60000 });
+
+      await ask.refresh();
+      await tick(10000);
+      expect(mocked.syncSteps.mock.calls.length).toBe(sent);
+    });
+  });
+
+  it('sends a day again after a failure, but not one the server refuses', async () => {
+    const failed = (reason: string) => new (api.BackendError as unknown as new (r: string) => Error)(reason);
+    const sentDays = () => mocked.syncSteps.mock.calls.map(([day]) => day);
+    mocked.syncSteps.mockRejectedValueOnce(failed('day_out_of_range')).mockRejectedValueOnce(failed('unknown'));
+    state().raisePastDays([
+      { key: daysAgo(3), steps: 2000 },
+      { key: daysAgo(2), steps: 3000 },
+    ]);
+    await tick();
+    mocked.syncSteps.mockClear();
+
+    state().addSteps(10);
+    await tick(1200);
+    expect(sentDays()).toEqual([daysAgo(2), dayKey()]);
+    expect(server.steps[daysAgo(2)]).toBe(3000);
+  });
+
+  describe('buildings', () => {
+    const placed = (item_id: string, x: number, y: number) => () => {
+      server.city.push({ x, y, item_id });
+      return { city_id: HOME, x, y, item_id };
+    };
+
+    it.each(['connect', 'refresh'] as const)('keeps a building that is still being sent during a %s', async (how) => {
+      const sending = hold(mocked.placeItem as never, placed('bakery', 3, 3), 'answered');
+      const old = holdState();
+      state().placeItem('bakery', 3, 3);
+      await ask[how]();
+      await old.answer();
+      expect(state().city).toEqual([{ itemId: 'bakery', x: 3, y: 3 }]);
+      await sending.answer();
+      expect(state().city).toEqual([{ itemId: 'bakery', x: 3, y: 3 }]);
+    });
+
+    it('keeps a building confirmed after the answer was requested', async () => {
+      const old = holdState();
+      await ask.refresh();
+      state().placeItem('bakery', 3, 3);
+      await tick();
+      expect(server.city).toHaveLength(1);
+      await old.answer();
+      expect(state().city).toEqual([{ itemId: 'bakery', x: 3, y: 3 }]);
+    });
+
+    it('keeps a building sent from the offline queue after the answer was requested', async () => {
+      const old = holdState();
+      await ask.refresh();
+      useGameStore.setState({ cloud: 'offline' });
+      state().placeItem('bakery', 3, 3);
+      const newer = holdState();
+      await ask.connect();
+      expect(state().pendingCity).toEqual([]);
+      await old.answer();
+      expect(state().city).toEqual([{ itemId: 'bakery', x: 3, y: 3 }]);
+      await newer.answer();
+      expect(state().city).toEqual([{ itemId: 'bakery', x: 3, y: 3 }]);
+    });
+
+    it('lets go of a building once a newer answer has its say', async () => {
+      state().placeItem('bakery', 3, 3);
+      await tick();
+      server.city = []; // put away on another phone
+      await ask.refresh();
+      expect(state().city).toEqual([]);
+    });
+
+    it('does not swap two buildings back when the answer already has the swap', async () => {
+      server.city = [
+        { x: 1, y: 1, item_id: 'bakery' },
+        { x: 5, y: 5, item_id: 'bookshop' },
+      ];
+      await ask.refresh();
+      // The server swapped them, but its confirmation comes after the answer was requested.
+      const swapping = hold(mocked.moveItem as never, () => {
+        server.city = [
+          { x: 5, y: 5, item_id: 'bakery' },
+          { x: 1, y: 1, item_id: 'bookshop' },
+        ];
+        return { swapped: true };
+      });
+      state().moveItem(1, 1, 5, 5);
+      const answer = holdState();
+      await ask.refresh();
+      await swapping.answer();
+      await answer.answer();
+      expect(state().city).toEqual(
+        expect.arrayContaining([
+          { itemId: 'bakery', x: 5, y: 5 },
+          { itemId: 'bookshop', x: 1, y: 1 },
+        ]),
+      );
+    });
+
+    it('puts changes back in the order they were made', async () => {
+      const sending = hold(mocked.placeItem as never, placed('bakery', 3, 3), 'answered');
+      state().placeItem('bakery', 3, 3);
+      const old = holdState();
+      await ask.connect();
+      // Queued: the phone is still connecting. It moves the building that is on its way.
+      state().moveItem(3, 3, 7, 7);
+      await old.answer();
+      expect(state().city).toEqual([{ itemId: 'bakery', x: 7, y: 7 }]);
+      await sending.answer();
+    });
+
+    it('drops an answer older than the one it already has', async () => {
+      const old = holdState();
+      await ask.refresh();
+      server.city = [{ x: 6, y: 6, item_id: 'lamp-post' }];
+      await ask.connect();
+      expect(state().city).toHaveLength(1);
+      await old.answer();
+      expect(state().city).toEqual([{ itemId: 'lamp-post', x: 6, y: 6 }]);
+    });
+  });
+
+  describe('purchases', () => {
+    it.each(['connect', 'refresh'] as const)('counts a pack once when a %s brings it in first', async (how) => {
+      const buying = hold(mocked.buyPack as never, packBought);
+      const early = holdState('answered');
+      let bought: ReturnType<typeof buyPack>;
+      const buyPack = () => state().buyPack('cozy-downtown');
+      if (how === 'connect') {
+        bought = buyPack();
+        await tick();
+        await ask.connect();
+      } else {
+        await ask.refresh();
+        bought = buyPack();
+        await tick();
+      }
+      await early.answer();
+      expect(state()).toMatchObject({ cloud: 'online', packsOpened: 2 });
+      await buying.answer();
+
+      await expect(bought).resolves.toEqual({ ok: true });
+      expect(state()).toMatchObject({ packsOpened: 3, collection: { bakery: { count: 4 } }, balance: 2700 });
+    });
+
+    it('knows a pack went through when a connect saw it before its answer was lost', async () => {
+      const buying = hold(mocked.buyPack as never, packBought);
+      const bought = state().buyPack('cozy-downtown');
+      await tick();
+      await ask.connect();
+      await buying.lose();
+      await expect(bought).resolves.toEqual({ ok: false, reason: 'delivered_late' });
+      expect(state()).toMatchObject({ packsOpened: 3, collection: { bakery: { count: 4 } }, balance: 2700 });
+    });
+
+    it('uses the answer it held back when the server cannot be asked again', async () => {
+      const buying = hold(mocked.buyPack as never, packBought);
+      const bought = state().buyPack('cozy-downtown');
+      await tick();
+      await ask.connect();
+      mocked.fetchState.mockRejectedValue(offline());
+      await buying.lose();
+      await expect(bought).resolves.toEqual({ ok: false, reason: 'delivered_late' });
+      expect(state()).toMatchObject({ packsOpened: 3, balance: 2700 });
+    });
+
+    it('holds a purchase’s own check back too while another purchase is out', async () => {
+      const buying = hold(mocked.buyPack as never, packBought);
+      const bought = state().buyPack('cozy-downtown');
+      await tick();
+      mocked.recycleCards.mockRejectedValueOnce(offline());
+      const recycled = state().recycleCards([{ itemId: 'bakery', cards: 1 }]);
+      await tick();
+      await expect(recycled).resolves.toEqual({ ok: false, reason: 'unconfirmed' });
+      expect(state().packsOpened).toBe(2);
+      await buying.answer();
+      await expect(bought).resolves.toEqual({ ok: true });
+      expect(state()).toMatchObject({ packsOpened: 3, collection: { bakery: { count: 4 } } });
+    });
+
+    const purchases = [
+      [
+        'pack',
+        mocked.buyPack,
+        packBought,
+        () => state().buyPack('cozy-downtown'),
+        () => state().packsOpened,
+        [2, 3],
+      ],
+      [
+        'land',
+        mocked.expandCity,
+        () => {
+          server.balance -= 500;
+          server.cities[0].expansions = 1;
+          return { id: HOME, min_x: 0, min_y: -5, width: 16, height: 21, expansions: 1, price: 500, balance: server.balance };
+        },
+        () => state().expandCity('north'),
+        () => state().cities[0].expansions,
+        [0, 1],
+      ],
+      [
+        'city',
+        mocked.createCity,
+        () => {
+          const city = { id: SECOND, name: null, position: 1, lots: 0, expansions: 0 };
+          server.balance -= 1000;
+          server.cities.push(city);
+          return { city, price: 1000, balance: server.balance };
+        },
+        () => state().createCity(null),
+        () => state().cities.length,
+        [1, 2],
+      ],
+      [
+        'recycled cards',
+        mocked.recycleCards,
+        () => {
+          server.balance += 5;
+          server.bakeries -= 1;
+          return { wood: 5, balance: server.balance, inventory: { bakery: server.bakeries } };
+        },
+        () => state().recycleCards([{ itemId: 'bakery', cards: 1 }]),
+        () => state().collection.bakery?.count,
+        [3, 2],
+      ],
+    ] as const;
+
+    describe.each(purchases)('%s', (_name, call, handle, buy, shown, [before, after]) => {
+      it('holds answers back until it ends, stays online, then fetches the state', async () => {
+        const buying = hold(call as never, handle as () => unknown);
+        const bought = buy();
+        await tick();
+        await ask.connect();
+        expect(state().cloud).toBe('online');
+        expect(shown()).toBe(before);
+
+        const asked = mocked.fetchState.mock.calls.length;
+        await buying.answer();
+        await expect(bought).resolves.toEqual({ ok: true });
+        expect(shown()).toBe(after);
+        await tick(400);
+        expect(mocked.fetchState.mock.calls.length).toBeGreaterThan(asked);
+        expect(state().balance).toBe(server.balance);
+      });
+
+      it('never takes over an answer from before it', async () => {
+        const old = holdState();
+        await ask.refresh();
+        const buying = hold(call as never, handle as () => unknown);
+        const bought = buy();
+        await tick();
+        await buying.answer();
+        await expect(bought).resolves.toEqual({ ok: true });
+        await old.answer();
+        expect(shown()).toBe(after);
+        expect(state().balance).toBe(server.balance);
+      });
+    });
+
+    it('never takes over a connect’s answer from before a pack', async () => {
+      const buying = hold(mocked.buyPack as never, packBought, 'answered');
+      const old = holdState();
+      const bought = state().buyPack('cozy-downtown');
+      await tick();
+      await ask.connect();
+      await buying.answer();
+      await bought;
+      await old.answer();
+      expect(state()).toMatchObject({ cloud: 'online', packsOpened: 3 });
+      await tick(400);
+      expect(state()).toMatchObject({ packsOpened: 3, balance: 2700 });
+    });
+
+    it('fetches again at most twice when purchases keep making the answer out of date', async () => {
+      const outdated = async () => {
+        const old = snapshot();
+        await state().buyPack('cozy-downtown');
+        return old;
+      };
+      mocked.fetchState.mockImplementation(outdated);
+      mocked.fetchState.mockClear();
+      await ask.refresh();
+      await tick(10000);
+      expect(mocked.fetchState).toHaveBeenCalledTimes(3);
+      expect(state().packsOpened).toBe(5);
+
+      // The next update is taken over as usual.
+      mocked.fetchState.mockImplementation(async () => snapshot());
+      server.city = [{ x: 6, y: 6, item_id: 'lamp-post' }];
+      await ask.refresh();
+      expect(state()).toMatchObject({ packsOpened: 5, city: [{ itemId: 'lamp-post', x: 6, y: 6 }] });
+    });
+  });
+});

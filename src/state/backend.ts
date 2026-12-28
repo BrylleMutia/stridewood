@@ -14,6 +14,8 @@ export type BackendReason =
   | 'offline'
   | 'anonymous_disabled'
   | 'not_authenticated'
+  // `sync_steps`: more than a week ago, or in the future
+  | 'day_out_of_range'
   | 'insufficient_wood'
   | 'set_not_available'
   | 'none_available'
@@ -64,6 +66,7 @@ export class BackendError extends Error {
 }
 
 const KNOWN: BackendReason[] = [
+  'day_out_of_range',
   'insufficient_wood',
   'set_not_available',
   'none_available',

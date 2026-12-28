@@ -723,6 +723,25 @@ export function applyCityOps<T extends GameData>(s: T, ops: readonly CityOp[]): 
   return out;
 }
 
+const sameCity = (a: readonly Placed[], b: readonly Placed[]) =>
+  a.length === b.length && a.every((p) => b.some((o) => o.itemId === p.itemId && o.x === p.x && o.y === p.y));
+
+/**
+ * Re-applies `ops` on a server state that may already hold the first few of them, where
+ * applying one twice can undo it (a swap) or build a spare copy (placed, then moved).
+ * `shown` is the city on screen, which holds them all: the ops to apply are the ones that
+ * lead to it. When none do (it also changed on another phone), all of them are applied.
+ */
+export function reapplyCityOps<T extends GameData>(s: T, ops: readonly CityOp[], shown: readonly Placed[]): T {
+  const all = applyCityOps(s, ops);
+  if (sameCity(all.city, shown)) return all;
+  for (let i = 1; i <= ops.length; i++) {
+    const rest = applyCityOps(s, ops.slice(i));
+    if (sameCity(rest.city, shown)) return rest;
+  }
+  return all;
+}
+
 /** The fields the daily step history (and each day's goal) is derived from. */
 export type DayData = Pick<GameData, 'dateKey' | 'stepsToday' | 'history' | 'historyGoals' | 'goal'>;
 
