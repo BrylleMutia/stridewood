@@ -115,6 +115,8 @@ export default function SetDetailScreen() {
     // The server takes the Wood and rolls the cards, so this needs a connection.
     const result = await buyPack(listing.id);
     setBuying(false);
+    // Signed in or out meanwhile: it's not this player's purchase.
+    if (!result.ok && result.reason === 'account_changed') return;
     if (result.ok) {
       router.push('/open-pack');
     } else if (result.reason === 'delivered_late') {

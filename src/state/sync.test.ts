@@ -404,6 +404,44 @@ describe('another account', () => {
     expect(t.asked).toHaveLength(1);
   });
 
+  it('doesn’t wait for a purchase of the old one', async () => {
+    const t = setup();
+    const purchase = t.buy();
+    t.sync.forget();
+    void t.sync.getLatest();
+    await t.asked[0].answer(answer(300));
+    expect(t.state().balance).toBe(300);
+    await purchase.end();
+    await soon();
+    expect(t.asked).toHaveLength(1);
+  });
+
+  it('still waits for its own purchase when one of the old one ends', async () => {
+    const t = setup();
+    const old = t.buy();
+    t.sync.forget();
+    const own = t.buy();
+    void t.sync.getLatest();
+    await old.end();
+    await t.asked[0].answer(answer(300));
+    expect(t.state().balance).toBe(0);
+    await own.end();
+    expect(t.state().balance).toBe(300);
+  });
+
+  it.each(['offline', 'profile_missing'] as const)('never hears that the old one’s purchase check failed (%s)', async (reason) => {
+    const t = setup();
+    const purchase = t.buy();
+    const checked = purchase.check();
+    t.sync.forget();
+    const fresh = t.change({ balance: 300 });
+    await t.asked[0].fail(reason);
+    await expect(checked).resolves.toBe(false);
+    expect(t.onResult).not.toHaveBeenCalled();
+    expect(t.state()).toBe(fresh);
+    await purchase.end();
+  });
+
   it('starts with a full count of fetching again', async () => {
     const t = setup();
     void t.sync.getLatest();

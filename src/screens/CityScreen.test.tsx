@@ -962,6 +962,16 @@ describe('expand mode', () => {
     expectShown({ ...EXPANDING, expand: 'east' });
   });
 
+  it('says nothing when another account signed in meanwhile', async () => {
+    await openExpanding();
+    await tapStrip('east');
+    const { expandCity } = game();
+    useGameStore.setState({ expandCity: async () => ({ ok: false, reason: 'account_changed' }) });
+    const caused = await press('city-expand-buy');
+    useGameStore.setState({ expandCity });
+    expect(caused.filter((e) => e.startsWith('toast') || e === 'vibrate warning')).toEqual([]);
+  });
+
   it('says so when the land was bought but the answer got lost', async () => {
     await openExpanding();
     await tapStrip('east');

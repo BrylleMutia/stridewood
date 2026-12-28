@@ -99,6 +99,8 @@ export default function CitiesSheet() {
     setCreating(true);
     const res = await useGameStore.getState().createCity(null);
     setCreating(false);
+    // Signed in or out meanwhile: it's not this player's purchase.
+    if (!res.ok && res.reason === 'account_changed') return;
     if (!res.ok) {
       haptic.warning();
       toast.error('Couldn’t build a new city', { description: cityErrorMessage('create', res.reason) });

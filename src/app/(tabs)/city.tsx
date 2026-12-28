@@ -259,6 +259,8 @@ export default function CityScreen() {
     setBuyingLand(true);
     const res = await useGameStore.getState().expandCity(side);
     setBuyingLand(false);
+    // Signed in or out meanwhile: it's not this player's purchase.
+    if (!res.ok && res.reason === 'account_changed') return;
     if (res.ok) {
       setWoodShown(true);
       act({ type: 'bought' });

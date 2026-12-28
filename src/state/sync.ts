@@ -259,25 +259,33 @@ export function createSync({ store, server, onResult, onCityNews }: Deps) {
    * `run` gets `check`, for a purchase that failed without a clear refusal: it takes over
    * what the server says now, or else what it said during the purchase. True when the
    * server could be asked now.
+   *
+   * When the account changes meanwhile, the purchase no longer counts here (#387): it holds
+   * nothing back for the new account, and its end and its check do nothing.
    */
   const purchase = async <T>(run: (check: () => Promise<boolean>) => Promise<T>): Promise<T> => {
+    const buyer = account;
     buying++;
     try {
       return await run(async () => {
         const { result, taken } = await load(true);
+        if (buyer !== account) return false;
         onResult(result);
         if (!taken && held) takeOver(held, true);
         return taken;
       });
     } finally {
-      buying--;
-      const answer = held;
-      if (buying === 0 && answer) {
-        held = null;
-        // Bought: out of date, so it's fetched again. Not bought: it will do until the next one.
-        if (takeOver(answer)) getLatestSoon();
-      }
+      if (buyer === account) purchaseEnded();
     }
+  };
+
+  const purchaseEnded = () => {
+    buying--;
+    const answer = held;
+    if (buying > 0 || !answer) return;
+    held = null;
+    // Bought: out of date, so it's fetched again. Not bought: it will do until the next one.
+    if (takeOver(answer)) getLatestSoon();
   };
 
   /** Something changed that an answer asked for earlier can't include: such an answer is fetched again. */
@@ -655,6 +663,7 @@ export function createSync({ store, server, onResult, onCityNews }: Deps) {
   const forget = () => {
     forgetProgress();
     account++;
+    buying = 0;
     held = null;
     refetches = 0;
     sentCity = [];
