@@ -1,4 +1,4 @@
-import { Canvas, Group, Path, Skia } from '@shopify/react-native-skia';
+import { Canvas, Group, Path, Skia, useCanvasRef } from '@shopify/react-native-skia';
 import React, { useEffect, useRef } from 'react';
 import { Modal, ScrollView, StyleSheet, View } from 'react-native';
 import Animated, {
@@ -20,6 +20,7 @@ import { sound } from '../../lib/sound';
 import { SPRING } from '../../theme/motion';
 import { colors } from '../../theme/tokens';
 import { ChipBurst, type ChipPiece } from '../effects/ChipBurst';
+import { useRedrawOnReturn } from '../effects/useCanvasReady';
 import { AppText } from '../ui/AppText';
 import { CardForest, REWARD_CARD } from '../ui/CardForest';
 import { Card, PillButton, formatNumber } from '../ui/kit';
@@ -206,8 +207,10 @@ function GoalCard({ steps, onClose }: { steps: number; onClose: () => void }) {
 
 /** A check drawn like a pen stroke, from its short leg to its long one (`drawn` 0..1). */
 function DrawnCheck({ drawn }: { drawn: SharedValue<number> }) {
+  const canvas = useCanvasRef();
+  useRedrawOnReturn(canvas);
   return (
-    <Canvas style={{ width: CHECK_SIZE, height: CHECK_SIZE }}>
+    <Canvas ref={canvas} style={{ width: CHECK_SIZE, height: CHECK_SIZE }}>
       <Group transform={[{ scale: CHECK_SIZE / 24 }]}>
         <Path
           path={CHECK_PATH}

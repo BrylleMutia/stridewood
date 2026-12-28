@@ -1,7 +1,8 @@
 import type { CanvasRef } from '@shopify/react-native-skia';
 import { useCallback, useEffect, useLayoutEffect, type RefObject } from 'react';
+import { AppState, Platform } from 'react-native';
 import { useAnimatedReaction, useFrameCallback, useSharedValue, type SharedValue } from 'react-native-reanimated';
-import { scheduleOnRN } from 'react-native-worklets';
+import { scheduleOnRN, scheduleOnUI } from 'react-native-worklets';
 
 import { canvasReadyStep } from '../../logic/canvasReady';
 
@@ -12,6 +13,29 @@ interface SkiaViewApi {
 }
 const viewApi = (globalThis as unknown as { SkiaViewApi?: SkiaViewApi }).SkiaViewApi;
 
+function requestRedraw(nativeId: number) {
+  'worklet';
+  viewApi?.requestRedraw(nativeId);
+}
+
+/**
+ * Draws the canvas behind `ref` once more when the player returns to the app.
+ * Android empties every canvas in a `Modal` while the app is away and tells
+ * nobody, so one that doesn't move would stay blank (#377, AGENTS.md §8).
+ * `useCanvasReady` includes this.
+ */
+export function useRedrawOnReturn(ref: RefObject<CanvasRef | null>) {
+  useEffect(() => {
+    if (Platform.OS !== 'android') return;
+    const sub = AppState.addEventListener('change', (state) => {
+      const id = ref.current?.getNativeId() ?? -1;
+      // On the UI thread, where Skia draws: a request from here could be forgotten (#329).
+      if (state === 'active' && id >= 0) scheduleOnUI(requestRedraw, id);
+    });
+    return () => sub.remove();
+  }, [ref]);
+}
+
 /**
  * Sets `drawn` to 1 once the canvas behind `ref` has its first frame on screen
  * (see logic/canvasReady), so native views that belong with its art can wait
@@ -19,8 +43,9 @@ const viewApi = (globalThis as unknown as { SkiaViewApi?: SkiaViewApi }).SkiaVie
  * `recorded` value's `<CanvasRecorded>` inside that canvas. Checks once per
  * frame on the UI thread, then stops.
  *
- * It also repairs a lost first drawing (#329, AGENTS.md §8), so a canvas that
- * never changes needs this hook even when nothing waits for it.
+ * It also repairs a lost first drawing (#329) and a canvas emptied while the app
+ * was away (#377, both in AGENTS.md §8), so a canvas that never changes needs
+ * this hook even when nothing waits for it.
  */
 export function useCanvasReady(ref: RefObject<CanvasRef | null>, drawn: SharedValue<number>) {
   const nativeId = useSharedValue(-1);
@@ -47,6 +72,8 @@ export function useCanvasReady(ref: RefObject<CanvasRef | null>, drawn: SharedVa
       if (now === 1 && before !== 1) scheduleOnRN(stop);
     },
   );
+
+  useRedrawOnReturn(ref);
 
   useEffect(() => {
     nativeId.set(ref.current?.getNativeId() ?? -1);
