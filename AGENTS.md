@@ -68,7 +68,7 @@ A mobile game loop built around walking:
 - **Commons are mostly the set's themed walkable infrastructure** (e.g. cobblestones for Cozy Downtown, boardwalk planks for Neon Harbor, stepping stones for Blossom Gardens), bundled ×2–×4 tiles per card, plus a couple of common props. Duplicates must stay useful.
 - **Uncommon and above are buildings and landmarks**; the rarest pulls are the set's showpieces. Commons stay 1×1; uncommon and up may span several lots in varied shapes, and the rarest are the biggest.
 - **Every new set needs a `reward`** (the type requires it): one exclusive `legendary` building for a full foil set, never listed in `items`, with a skyline that stays recognisable as a silhouette next to the other rewards and the set's own buildings.
-- Walkable tiles form the walk graph (`walkGraph` in `gameLogic.ts`) that **future NPCs will walk along**, so keep `walkable` accurate. Don't block placement on road access (no hard rules yet).
+- Walkable tiles form the walk graph (`walkGraph` in `gameLogic.ts`) that **residents walk along** (`logic/residents.ts`, #352: one beaver per lot of a building that shares a side with a walkable tile; worked out from the placed objects, never stored; not drawn yet, #354), so keep `walkable` accurate. Don't block placement on road access (no hard rules yet).
 
 ---
 
@@ -294,6 +294,9 @@ src/
   logic/cityGeometry.ts   where a city's lawn sits in the CityMap drawing (fit, top-view centre and scale, max zoom) and
                           `lotKey` (a lot id that doesn't change when the lawn grows) (+ tests)
   logic/cityForest.ts     the pine forest around a lawn: where trees stand, how tall, how pale, and the clearing (+ tests)
+  logic/lotHash.ts        a fixed 0..1 per lot, for anything scattered over a lawn (trees, beavers)
+  logic/residents.ts      a town's beavers: who lives where, which 24 are out, their looping walks, and where one is at a
+                          moment (`walkerAt`, a worklet) (+ tests)
   logic/cardRow.ts        when the City's card row goes back to its start: fewer kinds of card than before (+ tests)
   logic/placePreview.ts   building from the inventory: show or build on a tap, path lines (start, end, build), the ghost's
                           green/red lots and hint, a tap on a building's walls or roof, where the ghost's buttons go, hold
