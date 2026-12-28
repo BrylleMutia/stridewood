@@ -301,7 +301,8 @@ src/
   logic/cardRow.ts        when the City's card row goes back to its start: fewer kinds of card than before (+ tests)
   logic/buildMode.ts      build mode: what every tap and button for building in the City does, expand mode and the view switch
                           included. `next` returns the new mode and view and an ordered list of things to do, `shown` the ghost,
-                          hint, card buttons and side for sale. It only decides: `act` in
+                          hint, card buttons and side for sale. A selected or moving building is known by its lot and item, never
+                          by its object (every refresh makes new ones); once it's gone, the mode ends. It only decides: `act` in
                           `city.tsx` reads the store fresh and does the list. A new tap or button is a new event here,
                           never a decision in the screen (+ tests)
   logic/placePreview.ts   building from the inventory: show or build on a tap, path lines (start, end, build), the ghost's
