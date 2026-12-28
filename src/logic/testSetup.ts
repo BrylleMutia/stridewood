@@ -5,7 +5,6 @@ import {
   available,
   boundsOf,
   fits,
-  goalCelebrationDue,
   lotXY,
   spareTotal,
   stepsForWood,
@@ -13,7 +12,6 @@ import {
 } from '../state/gameLogic';
 import type { useGameStore } from '../state/useGameStore';
 import { accountKind } from './accountKind';
-import { streakCard } from './streakRewards';
 
 /**
  * Gets an e2e test player ready in one step, for the dev-only `dev/setup` screen (#247).
@@ -89,15 +87,6 @@ export interface SetupStore {
     | 'accountEmail'
     | 'accountId'
     | 'balance'
-    | 'dateKey'
-    | 'stepsToday'
-    | 'goal'
-    | 'goalCelebratedDay'
-    | 'history'
-    | 'historyGoals'
-    | 'streakInfo'
-    | 'streakSeen'
-    | 'streakShownDay'
     | 'collection'
     | 'city'
     | 'cities'
@@ -110,9 +99,7 @@ export interface SetupStore {
     | 'addSteps'
     | 'buyPack'
     | 'placeItem'
-    | 'dismissHaul'
-    | 'markGoalCelebrated'
-    | 'markStreakShown'
+    | 'skipPopups'
   >;
   clearPack: () => void;
   wait: (ms: number) => Promise<void>;
@@ -158,14 +145,6 @@ export async function runSetup(
     if (get().accountId !== owner) throw new SetupError('The account changed during the setup');
   };
 
-  /** Right after a change, in the same tick, so a popup it makes due never opens. */
-  const closePopups = () => {
-    get().dismissHaul();
-    if (goalCelebrationDue(get(), get().goalCelebratedDay)) get().markGoalCelebrated();
-    const card = streakCard(get());
-    if (card) get().markStreakShown(card);
-  };
-
   const ensureWood = async (target: number) => {
     while (get().balance < target) {
       onStep(`Walking for ${target} Wood`);
@@ -173,7 +152,8 @@ export async function runSetup(
       const before = get().balance;
       // Far enough above the average that one round is practically always enough.
       get().addSteps(Math.ceil(stepsForWood(target - before) * 1.25) + 500);
-      closePopups();
+      // In the same tick, so a popup it makes due never opens.
+      get().skipPopups();
       for (let ms = 0; get().balance === before && ms < WOOD_TIMEOUT_MS; ms += POLL_MS) {
         if (get().cloud === 'offline') break;
         await store.wait(POLL_MS);
@@ -232,7 +212,7 @@ export async function runSetup(
     for (let n = 0; n < CONFIRM_TRIES; n++) {
       if (n > 0) await store.wait(CONFIRM_WAIT_MS);
       // A connect opens the Wood popup for steps credited since the last one.
-      closePopups();
+      get().skipPopups();
       await get().connect();
       await online();
       if (there()) return;
@@ -269,7 +249,7 @@ export async function runSetup(
     // No owner: it stopped before touching anything, maybe on a real player's account.
     if (owner) {
       store.clearPack();
-      closePopups();
+      get().skipPopups();
     }
   }
 }

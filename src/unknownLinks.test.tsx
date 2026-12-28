@@ -42,9 +42,7 @@ jest.mock('./state/useGameStore', () => ({ useGameStore: (pick: (s: typeof mockG
 jest.mock('./state/useCloudSync', () => ({ useCloudSync: () => {} }));
 jest.mock('./state/useReminders', () => ({ useReminders: () => {} }));
 jest.mock('./state/useStepTracker', () => ({ useStepTracker: () => {} }));
-jest.mock('./components/home/GoalReachedModal', () => ({ GoalReachedModal: () => null }));
-jest.mock('./components/home/StreakModal', () => ({ StreakModal: () => null }));
-jest.mock('./components/wood/WoodHaulModal', () => ({ WoodHaulModal: () => null }));
+jest.mock('./components/home/RewardPopups', () => ({ RewardPopups: () => null }));
 jest.mock('./components/ui/Toaster', () => ({ Toaster: () => null }));
 jest.mock('./components/ui/CrashScreen', () => ({
   CrashScreen: ({ error }: { error: Error }) => {

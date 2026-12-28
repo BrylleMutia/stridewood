@@ -12,15 +12,12 @@ import Animated, {
 } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { scheduleOnRN } from 'react-native-worklets';
-import { useShallow } from 'zustand/react/shallow';
 
 import { pickCheer } from '../../data/cheers';
 import { haptic } from '../../lib/haptics';
 import { sound } from '../../lib/sound';
-import { STOPS, STREAK, streakCard, streakCardDue, trailAt, type StreakCard } from '../../logic/streakRewards';
+import { STOPS, STREAK, trailAt, type StreakCard } from '../../logic/streakRewards';
 import { walletPlace } from '../../logic/walletPlace';
-import { goalCelebrationDue } from '../../state/gameLogic';
-import { useGameStore } from '../../state/useGameStore';
 import { REDUCE_MOTION, SPRING } from '../../theme/motion';
 import { colors } from '../../theme/tokens';
 import { PackWood, type Payout } from '../card/PackWood';
@@ -47,45 +44,9 @@ const payoutRarity = (card: StreakCard) => ((card.paidStop ?? 0) % (STREAK.every
 
 /**
  * The streak and its next rewards: once a day after "Daily goal reached!", and whenever the
- * server paid a reward this phone hasn't shown. When it's due: `logic/streakRewards.ts`.
+ * server paid a reward this phone hasn't shown (`streakCard` in `logic/streakRewards.ts`).
+ * `shown` null is closed. Also opened by the UI components page.
  */
-export function StreakModal() {
-  const { due, covered, markStreakShown, setStreakUp } = useGameStore(
-    useShallow((s) => ({
-      due: streakCardDue(s),
-      covered: s.showHaul || goalCelebrationDue(s, s.goalCelebratedDay),
-      markStreakShown: s.markStreakShown,
-      setStreakUp: s.setStreakUp,
-    })),
-  );
-  // Kept from the moment it opens: coming back to the app reconnects, which would hide
-  // the card and play it again.
-  const [shown, setShown] = useState<{ card: StreakCard; balance: number } | null>(null);
-  if (due && !shown) {
-    const s = useGameStore.getState();
-    const card = streakCard(s);
-    if (card) setShown({ card, balance: s.balance });
-  }
-  const up = !!shown && !covered;
-  useEffect(() => {
-    setStreakUp(up);
-    return () => setStreakUp(false);
-  }, [up, setStreakUp]);
-  const close = () => {
-    if (shown) markStreakShown(shown.card);
-    setShown(null);
-  };
-  return (
-    <StreakPopup
-      shown={covered ? null : shown}
-      // From here on the screen's own pill shows the Wood too, behind the one being paid into.
-      onPay={() => shown && markStreakShown(shown.card)}
-      onClose={close}
-    />
-  );
-}
-
-/** The popup itself; `shown` null is closed. Also opened by the UI components page. */
 export function StreakPopup({
   shown,
   onPay,

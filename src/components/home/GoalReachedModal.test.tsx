@@ -2,7 +2,6 @@ import React, { act } from 'react';
 import { Modal, ScrollView, StyleSheet } from 'react-native';
 import { createRoot, type Root } from 'test-renderer';
 
-import { useGameStore } from '../../state/useGameStore';
 import { colors } from '../../theme/tokens';
 import { GoalReachedModal } from './GoalReachedModal';
 
@@ -57,18 +56,6 @@ jest.mock('@shopify/react-native-skia', () => {
 });
 jest.mock('../../lib/haptics', () => ({ haptic: new Proxy({}, { get: () => () => {} }) }));
 jest.mock('../../lib/sound', () => ({ sound: new Proxy({}, { get: () => () => {} }) }));
-jest.mock('../../state/useGameStore', () => {
-  const { create } = jest.requireActual('zustand');
-  const useGameStore = create((set: (change: object) => void, get: () => { dateKey: string }) => ({
-    dateKey: '2026-12-26',
-    stepsToday: 0,
-    goal: 6000,
-    goalCelebratedDay: null,
-    showHaul: false,
-    markGoalCelebrated: () => set({ goalCelebratedDay: get().dateKey }),
-  }));
-  return { useGameStore };
-});
 jest.mock('../effects/ChipBurst', () => ({ ChipBurst: () => null }));
 const mockDrawn = ({ drawn }: { drawn: { set: (value: number) => void } }) => {
   mockDraw.unshift(() => drawn.set(1));
@@ -95,12 +82,18 @@ jest.mock('../ui/kit', () => {
 void [Modal, ScrollView];
 
 let root: Root;
-const render = () => act(async () => root.render(<GoalReachedModal />));
+/** Stands in for `RewardPopups`: one card after another in the same window. */
+let steps: number | null = null;
+const closed = () => {
+  steps = null;
+  root.render(<GoalReachedModal steps={steps} onClose={closed} />);
+};
+const render = () => act(async () => root.render(<GoalReachedModal steps={steps} onClose={closed} />));
 
 beforeEach(() => {
   jest.useFakeTimers();
   mockReduceMotion = false;
-  useGameStore.setState({ dateKey: '2026-12-26', stepsToday: 0, goalCelebratedDay: null });
+  steps = null;
   root = createRoot();
 });
 afterEach(async () => {
@@ -115,10 +108,11 @@ function dimmed(): number | null {
   );
   return layer ? (StyleSheet.flatten(layer.props.style).opacity as number) : null;
 }
-const reachGoal = (dateKey: string) =>
+const reachGoal = () =>
   act(async () => {
     mockDraw = [];
-    useGameStore.setState({ dateKey, stepsToday: 6000 });
+    steps = 6000;
+    root.render(<GoalReachedModal steps={steps} onClose={closed} />);
   });
 const draw = async () => {
   await act(async () => mockDraw.forEach((run) => run()));
@@ -130,7 +124,7 @@ it('opens every card of one run on a light screen, and dims it once the card is 
   await render();
   const seen = [];
   for (const day of ['2026-12-26', '2026-12-27', '2026-12-28']) {
-    await reachGoal(day);
+    await reachGoal();
     const opened = dimmed();
     await draw();
     const drawn = dimmed();
@@ -147,8 +141,8 @@ it('opens every card of one run on a light screen, and dims it once the card is 
 it('opens on a dark screen under reduced motion, where nothing fades in', async () => {
   mockReduceMotion = true;
   await render();
-  for (const day of ['2026-12-26', '2026-12-27']) {
-    await reachGoal(day);
+  for (let day = 0; day < 2; day++) {
+    await reachGoal();
     expect(dimmed()).toBe(1);
     await close();
     expect(dimmed()).toBeNull();
