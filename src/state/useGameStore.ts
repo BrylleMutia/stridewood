@@ -757,7 +757,11 @@ export const useGameStore = create<GameStore>()(
         return day === s.dateKey ? s.stepsToday : (s.history[day] ?? 0);
       };
 
-      /** One day's total to the server; whatever it credits joins the haul. */
+      /**
+       * One day's total to the server; whatever it credits joins the haul. A day the server
+       * refuses is skipped, not a failure: behind UTC, the oldest one is too old for it every
+       * evening (#364).
+       */
       const syncDayTotal = async (day: string, steps: number) => {
         const account = accountGen;
         // The server has this number now, or never will. From here on its own counts, also when it's
@@ -769,8 +773,11 @@ export const useGameStore = create<GameStore>()(
         try {
           res = await api.syncSteps(day, steps);
         } catch (e) {
-          if (e instanceof BackendError && e.reason === 'day_out_of_range') settle();
-          throw e;
+          if (!(e instanceof BackendError && e.reason === 'day_out_of_range')) throw e;
+          // Today is only refused while the phone's date is wrong: its steps stay, unsent.
+          if (day < get().dateKey) settle();
+          else if (account === accountGen) stepDays.set(day, null);
+          return;
         }
         // Signed in or out meanwhile: this is the old account's Wood.
         if (account !== accountGen) return;

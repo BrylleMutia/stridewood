@@ -2582,6 +2582,56 @@ describe('server answers that are out of date (#359)', () => {
     expect(server.steps[daysAgo(2)]).toBe(3000);
   });
 
+  describe('a day the server refuses (#364)', () => {
+    const failed = (reason: string) => new (api.BackendError as unknown as new (r: string) => Error)(reason);
+    /** The server fails these days with `reason`, and takes the others as usual. */
+    const refuse = (days: string[], reason = 'day_out_of_range') => {
+      const take = mocked.syncSteps.getMockImplementation()!;
+      mocked.syncSteps.mockImplementation(async (day, steps) => {
+        if (days.includes(day)) throw failed(reason);
+        return take(day, steps);
+      });
+    };
+
+    it('is skipped while connecting', async () => {
+      // An evening behind UTC: the server is a day ahead, so the oldest day is too old for it.
+      refuse([daysAgo(7)]);
+      useGameStore.setState({ history: { [daysAgo(7)]: 4000, [daysAgo(1)]: 3000 }, stepsToday: 1200 });
+      await ask.connect();
+
+      expect(state()).toMatchObject({ cloud: 'online', stepsToday: 1200, history: { [daysAgo(1)]: 3000 } });
+      expect(server.steps).toEqual({ [daysAgo(1)]: 3000, [dayKey()]: 1200 });
+      await expect(state().buyPack('cozy-downtown')).resolves.toEqual({ ok: true });
+    });
+
+    it('still ends offline after any other error', async () => {
+      refuse([daysAgo(7)], 'unknown');
+      useGameStore.setState({ history: { [daysAgo(7)]: 4000 } });
+      await ask.connect();
+      expect(state()).toMatchObject({ cloud: 'offline', history: { [daysAgo(7)]: 4000 } });
+    });
+
+    it('keeps today’s steps when the phone’s date is wrong', async () => {
+      refuse([dayKey()]);
+      server.steps = {};
+      state().addSteps(500);
+      await tick(1200);
+      await ask.connect();
+      expect(state()).toMatchObject({ cloud: 'online', stepsToday: 1500 });
+      await ask.refresh();
+      expect(state().stepsToday).toBe(1500);
+    });
+
+    it('keeps today’s steps from before the app was opened when the phone’s date is wrong', async () => {
+      refuse([dayKey()]);
+      server.steps = {};
+      // Loaded from the cache: nothing was counted since the app opened.
+      useGameStore.setState({ stepsToday: 800 });
+      await ask.connect();
+      expect(state()).toMatchObject({ cloud: 'online', stepsToday: 800 });
+    });
+  });
+
   describe('buildings', () => {
     const placed = (item_id: string, x: number, y: number) => () => {
       server.city.push({ x, y, item_id });
