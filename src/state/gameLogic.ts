@@ -978,7 +978,7 @@ export function foilsOwned(s: Pick<GameData, 'collection'>): number {
 
 // ── Walkable network ─────────────────────────────────────────────────────────
 // Paths auto-connect to walkable neighbours, and the same connections form the
-// graph townsfolk (future NPCs) will walk along.
+// graph the residents walk along (logic/residents.ts).
 
 /** Neighbour bits for pathMask. Grid +x is screen down-right, +y is down-left. */
 export const DIR = { N: 1, E: 2, S: 4, W: 8 } as const;
@@ -1008,14 +1008,13 @@ export const tileKey = (x: number, y: number) => `${x},${y}`;
 
 /** Adjacency list of walkable tiles ("x,y" → neighbouring "x,y" keys). */
 export function walkGraph(s: Pick<GameData, 'city'>): Map<string, string[]> {
-  const graph = new Map<string, string[]>();
-  for (const t of s.city) {
-    if (!isWalkable(t.itemId)) continue;
-    const next: string[] = [];
-    for (const [, dx, dy] of STEPS) {
-      if (walkableAt(s, t.x + dx, t.y + dy)) next.push(tileKey(t.x + dx, t.y + dy));
-    }
-    graph.set(tileKey(t.x, t.y), next);
-  }
-  return graph;
+  const tiles = s.city.filter((t) => isWalkable(t.itemId));
+  // Not `walkableAt`: it searches the whole town for every neighbour.
+  const walkable = new Set(tiles.map((t) => tileKey(t.x, t.y)));
+  return new Map(
+    tiles.map((t) => [
+      tileKey(t.x, t.y),
+      STEPS.map(([, dx, dy]) => tileKey(t.x + dx, t.y + dy)).filter((key) => walkable.has(key)),
+    ]),
+  );
 }
