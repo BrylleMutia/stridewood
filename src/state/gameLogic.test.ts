@@ -24,6 +24,7 @@ import {
   objectAt,
   addSteps,
   applyCityOps,
+  reapplyCityOps,
   cleanDisplayName,
   available,
   hasGuestProgress,
@@ -79,6 +80,7 @@ import {
   ownedA11yLabel,
   ownedFirst,
   ownedLabel,
+  type CityOp,
   type CitySide,
   setBadge,
   type GameData,
@@ -589,6 +591,42 @@ describe('moveItem (top-down editing)', () => {
       { itemId: 'flower-kiosk', x: 3, y: 3 },
       { itemId: 'lamp-post', x: 1, y: 1 },
     ]);
+  });
+});
+
+describe('reapplyCityOps (#359)', () => {
+  const start = applyCityOps(addCards(initialData(), [card('bakery'), card('bookshop'), card('bakery')]), [
+    { cityId: null, op: 'place', itemId: 'bakery', x: 1, y: 1 },
+    { cityId: null, op: 'place', itemId: 'bookshop', x: 5, y: 5 },
+  ]);
+  const swap: CityOp = { cityId: null, op: 'move', fx: 1, fy: 1, tx: 5, ty: 5 };
+  const swapped = applyCityOps(start, [swap]);
+
+  it('applies changes the answer lacks, and not the ones it has', () => {
+    expect(reapplyCityOps(start, [swap], swapped.city).city).toEqual(swapped.city);
+    // Applied again, the swap would undo itself.
+    expect(applyCityOps(swapped, [swap]).city).toEqual(start.city);
+    expect(reapplyCityOps(swapped, [swap], swapped.city).city).toEqual(swapped.city);
+  });
+
+  it('does not build a spare copy of a building that was placed and then moved', () => {
+    const ops: CityOp[] = [
+      { cityId: null, op: 'place', itemId: 'bakery', x: 8, y: 8 },
+      { cityId: null, op: 'move', fx: 8, fy: 8, tx: 10, ty: 10 },
+    ];
+    const owned = addCards(start, [card('bakery')]);
+    const shown = applyCityOps(owned, ops);
+    for (const n of [0, 1, 2]) {
+      const answer = applyCityOps(owned, ops.slice(0, n));
+      expect(reapplyCityOps(answer, ops, shown.city).city).toHaveLength(3);
+    }
+  });
+
+  it('applies all of them when the city also changed on another phone', () => {
+    const elsewhere = removeAt(start, 5, 5)!;
+    const ops: CityOp[] = [{ cityId: null, op: 'move', fx: 1, fy: 1, tx: 3, ty: 3 }];
+    const shown = applyCityOps(start, ops);
+    expect(reapplyCityOps(elsewhere, ops, shown.city).city).toEqual([{ itemId: 'bakery', x: 3, y: 3 }]);
   });
 });
 
