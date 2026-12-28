@@ -14,6 +14,14 @@ import { Tap } from '../ui/Tap';
 const ART = 68;
 /** Extra touch area around the buttons: at least 44 dp in all, and still clear of each other. */
 const SLOP = 4;
+/**
+ * A real edge instead of `hitSlop`: the map's gestures ignore that and take the tap as well. They
+ * only stop at a view with a background, which an invisible border counts as and a transparent
+ * `backgroundColor` doesn't. The margin takes the room back, so nothing moves.
+ */
+const REACH = { borderColor: 'transparent', borderWidth: SLOP, margin: -SLOP } as const;
+/** Only above and below: the actions stand side by side. */
+const REACH_Y = { ...REACH, borderLeftWidth: 0, borderRightWidth: 0, marginHorizontal: 0 } as const;
 
 /** The map's round buttons, plus a gap. */
 const CONTROLS_WIDTH = 52;
@@ -68,7 +76,7 @@ export function DetailCard({
           <Tap
             onPress={onPutDown}
             haptics="tick"
-            hitSlop={SLOP}
+            style={REACH}
             testID="city-left"
             accessibilityLabel={`${left}${item.kind === 'path' ? (left === 1 ? ' tile' : ' tiles') : ''} left to place`}
             className="items-center justify-center bg-mint rounded-tile border-2 border-card px-3.5"
@@ -86,7 +94,7 @@ export function DetailCard({
                 key={a.testID}
                 onPress={a.onPress}
                 haptics="tick"
-                hitSlop={{ top: SLOP, bottom: SLOP }}
+                style={REACH_Y}
                 testID={a.testID}
                 className="flex-row items-center px-2.5"
                 surfaceStyle={{ minHeight: 36 }}

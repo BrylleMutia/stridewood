@@ -1,4 +1,5 @@
 import { Children, isValidElement, type ReactElement, type ReactNode } from 'react';
+import { StyleSheet, type ViewStyle } from 'react-native';
 
 import { getItem } from '../../data/items';
 import { DetailCard } from './DetailCard';
@@ -15,7 +16,9 @@ type Props = {
   accessibilityLabel?: string;
   pointerEvents?: string;
   collapsable?: boolean;
-  style?: { marginTop?: number; marginLeft?: number };
+  style?: { marginTop?: number; marginLeft?: number; margin?: number; borderWidth?: number; borderColor?: string };
+  surfaceStyle?: unknown;
+  hitSlop?: unknown;
 };
 type El = ReactElement<Props>;
 
@@ -49,6 +52,17 @@ it('has no count for an item that stands on the map', () => {
 it('leaves the map beside the count and the actions touchable', () => {
   const root = card('bakery', 2);
   expect([root, ...childrenOf(root)].map((e) => e.props.pointerEvents)).toEqual(['box-none', 'box-none', 'box-none']);
+});
+
+it.each(['city-left', 'city-recycle'])('gives %s at least 44 dp of touch height that the map cannot take', (testID) => {
+  const { style, surfaceStyle, hitSlop } = all(card('bakery', 2)).find((e) => e.props.testID === testID)!.props;
+  // The map's gestures ignore `hitSlop`, and see through a view that has no border or background.
+  expect(hitSlop).toBeUndefined();
+  expect(style).toMatchObject({ borderColor: 'transparent', borderWidth: expect.any(Number) });
+  const { minHeight } = StyleSheet.flatten(surfaceStyle as ViewStyle) as { minHeight: number };
+  expect(minHeight + 2 * style!.borderWidth!).toBeGreaterThanOrEqual(44);
+  // The room it takes is given back, so the card looks the same.
+  expect(style!.margin).toBe(-style!.borderWidth!);
 });
 
 it('has the name read before the count and the actions above it', () => {
