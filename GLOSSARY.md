@@ -35,3 +35,13 @@ _Avoid_: Selected item, active card
 **Ghost**:
 The see-through preview of the **picked card** on the lawn, green where it can be built and red where it can't. Nothing is built or sent until it is confirmed.
 _Avoid_: Preview, placeholder
+
+### Playing offline
+
+**Server state**:
+What the server says about the player: Wood, cards, cities, steps and profile. It wins over what the phone has, except for **unsent changes**.
+_Avoid_: snapshot, remote data
+
+**Unsent change**:
+Something the player did that the server hasn't confirmed yet, such as steps, a building, a new goal or a read notification. It stays on top of the **server state** until the server has it or refuses it.
+_Avoid_: pending change, dirty state, offline edit
