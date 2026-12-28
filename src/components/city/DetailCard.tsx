@@ -18,6 +18,15 @@ const SLOP = 4;
 /** The map's round buttons, plus a gap. */
 const CONTROLS_WIDTH = 52;
 
+/** Between the count and actions, and the card. */
+const GAP = 7;
+/**
+ * How far the card's frame reaches into the row above it, and out to its left. Android reads views
+ * from top to bottom, so the row would come before the name; of two that overlap, it reads the one
+ * further left first.
+ */
+const READ_FIRST = 1;
+
 export interface CardAction {
   icon: React.ComponentProps<typeof Feather>['name'];
   label: string;
@@ -48,7 +57,13 @@ export function DetailCard({
     // The map shows beside the count and the actions, and has to take the touches there.
     <View pointerEvents="box-none">
       {/* The white edges keep the mint count apart from the mint forest. */}
-      <View className="flex-row flex-wrap justify-end mb-2" style={{ gap: 8, marginRight: clearOfControls ? CONTROLS_WIDTH : 0 }} pointerEvents="box-none">
+      <View
+        // Not collapsed: when the row wraps, its first line alone would lie above the card's frame.
+        collapsable={false}
+        className="flex-row flex-wrap justify-end"
+        style={{ gap: 8, marginRight: clearOfControls ? CONTROLS_WIDTH : 0 }}
+        pointerEvents="box-none"
+      >
         {left !== undefined && (
           <Tap
             onPress={onPutDown}
@@ -85,31 +100,37 @@ export function DetailCard({
           </View>
         )}
       </View>
-      <Card className="flex-row">
-        {/* The picture is clipped, not the card: clipping the card would cut off its shadow. */}
-        <View
-          className="rounded-l-card overflow-hidden items-center justify-center"
-          // Not the `light` shade: a common's would almost vanish on the white card.
-          style={{ width: 88, minHeight: 78, backgroundColor: RARITY_COLOR[item.rarity].main + '66' }}
-        >
-          <Canvas style={{ width: ART, height: ART }}>
-            <ItemArt id={item.id} x={0} y={0} width={ART} height={ART} />
-          </Canvas>
-        </View>
-        {/* Only the colour shows the rarity, so the read-out says it. */}
-        <View
-          className="flex-1 justify-center pl-3 pr-4 py-2.5"
-          accessible
-          accessibilityLabel={`${item.name}, ${RARITY_LABEL[item.rarity].toLowerCase()}. ${item.flavor}`}
-        >
-          <AppText weight="strong" className="text-base" numberOfLines={2}>
-            {item.name}
-          </AppText>
-          <AppText tone="soft" className="text-xs mt-0.5" numberOfLines={2}>
-            {item.flavor}
-          </AppText>
-        </View>
-      </Card>
+      <View
+        collapsable={false}
+        style={{ marginTop: -READ_FIRST, paddingTop: READ_FIRST + GAP, marginLeft: -READ_FIRST, paddingLeft: READ_FIRST }}
+        pointerEvents="box-none"
+      >
+        <Card className="flex-row">
+          {/* The picture is clipped, not the card: clipping the card would cut off its shadow. */}
+          <View
+            className="rounded-l-card overflow-hidden items-center justify-center"
+            // Not the `light` shade: a common's would almost vanish on the white card.
+            style={{ width: 88, minHeight: 78, backgroundColor: RARITY_COLOR[item.rarity].main + '66' }}
+          >
+            <Canvas style={{ width: ART, height: ART }}>
+              <ItemArt id={item.id} x={0} y={0} width={ART} height={ART} />
+            </Canvas>
+          </View>
+          {/* Only the colour shows the rarity, so the read-out says it. */}
+          <View
+            className="flex-1 justify-center pl-3 pr-4 py-2.5"
+            accessible
+            accessibilityLabel={`${item.name}, ${RARITY_LABEL[item.rarity].toLowerCase()}. ${item.flavor}`}
+          >
+            <AppText weight="strong" className="text-base" numberOfLines={2}>
+              {item.name}
+            </AppText>
+            <AppText tone="soft" className="text-xs mt-0.5" numberOfLines={2}>
+              {item.flavor}
+            </AppText>
+          </View>
+        </Card>
+      </View>
     </View>
   );
 }
