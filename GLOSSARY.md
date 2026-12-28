@@ -11,7 +11,7 @@ One of the three cards that celebrate a walk: the Wood popup, the goal card and 
 _Avoid_: walking popup, celebration, reward modal
 
 **Due**:
-A **reward popup** the player has earned and not seen yet. It can be due without being **open**: another one is open, or the app is still connecting.
+A **reward popup** the player has earned and not seen yet. It can be due without being **open**: another one is open, the app is still connecting, or the player isn't on one of the four tabs.
 _Avoid_: pending, ready
 
 **Open**:
