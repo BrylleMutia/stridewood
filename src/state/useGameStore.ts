@@ -499,6 +499,8 @@ export const useGameStore = create<GameStore>()(
           popup: null,
           cityTiles: {},
           notifications: [],
+          // The next player reaches their own goal today, also when this one's card already came.
+          goalCelebratedDay: null,
           packReadyNotified: false,
           // The next connect registers the token for the new account (the server moves it),
           // if notifications are allowed.
@@ -523,7 +525,6 @@ export const useGameStore = create<GameStore>()(
           onboarded: false,
           stepTrackingRequested: false,
           sensor: 'checking',
-          goalCelebratedDay: null,
           cityHintSeen: false,
           cloud: 'connecting',
         });
