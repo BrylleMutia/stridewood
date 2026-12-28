@@ -21,11 +21,12 @@ import * as api from './backend';
 import { BackendError, type BackendReason } from './backend';
 import { CACHE_VERSION, migrateCache, sanitizeCache, toCache } from './cache';
 import * as G from './gameLogic';
-import { markRead, mergeServerNotices, type Notice } from './notifications';
-import { applyServerState, toBuyFoil, toBuyPity, toCitySummary, toPackCards, toPlaced, type ServerState } from './serverState';
+import { markRead, type Notice } from './notifications';
+import { toBuyFoil, toBuyPity, toCitySummary, toPackCards, toPlaced } from './serverState';
 import { requestReschedule } from './reminderSync';
 import { resyncSteps } from './stepResync';
 import type { PlayerStats } from './statsState';
+import { createSync, inOrder, nothingUnsent, type SyncResult } from './sync';
 
 /**
  * Step sensor: `unavailable` = this phone/build can't count steps (Expo Go on
@@ -296,50 +297,15 @@ let stepSyncTimer: ReturnType<typeof setTimeout> | null = null;
 let connecting: Promise<void> | null = null;
 
 /** Live sync (changes from the player's other devices). */
-const LIVE_REFRESH_DELAY = 400;
 let stopLive: (() => void) | null = null;
-let liveRefreshTimer: ReturnType<typeof setTimeout> | null = null;
-/**
- * Counts up with every state request and every change the server confirms, so an answer
- * and a change can be put in order: a change confirmed after the request may be missing
- * from its answer (#359).
- */
-let clock = 0;
-/** When a change was confirmed; null while the server hasn't. */
-type Confirmed = number | null;
-/** Is a change missing from (or not surely in) the answer to a request made at `asked`? */
-const maybeMissing = (confirmed: Confirmed, asked: number) => confirmed === null || confirmed > asked;
-/** The server's whole state, with when it was asked for and the `localGen` of that moment. */
-interface Answer {
-  server: ServerState;
-  asked: number;
-  gen: number;
-}
-/** `asked` of the answer in the store: an older one that comes in later is dropped. */
-let takenAt = 0;
-/** The newest answer that came in during a purchase. */
-let held: Answer | null = null;
-/** How often the state was fetched again in a row because a purchase made the answer out of date. */
-let refetches = 0;
-const MAX_REFETCHES = 2;
-/** Days whose steps were raised on this phone, until an answer surely includes them. */
-let stepDays = new Map<string, Confirmed>();
-/** When a step sync last brought the balance. */
-let balanceAt = 0;
-/** City changes sent to the server, until an answer surely includes them. */
-let sentCity: { op: G.CityOp; confirmed: Confirmed }[] = [];
-/** The order city changes were made in; ones queued before this start aren't in it (they're the oldest). */
-let cityOrder = new WeakMap<G.CityOp, number>();
-/** The same changes as promises, for what must wait until the server has them (recycling). */
+/** Steps and city changes the server may not have yet; `sync.ts` keeps them on top of its answers. */
+const unsent = nothingUnsent();
+/** The city changes in `unsent.sentCity` as promises, for what must wait until the server has them (recycling). */
 const cityCalls = new Set<Promise<void>>();
 /** The queue on its way while online (one sender at a time, see sendCityQueue). */
 let sendingCity: Promise<void> | null = null;
 /** The "saved for later" toast shows once per offline stretch, not on every placement. */
 let offlineNoticeShown = false;
-/** Purchases in progress: an answer taken over then could count what they bought twice (see `purchase`). */
-let buying = 0;
-/** Bumped by every local change a refresh started earlier wouldn't include. */
-let localGen = 0;
 /** Push registration in flight, and whether the wish changed while it was out. */
 let pushing: Promise<void> | null = null;
 let pushAgain = false;
@@ -352,96 +318,20 @@ let loginLostGen = -1;
 /** Bumped when the stats are wiped (account switch, reset), so an answer already on its way can't bring them back. */
 let statsGen = 0;
 
-/** The server's profile is truth, except while a local change is still waiting to be sent. */
-const keepLocalProfile = <T extends G.GameData>(
-  cur: { goal: number; displayName: string; avatarId: AvatarId; profilePending: boolean },
-  next: T,
-): T =>
-  cur.profilePending ? { ...next, goal: cur.goal, displayName: cur.displayName, avatarId: cur.avatarId } : next;
-
 export const useGameStore = create<GameStore>()(
   persist(
     (set, get) => {
-      const askState = async (): Promise<Answer> => {
-        const asked = ++clock;
-        const gen = localGen;
-        return { server: await api.fetchState(G.activeCityOf(get())), asked, gen };
+      /** Not for connect(), which has its own way out of each result. */
+      const syncEnded = (result: SyncResult) => {
+        if (result === 'offline') set({ cloud: 'offline' });
+        // Deleted on another phone: connect finds the same and starts over.
+        if (result === 'account_gone') void get().connect();
       };
 
-      /**
-       * The one way a server answer gets into the store. False when it didn't: it's out of
-       * date (fetched again), or a purchase is out (held back until that ends). `ownCheck`:
-       * that purchase itself asks whether it went through, so only another one holds it back.
-       */
-      const takeOver = (answer: Answer, ownCheck = false): boolean => {
-        const { server, asked, gen } = answer;
-        if (gen !== localGen) {
-          fetchAgain();
-          return false;
-        }
-        if (buying > (ownCheck ? 1 : 0)) {
-          held = answer;
-          return false;
-        }
-        refetches = 0;
-        if (asked < takenAt) return true;
-        takenAt = asked;
-        held = null;
-        // Every later answer has these. The rest stays on top of this one.
-        sentCity = sentCity.filter((c) => maybeMissing(c.confirmed, asked));
-        stepDays = new Map([...stepDays].filter(([, confirmed]) => maybeMissing(confirmed, asked)));
-        set((cur) => adopt(cur, server, asked));
-        return true;
-      };
+      const sync = createSync({ store: { get, set }, server: api, unsent, onResult: syncEnded });
 
-      /** Limited, so purchases in a row can't keep it going: after that the next update brings the state. */
-      const fetchAgain = () => {
-        if (refetches >= MAX_REFETCHES) {
-          refetches = 0;
-          return;
-        }
-        refetches++;
-        scheduleRefresh();
-      };
-
-      const inOrder = (ops: G.CityOp[]) => {
-        const madeAt = (op: G.CityOp) => cityOrder.get(op) ?? 0;
-        return ops.sort((a, b) => madeAt(a) - madeAt(b));
-      };
-
-      /** The server's state with this phone's own steps and city changes that it may not have yet on top. */
-      const adopt = (cur: GameStore, server: ServerState, asked: number): Partial<GameStore> => {
-        const today = G.dayKey();
-        const local = G.rollDay(cur, today);
-        let next = keepLocalProfile(cur, applyServerState(local, server, today, stepDays.has(today)));
-        const pastDays = [...stepDays.keys()].map((key) => ({ key, steps: local.history[key] ?? 0 }));
-        next = G.raisePastDays(next, pastDays).next;
-        if (balanceAt > asked) next = { ...next, balance: cur.balance };
-        // Switched to another city meanwhile: take everything but the city, and fetch that one again.
-        const stale =
-          !!server.city_id &&
-          !!cur.activeCityId &&
-          server.city_id !== cur.activeCityId &&
-          (server.cities ?? []).some((c) => c.id === cur.activeCityId);
-        if (stale) {
-          next = { ...next, city: cur.city, activeCityId: cur.activeCityId, placedElsewhere: cur.placedElsewhere };
-          scheduleRefresh();
-        }
-        const active = G.activeCityOf(next);
-        // Cached tiles only for cities that still exist and aren't the one on screen.
-        const cityTiles =
-          next.cities.length === 0
-            ? cur.cityTiles
-            : Object.fromEntries(
-                Object.entries(cur.cityTiles).filter(([id]) => id !== active && next.cities.some((c) => c.id === id)),
-              );
-        // Older servers don't send notifications: keep the cached ones.
-        const notifications = server.notifications
-          ? mergeServerNotices(server.notifications, cur.notificationsReadPending, new Date().toISOString())
-          : cur.notifications;
-        const ops = inOrder([...cur.pendingCity, ...sentCity.map((c) => c.op)]);
-        return { ...G.reapplyCityOps(next, ops, cur.city), cityTiles, notifications };
-      };
+      /** Reloads everything from the server (after a rejected change). */
+      const refresh = async () => syncEnded(await sync.getLatest());
 
       /**
        * Sends the notifications read on this phone. Confirmed ids leave the
@@ -556,7 +446,7 @@ export const useGameStore = create<GameStore>()(
           await api.updateProfile({ displayName, goal, avatarId, day: G.dayKey() });
           if (gen !== accountGen) return;
           // A download that began before this may still hold the old values.
-          localGen++;
+          sync.ignoreEarlier();
           settle();
           // A lowered goal can complete a streak, and the server only pays on a step sync.
           if (get().stepsToday >= goal) scheduleStepSync();
@@ -576,39 +466,10 @@ export const useGameStore = create<GameStore>()(
         }, STEP_SYNC_DELAY);
       };
 
-      /**
-       * Reloads everything from the server (after a rejected change or a live nudge).
-       * True once the server's state is in the store. `ownCheck`: see `takeOver`.
-       */
-      const refresh = async (ownCheck = false): Promise<boolean> => {
-        try {
-          return takeOver(await askState(), ownCheck);
-        } catch (e) {
-          if (e instanceof BackendError && e.reason === 'offline') set({ cloud: 'offline' });
-          // Deleted on another phone: connect finds the same and starts over.
-          if (e instanceof BackendError && e.reason === 'profile_missing') void get().connect();
-          return false;
-        }
-      };
-
-      /**
-       * Debounced refresh for live nudges: one action on another device sends
-       * several (profile + tiles), and our own changes echo back too.
-       */
-      const scheduleRefresh = () => {
-        if (liveRefreshTimer) clearTimeout(liveRefreshTimer);
-        liveRefreshTimer = setTimeout(() => {
-          liveRefreshTimer = null;
-          if (get().cloud !== 'online') return;
-          if (buying > 0) scheduleRefresh();
-          else void refresh();
-        }, LIVE_REFRESH_DELAY);
-      };
-
       const startLive = async (userId: string) => {
         if (stopLive) return;
         try {
-          const stop = await api.subscribePlayer(userId, scheduleRefresh);
+          const stop = await api.subscribePlayer(userId, sync.getLatestSoon);
           // Paused (app backgrounded) while subscribing.
           if (get().cloud !== 'online' || stopLive) stop();
           else stopLive = stop;
@@ -618,7 +479,7 @@ export const useGameStore = create<GameStore>()(
       };
 
       const enqueue = (op: G.CityOp) => {
-        set((s) => ({ pendingCity: inOrder([...s.pendingCity, op]) }));
+        set((s) => ({ pendingCity: inOrder([...s.pendingCity, op], unsent) }));
         tellQueued();
       };
 
@@ -667,35 +528,6 @@ export const useGameStore = create<GameStore>()(
       };
 
       /**
-       * Runs a purchase: a server answer that comes in before it ends may or may not have
-       * what it bought, so it's held back and the state is fetched afterwards.
-       */
-      const purchase = async <T>(run: () => Promise<T>): Promise<T> => {
-        buying++;
-        try {
-          return await run();
-        } finally {
-          buying--;
-          const answer = held;
-          if (buying === 0 && answer) {
-            held = null;
-            // Bought: out of date, so it's fetched again. Not bought: it will do until the next one.
-            if (takeOver(answer)) scheduleRefresh();
-          }
-        }
-      };
-
-      /**
-       * A purchase failed without a clear refusal: takes over what the server says now, or
-       * else what it said during the purchase. True when it could be asked now.
-       */
-      const checkPurchase = async () => {
-        const checked = await refresh(true);
-        if (!checked && held) takeOver(held, true);
-        return checked;
-      };
-
-      /**
        * A failed purchase of land or a city, or a failed recycle. Without a
        * clear refusal the server may have gone through with it and only the
        * answer got lost, so ask before saying
@@ -703,10 +535,14 @@ export const useGameStore = create<GameStore>()(
        * `wentThrough` must compare with what was noted before the request: a live
        * refresh can bring the purchase in before the failure gets here.
        */
-      const purchaseFailure = async (e: unknown, wentThrough: () => boolean): Promise<PurchaseResult> => {
+      const purchaseFailure = async (
+        e: unknown,
+        check: () => Promise<boolean>,
+        wentThrough: () => boolean,
+      ): Promise<PurchaseResult> => {
         const reason = e instanceof BackendError ? e.reason : 'unknown';
         if (reason !== 'offline' && reason !== 'unknown') return failure(e);
-        const checked = await checkPurchase();
+        const checked = await check();
         if (wentThrough()) return { ok: true, late: true };
         if (checked) return { ok: false, reason: 'unknown' };
         if (reason === 'offline') set({ cloud: 'offline' });
@@ -724,7 +560,7 @@ export const useGameStore = create<GameStore>()(
 
       /** Sends one city change; queues it if the connection fails, re-syncs if rejected. */
       const sendCityOp = (op: G.CityOp) => {
-        cityOrder.set(op, ++clock);
+        unsent.cityOrder.set(op, sync.now());
         // Behind older changes it waits its turn: it may move a building the server doesn't have yet.
         if (get().cloud !== 'online' || get().pendingCity.length > 0) {
           enqueue(op);
@@ -733,13 +569,13 @@ export const useGameStore = create<GameStore>()(
         }
         const call = sendOp(op);
         // Until an answer surely has it, refreshes re-apply it so it doesn't flicker away.
-        sentCity = [...sentCity, { op, confirmed: null }];
+        unsent.sentCity = [...unsent.sentCity, { op, confirmed: null }];
         const confirm = () => {
-          const confirmed = ++clock;
-          sentCity = sentCity.map((c) => (c.op === op ? { op, confirmed } : c));
+          const confirmed = sync.now();
+          unsent.sentCity = unsent.sentCity.map((c) => (c.op === op ? { op, confirmed } : c));
         };
         const done = call.then(confirm, (e) => {
-          sentCity = sentCity.filter((c) => c.op !== op);
+          unsent.sentCity = unsent.sentCity.filter((c) => c.op !== op);
           if (e instanceof BackendError && e.reason === 'offline') {
             set({ cloud: 'offline' });
             enqueue(op);
@@ -771,7 +607,7 @@ export const useGameStore = create<GameStore>()(
           }
           // Its city was cleared or deleted meanwhile, or the account changed.
           if (!get().pendingCity.includes(op)) continue;
-          if (saved) sentCity = [...sentCity, { op, confirmed: ++clock }];
+          if (saved) unsent.sentCity = [...unsent.sentCity, { op, confirmed: sync.now() }];
           else rejected = true;
           set((s) => ({ pendingCity: s.pendingCity.filter((o) => o !== op) }));
         }
@@ -806,7 +642,7 @@ export const useGameStore = create<GameStore>()(
       };
 
       /** Days with steps the server hasn't confirmed, oldest first. */
-      const unsentDays = () => [...stepDays].filter(([, confirmed]) => confirmed === null).map(([day]) => day).sort();
+      const unsentDays = () => [...unsent.stepDays].filter(([, confirmed]) => confirmed === null).map(([day]) => day).sort();
 
       const stepsOn = (day: string) => {
         const s = get();
@@ -823,7 +659,7 @@ export const useGameStore = create<GameStore>()(
         // The server has this number now, or never will. From here on its own counts, also when it's
         // lower (its daily limit). More steps counted meanwhile keep the day unsent.
         const settle = () => {
-          if (account === accountGen && stepsOn(day) <= steps) stepDays.set(day, ++clock);
+          if (account === accountGen && stepsOn(day) <= steps) unsent.stepDays.set(day, sync.now());
         };
         let res: Awaited<ReturnType<typeof api.syncSteps>>;
         try {
@@ -832,13 +668,13 @@ export const useGameStore = create<GameStore>()(
           if (!(e instanceof BackendError && e.reason === 'day_out_of_range')) throw e;
           // Today is only refused while the phone's date is wrong: its steps stay, unsent.
           if (day < get().dateKey) settle();
-          else if (account === accountGen) stepDays.set(day, null);
+          else if (account === accountGen) unsent.stepDays.set(day, null);
           return;
         }
         // Signed in or out meanwhile: this is the old account's Wood.
         if (account !== accountGen) return;
         settle();
-        balanceAt = clock;
+        sync.balanceConfirmed();
         set((cur) => ({
           balance: res.balance,
           haul: G.addToHaul(cur.haul, res.credited, res.wood),
@@ -886,14 +722,10 @@ export const useGameStore = create<GameStore>()(
        * says otherwise. Any new module-level sync state must be cleared here too.
        */
       const clearAccountData = (extra: Partial<GameStore>) => {
-        localGen++;
+        sync.forget();
         accountGen++;
         statsGen++;
-        held = null;
-        refetches = 0;
-        stepDays = new Map();
-        sentCity = [];
-        cityOrder = new WeakMap();
+        Object.assign(unsent, nothingUnsent());
         cityCalls.clear();
         offlineNoticeShown = false;
         set({
@@ -955,7 +787,7 @@ export const useGameStore = create<GameStore>()(
         return (
           s.cloud !== 'online' ||
           s.pendingCity.length > 0 ||
-          sentCity.some((c) => c.confirmed === null) ||
+          unsent.sentCity.some((c) => c.confirmed === null) ||
           s.profilePending ||
           s.notificationsReadPending.length > 0 ||
           stepSyncTimer !== null ||
@@ -1026,7 +858,8 @@ export const useGameStore = create<GameStore>()(
               await replayCityQueue();
               // Same for a profile save still on its way.
               await savingProfile;
-              takeOver(await askState());
+              const result = await sync.getLatest();
+              if (result !== 'online') throw new BackendError(result === 'account_gone' ? 'profile_missing' : 'offline');
               // Also when the answer was held back: a purchase must not keep the app connecting.
               // Every open (launch or back from the background) ends here, and may earn the Wood
               // popup. In the same update: from `online` on the goal card may open, which comes after it.
@@ -1102,7 +935,7 @@ export const useGameStore = create<GameStore>()(
         addSteps: (n) => {
           const today = G.dayKey();
           set((s) => G.addSteps(s, n, today));
-          if (n > 0) stepDays.set(today, null);
+          if (n > 0) unsent.stepDays.set(today, null);
           scheduleStepSync();
         },
         raiseStepsToday: (total) => {
@@ -1110,14 +943,14 @@ export const useGameStore = create<GameStore>()(
           const before = G.rollDay(get(), today).stepsToday;
           set((s) => G.raiseStepsToday(s, total, today));
           if (get().stepsToday <= before) return;
-          stepDays.set(today, null);
+          unsent.stepDays.set(today, null);
           scheduleStepSync();
         },
         raisePastDays: (days) => {
           const { next, raised } = G.raisePastDays(get(), days);
           if (raised.length === 0) return;
           set(next);
-          for (const d of raised) stepDays.set(d.key, null);
+          for (const d of raised) unsent.stepDays.set(d.key, null);
           // Not online: connect() sends them.
           if (get().cloud === 'online') void sendDays(raised.map((d) => d.key));
         },
@@ -1241,13 +1074,13 @@ export const useGameStore = create<GameStore>()(
           if (!listing?.set) return { ok: false, reason: 'set_not_available' };
           if (!(await ensureOnline())) return { ok: false, reason: 'offline' };
           await flushPendingSteps();
-          return purchase(async () => {
+          return sync.purchase(async (check) => {
             // Noted first: an answer held back can bring the pack in before the failure gets here.
             const before = get().packsOpened;
             try {
               const s = get();
               const res = await api.buyPack(setId, s.forceLegendary, s.forceFoil);
-              localGen++;
+              sync.ignoreEarlier();
               const cards = toPackCards(res.cards);
               set((cur) => {
                 const pity = packPity(pityOf(cur.pity, setId), cards.map((c) => c.rarity), toBuyPity(res.pity));
@@ -1284,7 +1117,7 @@ export const useGameStore = create<GameStore>()(
                 // The request may have reached the server and only the answer got
                 // lost (or came back as a gateway's error page): ask the server, so
                 // Wood and cards match what it charged.
-                const checked = await checkPurchase();
+                const checked = await check();
                 if (get().packsOpened > before) {
                   set({ packReadyNotified: false });
                   requestReschedule();
@@ -1334,7 +1167,7 @@ export const useGameStore = create<GameStore>()(
           const from = G.activeCityOf(cur);
           if (id === from || !cur.cities.some((c) => c.id === id)) return;
           // A refresh already on its way is for the old city: it re-fetches.
-          localGen++;
+          sync.ignoreEarlier();
           const cityTiles = { ...cur.cityTiles };
           delete cityTiles[id];
           if (from) cityTiles[from] = cur.city;
@@ -1349,17 +1182,17 @@ export const useGameStore = create<GameStore>()(
           if (!(await ensureOnline())) return { ok: false, reason: 'offline' };
           await flushPendingSteps();
           const known = new Set(get().cities.map((c) => c.id));
-          return purchase(async () => {
+          return sync.purchase(async (check) => {
             try {
               const res = await api.createCity(name);
-              localGen++;
+              sync.ignoreEarlier();
               const city: G.CitySummary = { ...toCitySummary(res.city), lots: 0 };
               set((cur) => ({ balance: res.balance, cities: [...cur.cities.filter((c) => c.id !== city.id), city] }));
               get().switchCity(city.id);
               return { ok: true };
             } catch (e) {
               const bought = () => get().cities.find((c) => !known.has(c.id));
-              const result = await purchaseFailure(e, () => !!bought());
+              const result = await purchaseFailure(e, check, () => !!bought());
               const city = bought();
               if (result.ok && city) get().switchCity(city.id);
               return result;
@@ -1385,7 +1218,7 @@ export const useGameStore = create<GameStore>()(
           if (!(await ensureOnline())) return { ok: false, reason: 'offline' };
           try {
             await api.deleteCity(id);
-            localGen++;
+            sync.ignoreEarlier();
             set((cur) => {
               const cities = cur.cities.filter((c) => c.id !== id);
               const cityTiles = { ...cur.cityTiles };
@@ -1409,11 +1242,11 @@ export const useGameStore = create<GameStore>()(
           if (!(await ensureOnline())) return { ok: false, reason: 'offline' };
           try {
             await api.clearCity(id);
-            localGen++;
+            sync.ignoreEarlier();
             // Changes sent for it before the clear are moot: the lawn is empty now.
             // (A null cityId is the first city, as in applyCityOps.)
             const elsewhere = (o: G.CityOp) => (o.cityId ?? get().cities[0]?.id ?? null) !== id;
-            sentCity = sentCity.filter((c) => elsewhere(c.op));
+            unsent.sentCity = unsent.sentCity.filter((c) => elsewhere(c.op));
             set((cur) => {
               const active = G.activeCityOf(cur) === id;
               const next = G.clearCity(cur, id, active ? [] : (cur.cityTiles[id] ?? []));
@@ -1436,11 +1269,11 @@ export const useGameStore = create<GameStore>()(
           const id = G.activeCityOf(get());
           const expansions = () => get().cities.find((c) => c.id === id)?.expansions ?? 0;
           const before = expansions();
-          return purchase(async () => {
+          return sync.purchase(async (check) => {
             try {
               const res = await api.expandCity(id, side);
               // A refresh already on its way predates the purchase.
-              localGen++;
+              sync.ignoreEarlier();
               const bounds = G.boundsFrom(res.min_x, res.min_y, res.width, res.height);
               set((cur) => ({
                 balance: res.balance,
@@ -1448,7 +1281,7 @@ export const useGameStore = create<GameStore>()(
               }));
               return { ok: true };
             } catch (e) {
-              return await purchaseFailure(e, () => expansions() > before);
+              return await purchaseFailure(e, check, () => expansions() > before);
             }
           });
         },
@@ -1464,12 +1297,12 @@ export const useGameStore = create<GameStore>()(
           await flushPendingSteps();
           const count = (id: ItemId) => get().collection[id]?.count ?? 0;
           const items = picks.map(({ itemId, cards }) => ({ itemId, cards, have: count(itemId) }));
-          return purchase(async () => {
+          return sync.purchase(async (check) => {
             try {
               const res = await api.recycleCards(
                 items.map(({ itemId, cards, have }) => ({ item_id: itemId, cards, have })),
               );
-              localGen++;
+              sync.ignoreEarlier();
               set((cur) => {
                 const collection = { ...cur.collection };
                 for (const { itemId } of items) {
@@ -1481,7 +1314,7 @@ export const useGameStore = create<GameStore>()(
               return { ok: true };
             } catch (e) {
               // Lower, not just different: a pack opened on another phone only adds cards.
-              return await purchaseFailure(e, () => items.some(({ itemId, have }) => count(itemId) < have));
+              return await purchaseFailure(e, check, () => items.some(({ itemId, have }) => count(itemId) < have));
             }
           });
         },
@@ -1508,8 +1341,7 @@ export const useGameStore = create<GameStore>()(
         pauseLive: () => {
           stopLive?.();
           stopLive = null;
-          if (liveRefreshTimer) clearTimeout(liveRefreshTimer);
-          liveRefreshTimer = null;
+          sync.pause();
         },
 
         openNextPopup: () => {
@@ -1567,9 +1399,9 @@ export const useGameStore = create<GameStore>()(
           if (get().accountEmail) return 'not_guest';
           try {
             await api.resetProgress();
-            localGen++;
+            sync.ignoreEarlier();
             statsGen++;
-            stepDays = new Map();
+            unsent.stepDays = new Map();
             // The server keeps the name and avatar through a reset; so do we.
             set((cur) => ({
               ...G.initialData(),
