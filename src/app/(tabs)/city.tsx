@@ -223,6 +223,10 @@ export default function CityScreen() {
     act({ type: 'city' });
   }, [activeCity, act]);
 
+  // A building that is gone is no longer drawn as selected; this makes build mode forget it too,
+  // or it would be selected again when it's put back on that lot.
+  useEffect(() => act({ type: 'townChanged' }), [state.city, act]);
+
   // Leaving the tab ends expand mode and takes the ghost away (the card stays picked,
   // unless its last free copies were recycled meanwhile).
   useFocusEffect(

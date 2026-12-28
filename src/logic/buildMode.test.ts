@@ -15,8 +15,8 @@ const picked = (itemId: ItemId, start?: [number, number], end?: [number, number]
   ...(start && { at: lot(...start) }),
   ...(end && { end: lot(...end) }),
 });
-const selected = (x: number, y: number): Mode => ({ kind: 'selected', x, y });
-const moving = (x: number, y: number): Mode => ({ kind: 'moving', x, y });
+const selected = (x: number, y: number, itemId: ItemId = 'bakery'): Mode => ({ kind: 'selected', itemId, x, y });
+const moving = (x: number, y: number, itemId: ItemId = 'bakery'): Mode => ({ kind: 'moving', itemId, x, y });
 const expanding = (side: CitySide | null = null, lawn = START_BOUNDS): Mode => ({ kind: 'expanding', side, lawn });
 const iso = (mode: Mode): BuildState => ({ mode, view: 'iso' });
 const top = (mode: Mode): BuildState => ({ mode, view: 'top' });
@@ -123,8 +123,8 @@ describe('a picked building', () => {
   });
 
   it('gives way to an object that is tapped', () => {
-    expectNext(picked('bakery'), s, tap(6, 6), selected(6, 6), 'vibrate tick');
-    expectNext(picked('bakery', [2, 3]), s, tap(6, 6), selected(6, 6), 'vibrate tick');
+    expectNext(picked('bakery'), s, tap(6, 6), selected(6, 6, 'lamp-post'), 'vibrate tick');
+    expectNext(picked('bakery', [2, 3]), s, tap(6, 6), selected(6, 6, 'lamp-post'), 'vibrate tick');
   });
 });
 
@@ -137,8 +137,8 @@ describe('a picked path', () => {
   });
 
   it('starts on no object: that is selected', () => {
-    expectNext(picked(STREET), s, tap(3, 1), selected(3, 1), 'vibrate tick');
-    expectNext(picked(STREET, [1, 5], [4, 5]), s, tap(3, 1), selected(3, 1), 'vibrate tick');
+    expectNext(picked(STREET), s, tap(3, 1), selected(3, 1, 'lamp-post'), 'vibrate tick');
+    expectNext(picked(STREET, [1, 5], [4, 5]), s, tap(3, 1), selected(3, 1, 'lamp-post'), 'vibrate tick');
   });
 
   it('may end on an object', () => {
@@ -194,13 +194,13 @@ describe('a selected building', () => {
   const s = town({ bakery: 1, 'lamp-post': 1 }, [at('bakery', 2, 3), at('lamp-post', 6, 6)]);
 
   it('gives way to the next one tapped, or to an empty lot', () => {
-    expectNext(selected(2, 3), s, tap(6, 6), selected(6, 6), 'vibrate tick');
+    expectNext(selected(2, 3), s, tap(6, 6), selected(6, 6, 'lamp-post'), 'vibrate tick');
     expectNext(selected(2, 3), s, tap(8, 8), IDLE);
   });
 
   it('is put away', () => {
     expectNext(selected(2, 3), s, { type: 'putAway' }, IDLE, 'put away 2,3', 'vibrate light', 'closeUndo');
-    expectNext(selected(9, 9), s, { type: 'putAway' }, selected(9, 9));
+    expectNext(selected(9, 9), s, { type: 'putAway' }, IDLE);
   });
 
   it('starts moving', () => expectNext(selected(2, 3), s, { type: 'move' }, moving(2, 3)));
@@ -220,7 +220,7 @@ describe('moving a building', () => {
   it('says why it doesn’t fit, and goes on', () => {
     expectNext(moving(2, 3), s, tap(6, 6), moving(2, 3), 'vibrate warning', NO_ROOM);
     // A single lot is just taken.
-    expectNext(moving(6, 6), s, tap(2, 3), moving(6, 6), 'vibrate warning', 'toast Doesn’t fit here | That lot is taken.');
+    expectNext(moving(6, 6, 'lamp-post'), s, tap(2, 3), moving(6, 6, 'lamp-post'), 'vibrate warning', 'toast Doesn’t fit here | That lot is taken.');
   });
 
   it('stops on its own lot or Cancel move', () => {
@@ -228,9 +228,28 @@ describe('moving a building', () => {
     expectNext(moving(2, 3), s, { type: 'cancelMove' }, selected(2, 3));
   });
 
-  // #369 changes this.
-  it('goes on when the building is gone', () => {
-    expectNext(moving(2, 3), town({}), tap(5, 5), moving(2, 3), 'vibrate warning');
+});
+
+describe('when the selected or moving building is gone', () => {
+  const gone = town({ bakery: 1, bookshop: 1 }, [at('bookshop', 9, 9)]);
+  const replaced = town({ bakery: 1, bookshop: 1 }, [at('bookshop', 2, 3)]);
+
+  it.each([
+    ['the selection', selected(2, 3)],
+    ['Move', moving(2, 3)],
+  ])('%s ends, and the next tap works as usual', (_, mode) => {
+    for (const s of [gone, replaced]) {
+      expectNext(mode, s, { type: 'townChanged' }, IDLE);
+      expect(shown(iso(mode), s)).toEqual(shown(START, s));
+      expectNext(mode, s, tap(5, 5), IDLE);
+    }
+    expectNext(mode, gone, tap(9, 9), selected(9, 9, 'bookshop'), 'vibrate tick');
+  });
+
+  it('nothing else ends when the town changes', () => {
+    const still = town({ bakery: 2 }, [at('bakery', 2, 3)]);
+    for (const mode of [selected(2, 3), moving(2, 3), expanding('east')]) expectNext(mode, still, { type: 'townChanged' }, mode);
+    for (const mode of [picked('bakery'), picked('bakery', [2, 3])]) expectNext(mode, gone, { type: 'townChanged' }, mode);
   });
 });
 
@@ -240,11 +259,11 @@ describe('dragging in the top view', () => {
 
   it.each([
     ['keeps the dragged building selected', selected(2, 3), selected(4, 4)],
-    ['leaves another selection alone', selected(6, 6), selected(6, 6)],
+    ['leaves another selection alone', selected(6, 6, 'lamp-post'), selected(6, 6, 'lamp-post')],
     ['leaves nothing selected', IDLE, IDLE],
     ['leaves a picked card alone', picked(STREET, [1, 1]), picked(STREET, [1, 1])],
-    // #369 changes this.
-    ['leaves Move on the old lot', moving(2, 3), moving(2, 3)],
+    ['ends Move, like a tap', moving(2, 3), selected(4, 4)],
+    ['leaves another Move alone', moving(6, 6, 'lamp-post'), moving(6, 6, 'lamp-post')],
   ])('%s', (_, mode, after) => {
     expectNext(mode, s, drag([2, 3], [4, 4]), after, 'move 2,3 to 4,4', 'vibrate medium', 'closeUndo');
   });
@@ -254,25 +273,33 @@ describe('dragging in the top view', () => {
     expectNext(IDLE, s, drag([12, 12], [6, 6]), IDLE, 'vibrate warning');
   });
 
-  // #369 changes this.
-  it('leaves the selection on its lot after a swap', () => {
-    expectNext(selected(9, 9), s, drag([2, 3], [9, 9]), selected(9, 9), 'move 2,3 to 9,9', 'vibrate medium', 'closeUndo');
+  it.each([
+    ['the selection', selected(9, 9, 'bookshop'), selected(2, 3, 'bookshop')],
+    ['Move', moving(9, 9, 'bookshop'), moving(2, 3, 'bookshop')],
+  ])('%s goes along with a building that is swapped away', (_, mode, after) => {
+    expectNext(mode, s, drag([2, 3], [9, 9]), after, 'move 2,3 to 9,9', 'vibrate medium', 'closeUndo');
   });
 });
 
 describe('Undo', () => {
   const built = { cityId: 'one', itemId: STREET, lots: [lot(1, 1), lot(2, 1)] } as const;
   const undo: BuildEvent = { type: 'undo', built: { ...built, lots: [...built.lots] } };
-  const s = { ...town({ [STREET]: 2 }, [at(STREET, 1, 1), at(STREET, 2, 1)]), activeCityId: 'one' };
+  const s = { ...town({ [STREET]: 2, 'lamp-post': 1 }, [at(STREET, 1, 1), at(STREET, 2, 1), at('lamp-post', 6, 6)]), activeCityId: 'one' };
 
   it.each([
     ['nothing', IDLE],
     ['a ghost', picked(STREET, [8, 8])],
-    // #369 changes these two.
-    ['the selection', selected(1, 1)],
-    ['Move', moving(1, 1)],
+    ['another selection', selected(6, 6, 'lamp-post')],
+    ['another Move', moving(6, 6, 'lamp-post')],
   ])('takes back what was built and leaves %s alone', (_, mode) => {
     expectNext(mode, s, undo, mode, 'put away 1,1 2,1', 'vibrate light');
+  });
+
+  it.each([
+    ['the selection', selected(2, 1, STREET)],
+    ['Move', moving(2, 1, STREET)],
+  ])('ends %s when it takes back that very one', (_, mode) => {
+    expectNext(mode, s, undo, IDLE, 'put away 1,1 2,1', 'vibrate light');
   });
 
   it('takes back what still stands there, in that city only', () => {
@@ -448,7 +475,7 @@ describe('shown', () => {
     expect(shown(iso(picked(STREET, [1, 1])), s).hint).toMatchObject({ kind: 'path', line: false });
   });
 
-  it('a selection and Move, with their buttons while the building stands', () => {
+  it('a selection and Move, with their buttons', () => {
     const chosen = { ...NOTHING, lot: lot(2, 3) };
     expect(shown(iso(selected(2, 3)), s)).toEqual({ ...chosen, card: { itemId: 'bakery', buttons: ['move', 'putAway'] } });
     expect(shown(iso(moving(2, 3)), s)).toEqual({
@@ -456,9 +483,6 @@ describe('shown', () => {
       hint: { about: 'moving' },
       card: { itemId: 'bakery', buttons: ['cancelMove'] },
     });
-    // #369 changes these.
-    expect(shown(iso(selected(2, 3)), town({}))).toEqual(chosen);
-    expect(shown(iso(moving(2, 3)), town({}))).toEqual({ ...chosen, hint: { about: 'moving' } });
   });
 
   it('says what to do', () => {
