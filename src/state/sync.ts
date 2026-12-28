@@ -1,7 +1,7 @@
 import { adoptStreak, toStreakInfo } from '../logic/streakRewards';
 import { BackendError } from './backend';
 import * as G from './gameLogic';
-import { mergeServerNotices, type Notice } from './notifications';
+import { markRead, mergeServerNotices, type Notice } from './notifications';
 import { applyServerState, type ServerState } from './serverState';
 import type { CloudStatus } from './useGameStore';
 
@@ -22,27 +22,24 @@ export interface SyncState extends G.GameData {
 /** When a change was confirmed (see `clock`); null while the server hasn't. */
 type Confirmed = number | null;
 
-/** Something the player did that the server doesn't have yet; it's in the store already. */
-export type Change = { kind: 'steps'; days: readonly string[] };
+/** The profile fields a player can change; the server gets all three at once. */
+type ProfileValues = Pick<G.GameData, 'goal' | 'displayName' | 'avatarId'>;
 
 /**
- * City changes an answer may not have yet. The store fills it, and answers taken over empty it.
- * #361 moves it into this module.
+ * Something the player did that the server doesn't have yet. Steps and buildings are in the
+ * store already; profile values and read notifications are put there with the change.
  */
-export interface Unsent {
-  /** City changes sent to the server, until an answer surely includes them. */
-  sentCity: { op: G.CityOp; confirmed: Confirmed }[];
-  /** The order city changes were made in; ones queued before this start aren't in it (they're the oldest). */
-  cityOrder: WeakMap<G.CityOp, number>;
-}
+export type Change =
+  | { kind: 'steps'; days: readonly string[] }
+  | { kind: 'city'; op: G.CityOp }
+  | { kind: 'profile'; values: Partial<ProfileValues> }
+  | { kind: 'read'; id: string };
 
-export const nothingUnsent = (): Unsent => ({ sentCity: [], cityOrder: new WeakMap() });
-
-/** City changes in the order they were made. */
-export const inOrder = (ops: readonly G.CityOp[], { cityOrder }: Unsent): G.CityOp[] => {
-  const madeAt = (op: G.CityOp) => cityOrder.get(op) ?? 0;
-  return [...ops].sort((a, b) => madeAt(a) - madeAt(b));
-};
+/**
+ * What the player should hear about their city changes. `saved_on_phone`: offline, so they are
+ * sent later (once per offline stretch). `refused`: the server's city counts instead.
+ */
+export type CityNews = 'saved_on_phone' | 'refused';
 
 /** What the server says about one day's steps. */
 export interface StepAnswer {
@@ -60,13 +57,18 @@ interface Deps {
   server: {
     fetchState: (cityId: string | null) => Promise<ServerState>;
     syncSteps: (day: string, steps: number) => Promise<StepAnswer>;
+    placeItem: (cityId: string | null, itemId: string, x: number, y: number) => Promise<unknown>;
+    removeItem: (cityId: string | null, x: number, y: number) => Promise<unknown>;
+    moveItem: (cityId: string | null, fx: number, fy: number, tx: number, ty: number) => Promise<unknown>;
+    updateProfile: (profile: ProfileValues & { day: string }) => Promise<unknown>;
+    markNotificationsRead: (ids: string[]) => Promise<unknown>;
   };
-  unsent: Unsent;
   /**
    * Hears how the downloads ended that nobody waits for (live updates, a purchase's own check),
-   * and when steps couldn't be sent because the phone is offline.
+   * and when something couldn't be sent because the phone is offline.
    */
   onResult: (result: SyncResult) => void;
+  onCityNews: (news: CityNews) => void;
 }
 
 /** The server's whole state, with when it was asked for and the `localGen` of that moment. */
@@ -82,6 +84,8 @@ const STEP_SEND_DELAY = 1200;
 const RECENT_DAYS = 8;
 const MAX_REFETCHES = 2;
 
+const isOffline = (e: unknown) => e instanceof BackendError && e.reason === 'offline';
+
 /** Is a change missing from (or not surely in) the answer to a request made at `asked`? */
 const maybeMissing = (confirmed: Confirmed, asked: number) => confirmed === null || confirmed > asked;
 
@@ -91,11 +95,14 @@ const keepLocalProfile = (cur: SyncState, next: SyncState): SyncState =>
 
 /**
  * Decides when an answer with the server's state is taken over (#360): the only way one
- * gets into the store. Also keeps track of the steps the server doesn't have yet, and
- * sends them (#381). It reports how that went; what the player sees of it is up to the
- * store.
+ * gets into the store. Also keeps track of everything the server doesn't have yet, and
+ * sends it (#361): steps, city changes, the profile and read notifications. It reports how
+ * that went; what the player sees of it is up to the store.
+ *
+ * `pendingCity`, `profilePending` and `notificationsReadPending` are saved with the store,
+ * so they survive closing the app. Only this module changes them.
  */
-export function createSync({ store, server, unsent, onResult }: Deps) {
+export function createSync({ store, server, onResult, onCityNews }: Deps) {
   /**
    * Counts up with every state request and every change the server confirms, so an answer
    * and a change can be put in order: a change confirmed after the request may be missing
@@ -118,7 +125,19 @@ export function createSync({ store, server, unsent, onResult }: Deps) {
   /** Days whose steps were raised on this phone, until an answer surely includes them. */
   let stepDays = new Map<string, Confirmed>();
   let stepTimer: ReturnType<typeof setTimeout> | null = null;
-  /** Bumped when the phone's account changes, so a late answer about steps can't reach the new one. */
+  /** City changes sent to the server, until an answer surely includes them. */
+  let sentCity: { op: G.CityOp; confirmed: Confirmed }[] = [];
+  /** The order city changes were made in; ones queued before this start aren't in it (they're the oldest). */
+  let cityOrder = new WeakMap<G.CityOp, number>();
+  /** City changes on their way that didn't have to queue. */
+  const cityCalls = new Set<Promise<void>>();
+  /** The queue on its way while online (one sender at a time, see sendCityQueue). */
+  let sendingCity: Promise<void> | null = null;
+  /** The player was told that city changes are saved on the phone: once per offline stretch. */
+  let toldSaved = false;
+  /** The profile save on its way (one at a time, see sendProfile). */
+  let savingProfile: Promise<void> | null = null;
+  /** Bumped when the phone's account changes, so a late answer for the old one can't reach the new one. */
   let account = 0;
 
   /**
@@ -141,7 +160,7 @@ export function createSync({ store, server, unsent, onResult }: Deps) {
     takenAt = asked;
     held = null;
     // Every later answer has these. The rest stays on top of this one.
-    unsent.sentCity = unsent.sentCity.filter((c) => maybeMissing(c.confirmed, asked));
+    sentCity = sentCity.filter((c) => maybeMissing(c.confirmed, asked));
     stepDays = new Map([...stepDays].filter(([, confirmed]) => maybeMissing(confirmed, asked)));
     store.set((cur) => adopt(cur, answer));
     return true;
@@ -189,7 +208,7 @@ export function createSync({ store, server, unsent, onResult }: Deps) {
     const notifications = server.notifications
       ? mergeServerNotices(server.notifications, cur.notificationsReadPending, new Date().toISOString())
       : cur.notifications;
-    const ops = inOrder([...cur.pendingCity, ...unsent.sentCity.map((c) => c.op)], unsent);
+    const ops = inOrder([...cur.pendingCity, ...sentCity.map((c) => c.op)]);
     return { ...G.reapplyCityOps(next, ops, cur.city), cityTiles, notifications };
   };
 
@@ -314,7 +333,7 @@ export function createSync({ store, server, unsent, onResult }: Deps) {
       try {
         await sendDay(day, stepsOn(day));
       } catch (e) {
-        if (!(e instanceof BackendError && e.reason === 'offline')) continue;
+        if (!isOffline(e)) continue;
         onResult('offline');
         return;
       }
@@ -357,21 +376,279 @@ export function createSync({ store, server, unsent, onResult }: Deps) {
     for (const d of days) await sendDay(d.key, d.steps);
   };
 
-  /** Keeps a change until the server has it, and sends it. Offline, the next connect does. */
-  const changed = ({ days }: Change) => {
-    for (const day of days) stepDays.set(day, null);
-    const { cloud, dateKey } = store.get();
-    if (days.includes(dateKey)) sendStepsSoon();
-    else if (cloud === 'online') void sendDays(days);
+  /** City changes in the order they were made. */
+  const inOrder = (ops: readonly G.CityOp[]): G.CityOp[] => {
+    const madeAt = (op: G.CityOp) => cityOrder.get(op) ?? 0;
+    return [...ops].sort((a, b) => madeAt(a) - madeAt(b));
   };
 
-  /** Is there anything the server doesn't have yet? City changes and the profile: see the store (#361). */
-  const hasUnsent = () => stepTimer !== null || unsentDays().length > 0;
+  const tellSaved = () => {
+    const { cloud } = store.get();
+    // Online or still connecting, the queue goes up in a moment: nothing to tell.
+    if (toldSaved || cloud === 'connecting' || cloud === 'online') return;
+    toldSaved = true;
+    onCityNews('saved_on_phone');
+  };
 
-  /** The account's progress was reset: no earlier answer and no earlier steps count any more. */
+  const queueCityOp = (op: G.CityOp) => {
+    store.set((cur) => ({ pendingCity: inOrder([...cur.pendingCity, op]) }));
+    tellSaved();
+  };
+
+  /** The server call for one city change. */
+  const callCityOp = (op: G.CityOp): Promise<unknown> =>
+    op.op === 'place'
+      ? server.placeItem(op.cityId, op.itemId, op.x, op.y)
+      : op.op === 'remove'
+        ? server.removeItem(op.cityId, op.x, op.y)
+        : server.moveItem(op.cityId, op.fx, op.fy, op.tx, op.ty);
+
+  /** The server refused a city change: its city counts. */
+  const cityRefused = () => {
+    onCityNews('refused');
+    void getLatest().then(onResult);
+  };
+
+  /** Sends one city change; queues it if the connection fails, reloads the city if it's refused. */
+  const sendCityOp = (op: G.CityOp) => {
+    cityOrder.set(op, ++clock);
+    // Behind older changes it waits its turn: it may move a building the server doesn't have yet.
+    if (store.get().cloud !== 'online' || store.get().pendingCity.length > 0) {
+      queueCityOp(op);
+      if (store.get().cloud === 'online') void sendCityQueue();
+      return;
+    }
+    const call = callCityOp(op);
+    // Until an answer surely has it, answers get it on top so it doesn't flicker away.
+    sentCity = [...sentCity, { op, confirmed: null }];
+    const confirm = () => {
+      const confirmed = ++clock;
+      sentCity = sentCity.map((c) => (c.op === op ? { op, confirmed } : c));
+    };
+    const done = call.then(confirm, (e) => {
+      sentCity = sentCity.filter((c) => c.op !== op);
+      if (isOffline(e)) {
+        onResult('offline');
+        queueCityOp(op);
+      } else {
+        cityRefused();
+      }
+    });
+    cityCalls.add(done);
+    void done.finally(() => cityCalls.delete(done));
+  };
+
+  /**
+   * Sends queued city changes in order, as long as `goOn`. A change the server refuses
+   * (tile taken, item no longer owned) is dropped: the server's city counts. Stops at the
+   * first network failure and keeps the rest queued. True when one was refused.
+   */
+  const replayCityQueue = async (goOn = () => true): Promise<boolean> => {
+    // Made before these, and still on their way.
+    if (store.get().pendingCity.length > 0) await Promise.all(cityCalls);
+    let refused = false;
+    while (store.get().pendingCity.length > 0 && goOn()) {
+      const op = store.get().pendingCity[0];
+      let saved = true;
+      try {
+        await callCityOp(op);
+      } catch (e) {
+        if (isOffline(e)) throw e;
+        saved = false;
+      }
+      // Its city was cleared or deleted meanwhile, or the account changed.
+      if (!store.get().pendingCity.includes(op)) continue;
+      if (saved) sentCity = [...sentCity, { op, confirmed: ++clock }];
+      else refused = true;
+      store.set((cur) => ({ pendingCity: cur.pendingCity.filter((o) => o !== op) }));
+    }
+    return refused;
+  };
+
+  /**
+   * Sends the queue while online: changes made while connecting, and those that joined
+   * behind them (#365). Stops when the app isn't online any more: the next connect sends the rest.
+   */
+  const sendCityQueue = (): Promise<void> => {
+    sendingCity ??= (async () => {
+      try {
+        // Unlike while connecting, no download follows that would put the city right.
+        if (await replayCityQueue(() => store.get().cloud === 'online')) cityRefused();
+      } catch {
+        // Connecting again already: that finds out by itself.
+        if (store.get().cloud !== 'online') return;
+        onResult('offline');
+        tellSaved();
+      } finally {
+        sendingCity = null;
+      }
+    })();
+    return sendingCity;
+  };
+
+  /** Waits until no city change is on its way: each is saved, refused, or queued while offline. */
+  const settled = async () => {
+    await Promise.all(cityCalls);
+    await sendingCity;
+  };
+
+  /**
+   * Sends a changed name, goal or avatar; pending until the server has those exact values.
+   * One request at a time: the server keeps whichever arrives last, so with two on their way
+   * an older goal could win (#333). A change made meanwhile goes out once the answer is in.
+   */
+  const sendProfile = (): Promise<void> => {
+    savingProfile ??= (async () => {
+      try {
+        do {
+          await saveProfile();
+          // Not online any more: the next connect sends what's left.
+        } while (store.get().profilePending && store.get().cloud === 'online');
+      } finally {
+        savingProfile = null;
+      }
+    })();
+    return savingProfile;
+  };
+
+  const saveProfile = async () => {
+    const sentBy = account;
+    const { goal, displayName, avatarId } = store.get();
+    // Changed again while the request was out: the newer values are still pending.
+    const settle = () => {
+      const now = store.get();
+      if (now.goal === goal && now.displayName === displayName && now.avatarId === avatarId) {
+        store.set(() => ({ profilePending: false }));
+      }
+    };
+    try {
+      // Today's local day, taken when it goes out: a goal changed offline yesterday applies from today.
+      await server.updateProfile({ displayName, goal, avatarId, day: G.dayKey() });
+      if (sentBy !== account) return;
+      // A download that began before this may still hold the old values.
+      ignoreEarlier();
+      settle();
+      // A lowered goal can complete a streak, and the server only pays on a step sync.
+      if (store.get().stepsToday >= goal) sendStepsSoon();
+    } catch (e) {
+      if (isOffline(e)) onResult('offline');
+      // Refused for another reason: stop retrying, the server's profile wins.
+      else if (sentBy === account) settle();
+    }
+  };
+
+  /**
+   * Sends the notifications read on this phone. Confirmed ids leave the queue (reads made
+   * meanwhile stay); offline keeps them for the next connect; any other refusal drops them
+   * (the server's read state wins).
+   */
+  const sendReads = async () => {
+    const ids = store.get().notificationsReadPending;
+    if (ids.length === 0) return;
+    const drop = () =>
+      store.set((cur) => ({ notificationsReadPending: cur.notificationsReadPending.filter((i) => !ids.includes(i)) }));
+    try {
+      await server.markNotificationsRead(ids);
+      drop();
+    } catch (e) {
+      if (isOffline(e)) onResult('offline');
+      else drop();
+    }
+  };
+
+  /** Keeps a change until the server has it, and sends it. Offline, the next connect does. */
+  const changed = (change: Change) => {
+    const { cloud, dateKey } = store.get();
+    switch (change.kind) {
+      case 'steps':
+        for (const day of change.days) stepDays.set(day, null);
+        if (change.days.includes(dateKey)) sendStepsSoon();
+        else if (cloud === 'online') void sendDays(change.days);
+        return;
+      case 'city':
+        sendCityOp(change.op);
+        return;
+      case 'profile':
+        // In one update, so an answer can't put the old values back.
+        store.set(() => ({ ...change.values, profilePending: true }));
+        if (cloud === 'online') void sendProfile();
+        return;
+      case 'read':
+        store.set((cur) => ({
+          notifications: markRead(cur.notifications, [change.id], new Date().toISOString()),
+          notificationsReadPending: [...cur.notificationsReadPending, change.id],
+        }));
+        if (cloud === 'online') void sendReads();
+    }
+  };
+
+  /** Is there anything the server doesn't have yet? */
+  const hasUnsent = () => {
+    const { pendingCity, profilePending, notificationsReadPending } = store.get();
+    return (
+      pendingCity.length > 0 ||
+      sentCity.some((c) => c.confirmed === null) ||
+      profilePending ||
+      notificationsReadPending.length > 0 ||
+      stepTimer !== null ||
+      unsentDays().length > 0
+    );
+  };
+
+  /**
+   * While connecting, before the download, so the answer includes it: steps and city changes.
+   * Throws when the server can't be reached. Returns how many city changes went up that the
+   * player was told were saved on the phone.
+   */
+  const sendBeforeDownload = async (): Promise<number> => {
+    await sendRecentSteps();
+    // One still on its way from before this connect: never sent twice.
+    await sendingCity;
+    const waiting = toldSaved ? store.get().pendingCity.length : 0;
+    await replayCityQueue();
+    // Same for a profile save still on its way.
+    await savingProfile;
+    return waiting;
+  };
+
+  /** Once online: what changed while connecting, and what can wait until then (profile, reads). */
+  const sendAfterDownload = () => {
+    void sendSteps();
+    void sendCityQueue();
+    if (store.get().profilePending) void sendProfile();
+    void sendReads();
+    toldSaved = false;
+  };
+
+  /** Sends everything now and waits for it. What couldn't go is still unsent (`hasUnsent`). */
+  const sendAll = async () => {
+    if (store.get().profilePending) await sendProfile();
+    await sendSteps();
+    await sendReads();
+    await settled();
+  };
+
+  /** This city was emptied: no change made for it before counts any more, sent or queued. */
+  const cityCleared = (id: string) => {
+    ignoreEarlier();
+    // A null cityId is the first city, as in applyCityOps.
+    const elsewhere = (o: G.CityOp) => (o.cityId ?? store.get().cities[0]?.id ?? null) !== id;
+    sentCity = sentCity.filter((c) => elsewhere(c.op));
+    store.set((cur) => ({ pendingCity: cur.pendingCity.filter(elsewhere) }));
+  };
+
+  /** This city is gone: its queued changes have nowhere to go. */
+  const cityDeleted = (id: string) => {
+    ignoreEarlier();
+    store.set((cur) => ({ pendingCity: cur.pendingCity.filter((o) => o.cityId !== id) }));
+  };
+
+  /** The account's progress was reset: no earlier answer and nothing unsent counts any more. */
   const forgetProgress = () => {
     ignoreEarlier();
     stepDays = new Map();
+    // The reads too: a reset makes the welcome unread again, and an old read must not undo that.
+    store.set(() => ({ pendingCity: [], profilePending: false, notificationsReadPending: [] }));
   };
 
   /** The phone's account changed: nothing of the old one gets in or out any more. */
@@ -380,10 +657,19 @@ export function createSync({ store, server, unsent, onResult }: Deps) {
     account++;
     held = null;
     refetches = 0;
+    sentCity = [];
+    cityOrder = new WeakMap();
+    cityCalls.clear();
+    toldSaved = false;
   };
 
-  /** Before the account changes: cancels what is planned, a download or sending steps. */
-  const quiet = () => {
+  /**
+   * Before the account changes: waits for what is on its way and cancels what is planned, a
+   * download or sending steps.
+   */
+  const quiet = async () => {
+    await savingProfile;
+    await settled();
     pause();
     cancelStepTimer();
   };
@@ -394,15 +680,17 @@ export function createSync({ store, server, unsent, onResult }: Deps) {
     pause,
     purchase,
     ignoreEarlier,
-    forget,
-    forgetProgress,
-    quiet,
     changed,
     hasUnsent,
+    settled,
     sendSteps,
-    sendStepsSoon,
-    sendRecentSteps,
-    /** A number for a change made or confirmed now, in order with the answers (see `clock`). */
-    now: () => ++clock,
+    sendBeforeDownload,
+    sendAfterDownload,
+    sendAll,
+    cityCleared,
+    cityDeleted,
+    forgetProgress,
+    forget,
+    quiet,
   };
 }

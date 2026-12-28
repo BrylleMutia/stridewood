@@ -1,9 +1,9 @@
-// The rules for taking over the server's state and for sending steps, each on a fresh module
-// with a fake store and server.
+// The rules for taking over the server's state and for sending what it doesn't have yet, each
+// on a fresh module with a fake store and server.
 import { BackendError, type BackendReason } from './backend';
 import { dayKey, initialData, START_GRID, type CityOp, type CitySummary } from './gameLogic';
 import type { ServerState } from './serverState';
-import { createSync, inOrder, nothingUnsent, type StepAnswer, type SyncState } from './sync';
+import { createSync, type StepAnswer, type SyncState } from './sync';
 
 jest.mock('../lib/supabase', () => ({ backendConfigured: true, supabase: {} }));
 
@@ -41,6 +41,7 @@ const answer = (balance: number, more: Partial<ServerState> = {}): ServerState =
   placed: {},
   ...more,
 });
+const place = (x: number, cityId: string | null = HOME): CityOp => ({ cityId, op: 'place', itemId: 'bakery', x, y: x });
 const summary = (id: string): CitySummary => ({
   id,
   name: null,
@@ -74,7 +75,20 @@ function setup(start: Partial<SyncState> = {}) {
     answer: (a?: Partial<StepAnswer>) => Promise<void>;
     fail: (r: BackendReason) => Promise<void>;
   }[] = [];
-  const unsent = nothingUnsent();
+  /** Every city change, profile save and read so far, in the order they were sent. */
+  const calls: { call: string; args: unknown[]; answer: () => Promise<void>; fail: (r: BackendReason) => Promise<void> }[] = [];
+  const call =
+    (name: string) =>
+    (...args: unknown[]) =>
+      new Promise<unknown>((resolve, reject) => {
+        calls.push({
+          call: name,
+          args,
+          answer: () => (resolve({}), tick()),
+          fail: (reason) => (reject(new BackendError(reason)), tick()),
+        });
+      });
+  const onCityNews = jest.fn();
   const onResult = jest.fn();
   const sync = createSync({
     store: { get: () => state, set: (update) => (state = { ...state, ...update(state) }) },
@@ -96,9 +110,14 @@ function setup(start: Partial<SyncState> = {}) {
             fail: (reason) => (reject(new BackendError(reason)), tick()),
           });
         }),
+      placeItem: call('place'),
+      removeItem: call('remove'),
+      moveItem: call('move'),
+      updateProfile: call('profile'),
+      markNotificationsRead: call('read'),
     },
-    unsent,
     onResult,
+    onCityNews,
   });
   /** A purchase that stays out until it's ended. */
   const buy = () => {
@@ -135,8 +154,12 @@ function setup(start: Partial<SyncState> = {}) {
     walk,
     walkedOn,
     sentDays: () => sent.map((s) => s.day),
-    unsent,
+    calls,
+    /** What was sent so far, such as "place 1,1". */
+    ops: () => calls.map(({ call, args }) => `${call} ${args.filter((a) => typeof a === 'number').join()}`),
+    city: (...ops: CityOp[]) => ops.forEach((op) => sync.changed({ kind: 'city', op })),
     onResult,
+    onCityNews,
     buy,
     state: () => state,
     change: (patch: Partial<SyncState>) => (state = { ...state, ...patch }),
@@ -205,35 +228,39 @@ describe('what stays on top of an answer', () => {
   });
 
   it('is a city change, unless it was confirmed before the answer was asked for', async () => {
-    const op: CityOp = { cityId: HOME, op: 'place', itemId: 'lamp-post', x: 2, y: 3 };
-    const built = [{ itemId: 'lamp-post' as const, x: 2, y: 3 }];
+    const built = [{ itemId: 'bakery' as const, x: 2, y: 2 }];
     const t = setup({ city: built });
-    t.unsent.sentCity = [{ op, confirmed: null }];
+    t.city(place(2));
     void t.sync.getLatest();
-    t.unsent.sentCity = [{ op, confirmed: t.sync.now() }];
+    await t.calls[0].answer();
     await t.asked[0].answer(answer(1));
     expect(t.state().city).toEqual(built);
 
     void t.sync.getLatest();
     await t.asked[1].answer(answer(2));
     expect(t.state().city).toEqual([]);
-    expect(t.unsent.sentCity).toEqual([]);
   });
 
   it('is every queued city change, after the ones sent before it', async () => {
     const t = setup({ city: [{ itemId: 'bakery', x: 7, y: 7 }] });
-    const place: CityOp = { cityId: HOME, op: 'place', itemId: 'bakery', x: 3, y: 3 };
-    const move: CityOp = { cityId: HOME, op: 'move', fx: 3, fy: 3, tx: 7, ty: 7 };
-    t.unsent.cityOrder.set(place, t.sync.now());
-    t.unsent.cityOrder.set(move, t.sync.now());
-    t.unsent.sentCity = [{ op: place, confirmed: null }];
-    t.change({ pendingCity: [move] });
+    t.city(place(3));
+    t.change({ cloud: 'connecting' });
+    t.city({ cityId: HOME, op: 'move', fx: 3, fy: 3, tx: 7, ty: 7 });
     void t.sync.getLatest();
     await t.asked[0].answer(answer(1));
     expect(t.state().city).toEqual([{ itemId: 'bakery', x: 7, y: 7 }]);
-    // One from before this start has no place in the order: it's the oldest.
-    const old: CityOp = { cityId: HOME, op: 'remove', x: 1, y: 1 };
-    expect(inOrder([move, place, old], t.unsent)).toEqual([old, place, move]);
+  });
+
+  it('is a queued city change once it went up, until it surely is in the answer', async () => {
+    const built = [{ itemId: 'bakery' as const, x: 2, y: 2 }];
+    const t = setup({ city: built, pendingCity: [place(2)] });
+    t.sync.sendAfterDownload();
+    void t.sync.getLatest();
+    await tick();
+    await t.calls[0].answer();
+    expect(t.state().pendingCity).toEqual([]);
+    await t.asked[0].answer(answer(1));
+    expect(t.state().city).toEqual(built);
   });
 
   it('is the balance of a step sync that ended after the answer was asked for', async () => {
@@ -578,7 +605,8 @@ describe('sending steps', () => {
 
   it('sends today along without new steps: a lowered goal can complete a streak', async () => {
     const t = setup({ stepsToday: 5000 });
-    t.sync.sendStepsSoon();
+    t.sync.changed({ kind: 'profile', values: { goal: 5000 } });
+    await t.calls[0].answer();
     expect(t.sync.hasUnsent()).toBe(true);
     await walked();
     expect(t.sent).toMatchObject([{ day: TODAY, steps: 5000 }]);
@@ -622,7 +650,7 @@ describe('sending steps', () => {
 
     it('stays unsent when it’s today, also when nothing was counted since the start', async () => {
       const t = setup({ stepsToday: 800 });
-      const sending = t.sync.sendRecentSteps();
+      const sending = t.sync.sendBeforeDownload();
       await t.sent[0].fail('day_out_of_range');
       await sending;
       expect(t.sync.hasUnsent()).toBe(true);
@@ -630,6 +658,14 @@ describe('sending steps', () => {
       await t.asked[0].answer(answer(1));
       expect(t.state().stepsToday).toBe(800);
     });
+  });
+
+  it('sends steps counted while connecting as soon as the app is online', async () => {
+    const t = setup({ cloud: 'connecting' });
+    t.walk(500);
+    t.change({ cloud: 'online' });
+    t.sync.sendAfterDownload();
+    expect(t.sent).toMatchObject([{ day: TODAY, steps: 500 }]);
   });
 
   describe('without the timer', () => {
@@ -655,7 +691,7 @@ describe('sending steps', () => {
     it('sends every day of the last 8 that has steps, whatever the status', async () => {
       const history = { [daysAgo(8)]: 1, [daysAgo(7)]: 7000, [YESTERDAY]: 3000, [daysAgo(2)]: 0 };
       const t = setup({ cloud: 'connecting', history, stepsToday: 200 });
-      const sending = t.sync.sendRecentSteps();
+      const sending = t.sync.sendBeforeDownload();
       for (let i = 0; i < 3; i++) await t.sent[i].answer();
       await sending;
       expect(t.sent.map(({ day, steps }) => [day, steps])).toEqual([
@@ -667,7 +703,7 @@ describe('sending steps', () => {
 
     it('skips a refused day, and passes any other error on', async () => {
       const t = setup({ cloud: 'connecting', history: { [daysAgo(7)]: 7000, [YESTERDAY]: 3000 }, stepsToday: 200 });
-      const failed = expect(t.sync.sendRecentSteps()).rejects.toMatchObject({ reason: 'unknown' });
+      const failed = expect(t.sync.sendBeforeDownload()).rejects.toMatchObject({ reason: 'unknown' });
       await t.sent[0].fail('day_out_of_range');
       await t.sent[1].fail('unknown');
       await failed;
@@ -725,10 +761,463 @@ describe('unsent steps', () => {
     const t = setup();
     t.walk(500);
     t.sync.getLatestSoon();
-    t.sync.quiet();
+    await t.sync.quiet();
     await walked();
     expect(t.sent).toHaveLength(0);
     expect(t.asked).toHaveLength(0);
     expect(t.sync.hasUnsent()).toBe(true);
+  });
+});
+
+describe('sending city changes', () => {
+  it('sends one at once, and it’s unsent until the server answers', async () => {
+    const t = setup();
+    t.city({ cityId: SECOND, op: 'move', fx: 1, fy: 2, tx: 3, ty: 4 }, { cityId: HOME, op: 'remove', x: 5, y: 6 });
+    expect(t.calls.map((c) => [c.call, ...c.args])).toEqual([
+      ['move', SECOND, 1, 2, 3, 4],
+      ['remove', HOME, 5, 6],
+    ]);
+    await t.calls[0].answer();
+    expect(t.sync.hasUnsent()).toBe(true);
+    await t.calls[1].answer();
+    expect(t.sync.hasUnsent()).toBe(false);
+    expect(t.onCityNews).not.toHaveBeenCalled();
+  });
+
+  it('queues them while offline, in order, and says so once', () => {
+    const t = setup({ cloud: 'offline' });
+    t.city(place(1), place(2));
+    expect(t.calls).toHaveLength(0);
+    expect(t.state().pendingCity).toEqual([place(1), place(2)]);
+    expect(t.sync.hasUnsent()).toBe(true);
+    expect(t.onCityNews.mock.calls).toEqual([['saved_on_phone']]);
+  });
+
+  it('queues them while connecting without a word', () => {
+    const t = setup({ cloud: 'connecting' });
+    t.city(place(1));
+    expect(t.state().pendingCity).toEqual([place(1)]);
+    expect(t.onCityNews).not.toHaveBeenCalled();
+  });
+
+  it('queues ones whose connection failed where they belong', async () => {
+    const t = setup({ pendingCity: [] });
+    t.onResult.mockImplementation(() => t.change({ cloud: 'offline' }));
+    t.city(place(1), place(2));
+    await t.calls[1].fail('offline');
+    t.city(place(3));
+    await t.calls[0].fail('offline');
+    expect(t.state().pendingCity).toEqual([place(1), place(2), place(3)]);
+    expect(t.onResult).toHaveBeenCalledWith('offline');
+    expect(t.onCityNews.mock.calls).toEqual([['saved_on_phone']]);
+  });
+
+  it('drops a refused one and loads the server’s city', async () => {
+    const t = setup({ city: [{ itemId: 'bakery', x: 1, y: 1 }] });
+    t.city(place(1));
+    await t.calls[0].fail('tile_occupied');
+    expect(t.onCityNews.mock.calls).toEqual([['refused']]);
+    expect(t.sync.hasUnsent()).toBe(false);
+    await t.asked[0].answer(answer(1));
+    expect(t.state().city).toEqual([]);
+    expect(t.onResult).toHaveBeenCalledWith('online');
+  });
+
+  describe('the queue', () => {
+    it('goes up one at a time, and new changes join it', async () => {
+      const t = setup({ pendingCity: [place(1)] });
+      t.city(place(2));
+      await tick();
+      expect(t.ops()).toEqual(['place 1,1']);
+      t.city(place(3));
+      await t.calls[0].answer();
+      expect(t.ops()).toEqual(['place 1,1', 'place 2,2']);
+      await t.calls[1].answer();
+      await t.calls[2].answer();
+      expect(t.ops()).toEqual(['place 1,1', 'place 2,2', 'place 3,3']);
+      expect(t.sync.hasUnsent()).toBe(false);
+    });
+
+    it('waits for changes already on their way', async () => {
+      const t = setup();
+      t.city(place(1));
+      t.change({ cloud: 'connecting' });
+      t.city(place(2));
+      void t.sync.sendBeforeDownload();
+      await tick();
+      expect(t.ops()).toEqual(['place 1,1']);
+      await t.calls[0].answer();
+      expect(t.ops()).toEqual(['place 1,1', 'place 2,2']);
+    });
+
+    it('reloads the city once when one was refused, after the rest went up', async () => {
+      const t = setup({ pendingCity: [place(1), place(2)] });
+      t.sync.sendAfterDownload();
+      await tick();
+      await t.calls[0].fail('tile_occupied');
+      expect(t.onCityNews).not.toHaveBeenCalled();
+      await t.calls[1].answer();
+      expect(t.onCityNews.mock.calls).toEqual([['refused']]);
+      expect(t.asked).toHaveLength(1);
+    });
+
+    it('stops when the connection fails, and keeps the rest', async () => {
+      const t = setup({ pendingCity: [place(1), place(2)] });
+      t.onResult.mockImplementation(() => t.change({ cloud: 'offline' }));
+      t.sync.sendAfterDownload();
+      await tick();
+      await t.calls[0].fail('offline');
+      expect(t.calls).toHaveLength(1);
+      expect(t.state()).toMatchObject({ cloud: 'offline', pendingCity: [place(1), place(2)] });
+      expect(t.onCityNews.mock.calls).toEqual([['saved_on_phone']]);
+    });
+
+    it('leaves the rest to the next connect when the app isn’t online any more', async () => {
+      const t = setup({ pendingCity: [place(1), place(2)] });
+      t.sync.sendAfterDownload();
+      await tick();
+      t.change({ cloud: 'connecting' });
+      const connecting = t.sync.sendBeforeDownload();
+      await tick();
+      // Not sent a second time while its answer is out.
+      expect(t.ops()).toEqual(['place 1,1']);
+      await t.calls[0].answer();
+      expect(t.ops()).toEqual(['place 1,1', 'place 2,2']);
+      await t.calls[1].answer();
+      await connecting;
+      expect(t.state().pendingCity).toEqual([]);
+    });
+
+    it('stops after the one on its way when the app went offline', async () => {
+      const t = setup({ pendingCity: [place(1), place(2)] });
+      t.sync.sendAfterDownload();
+      await tick();
+      t.change({ cloud: 'offline' });
+      await t.calls[0].answer();
+      expect(t.ops()).toEqual(['place 1,1']);
+      expect(t.state().pendingCity).toEqual([place(2)]);
+    });
+
+    it('goes up again the next time there is one', async () => {
+      const t = setup({ pendingCity: [place(1)] });
+      t.sync.sendAfterDownload();
+      await tick();
+      await t.calls[0].answer();
+      t.change({ pendingCity: [place(2)] });
+      t.sync.sendAfterDownload();
+      await tick();
+      expect(t.ops()).toEqual(['place 1,1', 'place 2,2']);
+    });
+
+    it('leaves a failure to the connect that began meanwhile', async () => {
+      const t = setup({ pendingCity: [place(1)] });
+      t.sync.sendAfterDownload();
+      await tick();
+      t.change({ cloud: 'connecting' });
+      await t.calls[0].fail('offline');
+      expect(t.onResult).not.toHaveBeenCalled();
+      expect(t.state().pendingCity).toEqual([place(1)]);
+    });
+  });
+
+  describe('while connecting', () => {
+    it('sends changes from before the app was closed, in order', async () => {
+      const t = setup({ cloud: 'connecting', pendingCity: [place(1), place(2)] });
+      const connecting = t.sync.sendBeforeDownload();
+      await tick();
+      await t.calls[0].answer();
+      await t.calls[1].answer();
+      // Nobody was told about them since the start.
+      expect(await connecting).toBe(0);
+      expect(t.ops()).toEqual(['place 1,1', 'place 2,2']);
+      expect(t.state().pendingCity).toEqual([]);
+    });
+
+    it('counts the ones the player was told about, and tells again the next time', async () => {
+      const t = setup({ cloud: 'offline' });
+      t.city(place(1), place(2));
+      t.change({ cloud: 'connecting' });
+      const connecting = t.sync.sendBeforeDownload();
+      await tick();
+      // Refused ones are dropped quietly: the download that follows puts the city right.
+      await t.calls[0].fail('tile_occupied');
+      await t.calls[1].answer();
+      expect(await connecting).toBe(2);
+      expect(t.onCityNews).toHaveBeenCalledTimes(1);
+      t.change({ cloud: 'online' });
+      t.sync.sendAfterDownload();
+
+      t.change({ cloud: 'offline' });
+      t.city(place(3));
+      expect(t.onCityNews).toHaveBeenCalledTimes(2);
+    });
+
+    it('stops without a connection, and keeps everything', async () => {
+      const t = setup({ cloud: 'connecting', pendingCity: [place(1), place(2)] });
+      const failed = expect(t.sync.sendBeforeDownload()).rejects.toMatchObject({ reason: 'offline' });
+      await tick();
+      await t.calls[0].fail('offline');
+      await failed;
+      expect(t.state().pendingCity).toEqual([place(1), place(2)]);
+    });
+  });
+
+  it('are settled once none is on its way, sent alone or from the queue', async () => {
+    const t = setup();
+    const done = jest.fn();
+    t.city(place(1));
+    void t.sync.settled().then(done);
+    await tick();
+    expect(done).not.toHaveBeenCalled();
+    await t.calls[0].answer();
+    expect(done).toHaveBeenCalledTimes(1);
+
+    t.change({ pendingCity: [place(2)] });
+    t.city(place(3));
+    void t.sync.settled().then(done);
+    await tick();
+    await t.calls[1].answer();
+    expect(done).toHaveBeenCalledTimes(1);
+    await t.calls[2].answer();
+    expect(done).toHaveBeenCalledTimes(2);
+  });
+
+  it('of a cleared city are dropped, sent or queued', async () => {
+    const t = setup({ cities: [summary(HOME), summary(SECOND)], city: [{ itemId: 'bakery', x: 1, y: 1 }] });
+    t.city(place(1));
+    t.change({ cloud: 'connecting' });
+    // No city id: the first one.
+    t.city(place(2), place(3, null), place(4, SECOND));
+    void t.sync.getLatest();
+    t.sync.cityCleared(HOME);
+    expect(t.state().pendingCity).toEqual([place(4, SECOND)]);
+    t.change({ city: [], cloud: 'online' });
+    // From before the city was cleared: fetched again.
+    await t.asked[0].answer(answer(1));
+    expect(t.state().balance).toBe(0);
+    await soon();
+    // Built on another phone meanwhile.
+    const elsewhere = [{ x: 9, y: 9, item_id: 'lamp-post' }];
+    await t.asked[1].answer(answer(2, { cities: [city(HOME), city(SECOND)], city: elsewhere }));
+    expect(t.state()).toMatchObject({ balance: 2, city: [{ itemId: 'lamp-post', x: 9, y: 9 }] });
+  });
+
+  it('of a deleted city leave the queue, and earlier answers don’t count', async () => {
+    const t = setup({ cloud: 'connecting', cities: [summary(HOME), summary(SECOND)] });
+    t.city(place(1), place(2, SECOND));
+    void t.sync.getLatest();
+    t.sync.cityDeleted(SECOND);
+    expect(t.state().pendingCity).toEqual([place(1)]);
+    await t.asked[0].answer(answer(1));
+    expect(t.state().balance).toBe(0);
+  });
+
+  it('aren’t brought back when their city was cleared while they were on their way', async () => {
+    const t = setup({ pendingCity: [place(1), place(2, SECOND)], cities: [summary(HOME), summary(SECOND)] });
+    t.sync.sendAfterDownload();
+    await tick();
+    t.sync.cityCleared(HOME);
+    void t.sync.getLatest();
+    await t.calls[0].answer();
+    // The one after it is sent and removed, not the one that is gone.
+    expect(t.calls[1].args[0]).toBe(SECOND);
+    expect(t.state().pendingCity).toEqual([place(2, SECOND)]);
+    // With a building from another phone.
+    const elsewhere = [{ x: 9, y: 9, item_id: 'lamp-post' }];
+    await t.asked[0].answer(answer(1, { cities: [city(HOME), city(SECOND)], city: elsewhere }));
+    expect(t.state().city).toEqual([{ itemId: 'lamp-post', x: 9, y: 9 }]);
+  });
+});
+
+describe('the profile', () => {
+  const save = (t: ReturnType<typeof setup>, goal: number) => t.sync.changed({ kind: 'profile', values: { goal } });
+  const goals = (t: ReturnType<typeof setup>) => t.calls.map((c) => (c.args[0] as { goal: number }).goal);
+
+  it('is saved with all its values and today’s date, and unsent until the server has it', async () => {
+    const t = setup({ displayName: 'Bry' });
+    save(t, 9000);
+    expect(t.state()).toMatchObject({ goal: 9000, profilePending: true });
+    expect(t.calls[0]).toMatchObject({ call: 'profile', args: [{ displayName: 'Bry', goal: 9000, day: TODAY }] });
+    expect(t.sync.hasUnsent()).toBe(true);
+    await t.calls[0].answer();
+    expect(t.sync.hasUnsent()).toBe(false);
+  });
+
+  it('goes out one save at a time, and only the newest values follow', async () => {
+    const t = setup();
+    for (const goal of [7000, 7500, 8000]) save(t, goal);
+    expect(goals(t)).toEqual([7000]);
+    await t.calls[0].answer();
+    expect(goals(t)).toEqual([7000, 8000]);
+    expect(t.state().profilePending).toBe(true);
+    await t.calls[1].answer();
+    expect(t.state()).toMatchObject({ goal: 8000, profilePending: false });
+    save(t, 8500);
+    expect(goals(t)).toEqual([7000, 8000, 8500]);
+  });
+
+  it('waits while the app isn’t online, and goes up once it is', async () => {
+    const t = setup({ cloud: 'offline' });
+    save(t, 9000);
+    expect(t.calls).toHaveLength(0);
+    t.change({ cloud: 'online' });
+    t.sync.sendAfterDownload();
+    expect(goals(t)).toEqual([9000]);
+  });
+
+  it('stays unsent without a connection, and isn’t tried again by itself', async () => {
+    const t = setup();
+    t.onResult.mockImplementation(() => t.change({ cloud: 'offline' }));
+    save(t, 9000);
+    await t.calls[0].fail('offline');
+    expect(t.onResult.mock.calls).toEqual([['offline']]);
+    expect(t.state().profilePending).toBe(true);
+    expect(t.calls).toHaveLength(1);
+  });
+
+  it('is given up when the server refuses it', async () => {
+    const t = setup();
+    save(t, 9000);
+    await t.calls[0].fail('unknown');
+    expect(t.state().profilePending).toBe(false);
+  });
+
+  it('makes an answer from before the save out of date', async () => {
+    const t = setup();
+    save(t, 9000);
+    void t.sync.getLatest();
+    await t.calls[0].answer();
+    await t.asked[0].answer(answer(1));
+    expect(t.state()).toMatchObject({ goal: 9000, balance: 0 });
+  });
+
+  it('sends no steps when the goal isn’t reached', async () => {
+    const t = setup({ stepsToday: 5000 });
+    save(t, 9000);
+    await t.calls[0].answer();
+    await walked();
+    expect(t.sent).toHaveLength(0);
+  });
+
+  it('on its way holds up a connect', async () => {
+    const t = setup();
+    save(t, 9000);
+    const done = jest.fn();
+    void t.sync.sendBeforeDownload().then(done);
+    await tick();
+    expect(done).not.toHaveBeenCalled();
+    await t.calls[0].answer();
+    expect(done).toHaveBeenCalled();
+  });
+
+  it.each(['answer', 'refuse'] as const)('of the new account isn’t settled by an old save (%s)', async (how) => {
+    const t = setup();
+    save(t, 9000);
+    t.sync.forget();
+    t.change({ cloud: 'connecting' });
+    save(t, 9000);
+    if (how === 'answer') await t.calls[0].answer();
+    else await t.calls[0].fail('unknown');
+    expect(t.state().profilePending).toBe(true);
+  });
+});
+
+describe('read notifications', () => {
+  const notice = (id: string) => ({ id, kind: 'news', title: 'Hi', body: 'Hello', link: null, createdAt: '2026-12-01', readAt: null });
+  const start = { notifications: [notice('a'), notice('b')] as SyncState['notifications'] };
+  const read = (t: ReturnType<typeof setup>, id: string) => t.sync.changed({ kind: 'read', id });
+
+  it('are read at once, and unsent until the server has them', async () => {
+    const t = setup(start);
+    read(t, 'a');
+    expect(t.state().notifications.map((n) => !!n.readAt)).toEqual([true, false]);
+    expect(t.calls[0]).toMatchObject({ call: 'read', args: [['a']] });
+    // Read while the first one is on its way.
+    t.change({ cloud: 'connecting' });
+    read(t, 'b');
+    expect(t.calls).toHaveLength(1);
+    await t.calls[0].answer();
+    expect(t.state().notificationsReadPending).toEqual(['b']);
+    expect(t.sync.hasUnsent()).toBe(true);
+  });
+
+  it('stay unsent without a connection, and go up with the next one', async () => {
+    const t = setup(start);
+    read(t, 'a');
+    await t.calls[0].fail('offline');
+    expect(t.onResult.mock.calls).toEqual([['offline']]);
+    expect(t.state().notificationsReadPending).toEqual(['a']);
+    t.sync.sendAfterDownload();
+    await t.calls[1].answer();
+    expect(t.sync.hasUnsent()).toBe(false);
+  });
+
+  it('are given up when the server refuses them', async () => {
+    const t = setup(start);
+    read(t, 'a');
+    await t.calls[0].fail('unknown');
+    expect(t.state().notificationsReadPending).toEqual([]);
+  });
+});
+
+describe('everything unsent', () => {
+  const start = { profilePending: true, notificationsReadPending: ['a'] };
+
+  it('goes up before a sign-out: the profile, steps, reads, then city changes on their way', async () => {
+    const t = setup(start);
+    t.city(place(1));
+    t.walk(500);
+    const done = jest.fn();
+    void t.sync.sendAll().then(done);
+    expect(t.calls.map((c) => c.call)).toEqual(['place', 'profile']);
+    await t.calls[1].answer();
+    await t.sent[0].answer();
+    await t.calls[2].answer();
+    expect(t.calls[2].call).toBe('read');
+    expect(done).not.toHaveBeenCalled();
+    await t.calls[0].answer();
+    expect(done).toHaveBeenCalled();
+    expect(t.sync.hasUnsent()).toBe(false);
+  });
+
+  it.each([
+    [0, 1],
+    [1, 0],
+  ])('is waited for before the account changes, if it’s on its way (%d first)', async (first, last) => {
+    const t = setup();
+    t.sync.changed({ kind: 'profile', values: { goal: 9000 } });
+    t.city(place(1));
+    const done = jest.fn();
+    void t.sync.quiet().then(done);
+    await t.calls[first].answer();
+    expect(done).not.toHaveBeenCalled();
+    await t.calls[last].answer();
+    expect(done).toHaveBeenCalled();
+  });
+
+  it('is forgotten with the progress', () => {
+    const t = setup({ ...start, cloud: 'connecting', pendingCity: [place(1)] });
+    t.sync.forgetProgress();
+    expect(t.state()).toMatchObject({ pendingCity: [], profilePending: false, notificationsReadPending: [] });
+    expect(t.sync.hasUnsent()).toBe(false);
+  });
+
+  it('is forgotten with the account, city changes on their way too', async () => {
+    const t = setup({ ...start, cloud: 'offline', pendingCity: [place(1)] });
+    t.city(place(2));
+    t.change({ cloud: 'online', pendingCity: [] });
+    t.city(place(3));
+    t.sync.forget();
+    expect(t.state()).toMatchObject({ pendingCity: [], profilePending: false, notificationsReadPending: [] });
+    expect(t.sync.hasUnsent()).toBe(false);
+    // Nothing of it ends up on top of the new account's city, or holds that one up.
+    await t.sync.settled();
+    void t.sync.getLatest();
+    await t.asked[0].answer(answer(1));
+    expect(t.state()).toMatchObject({ balance: 1, city: [] });
+    // The new account hears about its own offline changes.
+    t.change({ cloud: 'offline' });
+    t.city(place(4));
+    expect(t.onCityNews).toHaveBeenCalledTimes(2);
   });
 });

@@ -887,6 +887,13 @@ describe('sign out', () => {
     expect(useGameStore.getState()).toMatchObject({ onboarded: true, displayName: 'Bry', stepsToday: 700 });
   });
 
+  it('refuses while offline, also when everything was sent', async () => {
+    useGameStore.setState({ cloud: 'offline' });
+    mocked.ensureSession.mockRejectedValue(offline());
+    await expect(useGameStore.getState().signOut()).resolves.toBe('unsynced');
+    expect(mocked.signOutDevice).not.toHaveBeenCalled();
+  });
+
   it('refuses while changes on this phone cannot reach the server', async () => {
     useGameStore.setState({
       cloud: 'offline',
@@ -1790,6 +1797,31 @@ describe('recycling spare cards', () => {
     answer();
     await expect(done).resolves.toEqual({ ok: true });
     expect(useGameStore.getState().city).toEqual([{ itemId: 'bakery', x: 2, y: 2 }]);
+  });
+
+  it('waits for a building placed while it was connecting', async () => {
+    useGameStore.setState({ cloud: 'offline' });
+    let answer = () => {};
+    mocked.placeItem.mockImplementationOnce(
+      (_city, item_id, x, y) =>
+        new Promise((resolve) => {
+          answer = () => resolve({ city_id: 'city-1', x, y, item_id });
+        }),
+    );
+    // Placed at the last moment: after the queue went up, before the state is in.
+    const load = mocked.fetchState.getMockImplementation()!;
+    mocked.fetchState.mockImplementationOnce(async (...args) => {
+      useGameStore.getState().placeItem('bakery', 2, 2);
+      return load(...args);
+    });
+    const done = recycle();
+    await flush();
+    await flush();
+    const calls = [mocked.placeItem.mock.calls.length, mocked.recycleCards.mock.calls.length];
+    // Before the check: left open, it would hold up every later connect.
+    answer();
+    await expect(done).resolves.toEqual({ ok: true });
+    expect(calls).toEqual([1, 0]);
   });
 
   it('replays a building whose request was cut off before it recycles', async () => {
