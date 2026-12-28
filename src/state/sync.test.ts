@@ -1,5 +1,6 @@
 // The rules for taking over the server's state and for sending what it doesn't have yet, each
 // on a fresh module with a fake store and server.
+import { rewardKey, streakCard } from '../logic/streakRewards';
 import { BackendError, type BackendReason } from './backend';
 import { dayKey, initialData, START_GRID, type CityOp, type CitySummary } from './gameLogic';
 import type { ServerState } from './serverState';
@@ -292,6 +293,53 @@ describe('what stays on top of an answer', () => {
     void t.sync.getLatest();
     await t.asked[1].answer(answer(90));
     expect(t.state().balance).toBe(90);
+  });
+
+  describe('is the streak of a step sync that ended after the answer was asked for', () => {
+    const reward = { days: 5, day: TODAY, wood: 50 };
+    const fourDays = { days: 4, last_day: YESTERDAY, rewards: [] };
+    const fiveDays = { days: 5, last_day: TODAY, rewards: [reward] };
+    /** Only a reward can make the card due here: today's goal card hasn't been closed. */
+    const due = (s: SyncState) => streakCard({ ...s, goalCelebratedDay: null });
+    /** On the fourth day, with a walk and then a download on their way. */
+    const walkThenDownload = async () => {
+      const t = setup({ streakInfo: { days: 4, lastDay: YESTERDAY, rewards: [] } });
+      t.walk(900);
+      await walked();
+      void t.sync.getLatest();
+      return t;
+    };
+
+    it('and a reward’s card comes once', async () => {
+      const t = await walkThenDownload();
+      await t.sent[0].answer({ streak: fiveDays });
+      expect(due(t.state())).toMatchObject({ wood: 50 });
+
+      t.change({ streakSeen: [rewardKey(reward)] });
+      await t.asked[0].answer(answer(1, { streak: fourDays }));
+      expect(t.state()).toMatchObject({ streakInfo: { days: 5 }, streakSeen: [rewardKey(reward)] });
+
+      void t.sync.getLatest();
+      await t.asked[1].answer(answer(2, { streak: fiveDays }));
+      expect(due(t.state())).toBeNull();
+    });
+
+    it('but not once an answer was asked for later', async () => {
+      const t = await walkThenDownload();
+      await t.sent[0].answer({ streak: fiveDays });
+      t.change({ streakSeen: [rewardKey(reward)] });
+      void t.sync.getLatest();
+      await t.asked[1].answer(answer(1, { streak: { days: 1, last_day: TODAY, rewards: [] } }));
+      expect(t.state()).toMatchObject({ streakInfo: { days: 1 }, streakSeen: [] });
+    });
+
+    it('but not when that sync brought none, from an older server', async () => {
+      const t = await walkThenDownload();
+      await t.sent[0].answer({ balance: 80 });
+      await t.asked[0].answer(answer(1, { streak: fiveDays }));
+      expect(t.state()).toMatchObject({ balance: 80, streakInfo: { days: 5 } });
+      expect(due(t.state())).toMatchObject({ wood: 50 });
+    });
   });
 
   it('is the name, goal and portrait while they wait to be sent', async () => {

@@ -104,8 +104,8 @@ const keepLocalProfile = (cur: SyncState, next: SyncState): SyncState =>
  */
 export function createSync({ store, server, onResult, onCityNews }: Deps) {
   /**
-   * Counts up with every state request, every change the server confirms and every balance
-   * a step sync brings, so they can be put in order: what came after the request may be
+   * Counts up with every state request, every change the server confirms and every step sync
+   * it answers, so they can be put in order: what came after the request may be
    * missing from its answer (#359).
    */
   let clock = 0;
@@ -117,6 +117,8 @@ export function createSync({ store, server, onResult, onCityNews }: Deps) {
   let refetches = 0;
   /** When a step sync last brought the balance. */
   let balanceAt = 0;
+  /** When one last brought the streak: an older server sends none. */
+  let streakAt = 0;
   /** Purchases in progress: an answer taken over then could count what they bought twice. */
   let buying = 0;
   /** Bumped by every local change a request made earlier wouldn't include. */
@@ -184,6 +186,8 @@ export function createSync({ store, server, onResult, onCityNews }: Deps) {
     const pastDays = [...stepDays.keys()].map((key) => ({ key, steps: local.history[key] ?? 0 }));
     next = G.raisePastDays(next, pastDays).next;
     if (balanceAt > asked) next = { ...next, balance: cur.balance };
+    // Together: an older streak lacks the new reward, which would then count as not shown (#391).
+    if (streakAt > asked) next = { ...next, streakInfo: cur.streakInfo, streakSeen: cur.streakSeen };
     // An answer about another city than the one on screen, which still exists: the server answers
     // with the first city when the one asked for is gone, and two answers can overtake each other
     // there. Take everything but the city, and fetch that one again.
@@ -326,13 +330,15 @@ export function createSync({ store, server, onResult, onCityNews }: Deps) {
     // Signed in or out meanwhile: this is the old account's Wood.
     if (sentBy !== account) return;
     settle();
-    // An answer with the state that was asked for earlier can't replace this balance, also when
-    // the day stays unsent (#386).
+    const streak = toStreakInfo(res.streak);
+    // An answer with the state that was asked for earlier can't replace this balance and streak,
+    // also when the day stays unsent (#386, #391).
     balanceAt = ++clock;
+    if (streak) streakAt = clock;
     store.set((cur) => ({
       balance: res.balance,
       haul: G.addToHaul(cur.haul, res.credited, res.wood),
-      ...adoptStreak(cur, toStreakInfo(res.streak)),
+      ...adoptStreak(cur, streak),
     }));
   };
 
