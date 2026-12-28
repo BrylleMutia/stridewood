@@ -1,10 +1,11 @@
-import { Canvas, Path, Skia, type SkPath, type SkPathBuilder } from '@shopify/react-native-skia';
+import { Canvas, Path, Skia, useCanvasRef, type SkPath, type SkPathBuilder } from '@shopify/react-native-skia';
 import React, { memo, useMemo } from 'react';
 
 import { cellsOf, getItem } from '../../data/items';
 import { RARITY_COLOR } from '../../data/rarity';
 import type { Bounds, Placed } from '../../state/gameLogic';
 import { colors } from '../../theme/tokens';
+import { useRedrawOnReturn } from '../effects/useCanvasReady';
 
 interface Props {
   /** null while the city's tiles aren't known on this phone: the lawn alone. */
@@ -22,6 +23,8 @@ interface Props {
  * item art: cheap enough for a whole list of cities.
  */
 export const MiniMap = memo(function MiniMap({ placed, bounds: b, width, height }: Props) {
+  const canvas = useCanvasRef();
+  useRedrawOnReturn(canvas);
   const { lawn, layers } = useMemo(() => {
     // 2:1 iso: a w×h lawn is w + h half-tiles wide and (w + h) / 2 tall,
     // centred on its own middle (it may reach into negative lots).
@@ -55,7 +58,7 @@ export const MiniMap = memo(function MiniMap({ placed, bounds: b, width, height 
   }, [placed, b, width, height]);
 
   return (
-    <Canvas style={{ width, height }}>
+    <Canvas ref={canvas} style={{ width, height }}>
       <Path path={lawn} color={placed ? colors.mint.deep : colors.line} />
       {layers.map(([color, path]) => (
         <Path key={color} path={path} color={color} />

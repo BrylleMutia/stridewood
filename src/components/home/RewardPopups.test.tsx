@@ -51,7 +51,7 @@ jest.mock('../../theme/motion', () => ({ SPRING: {}, REDUCE_MOTION: false }));
 jest.mock('@shopify/react-native-skia', () => {
   const none = () => null;
   const path = { moveTo: () => path, lineTo: () => path, build: none };
-  return { Canvas: none, Group: none, Path: none, Skia: { PathBuilder: { Make: () => path } } };
+  return { Canvas: none, useCanvasRef: () => ({ current: null }), Group: none, Path: none, Skia: { PathBuilder: { Make: () => path } } };
 });
 jest.mock('@react-native-async-storage/async-storage', () =>
   jest.requireActual('@react-native-async-storage/async-storage/jest/async-storage-mock'),
