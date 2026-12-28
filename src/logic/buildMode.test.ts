@@ -1,7 +1,7 @@
 import { ALL_ITEMS } from '../data/items';
 import type { ItemId } from '../data/sets/types';
-import { initialData, type GameData, type Placed } from '../state/gameLogic';
-import { hintText, IDLE, next, shown, toastText, type BuildEvent, type Mode, type Todo } from './buildMode';
+import { boundsOf, initialData, START_BOUNDS, type CitySide, type GameData, type Placed } from '../state/gameLogic';
+import { hintText, IDLE, next, shown, START, toastText, type BuildEvent, type BuildState, type Mode, type Todo } from './buildMode';
 
 const AT = { x: 100, y: 200 };
 const lot = (x: number, y: number) => ({ x, y });
@@ -17,6 +17,9 @@ const picked = (itemId: ItemId, start?: [number, number], end?: [number, number]
 });
 const selected = (x: number, y: number): Mode => ({ kind: 'selected', x, y });
 const moving = (x: number, y: number): Mode => ({ kind: 'moving', x, y });
+const expanding = (side: CitySide | null = null, lawn = START_BOUNDS): Mode => ({ kind: 'expanding', side, lawn });
+const iso = (mode: Mode): BuildState => ({ mode, view: 'iso' });
+const top = (mode: Mode): BuildState => ({ mode, view: 'top' });
 
 /** A town with these copies owned (tiles for a path) and these objects standing. */
 const town = (cards: Partial<Record<ItemId, number>>, city: Placed[] = []): GameData => ({
@@ -49,12 +52,17 @@ const inWords = (t: Todo): string => {
       return t.do;
   }
 };
-const expectNext = (mode: Mode, s: GameData, event: BuildEvent, after: Mode, ...todo: string[]) => {
+const expectState = (state: BuildState, s: GameData, event: BuildEvent, after: BuildState, ...todo: string[]) => {
   const before = JSON.stringify(s);
-  const decision = next(mode, s, event);
-  expect({ mode: decision.mode, todo: decision.todo.map(inWords) }).toEqual({ mode: after, todo });
+  const decision = next(state, s, event);
+  expect({ state: decision.state, todo: decision.todo.map(inWords) }).toEqual({ state: after, todo });
   // It only decides.
   expect(JSON.stringify(s)).toBe(before);
+};
+/** For everything that leaves the view alone. */
+const expectNext = (mode: Mode, s: GameData, event: BuildEvent, after: Mode, ...todo: string[]) => {
+  expectState(iso(mode), s, event, iso(after), ...todo);
+  expectState(top(mode), s, event, top(after), ...todo);
 };
 
 const FITS = 'say Tap again to build, or hold to move';
@@ -100,7 +108,7 @@ describe('a picked building', () => {
   });
 
   it('names the city it was built in, for Undo', () => {
-    const { todo } = next(picked('bakery', [2, 3]), { ...s, activeCityId: 'two' }, { type: 'confirm' });
+    const { todo } = next(iso(picked('bakery', [2, 3])), { ...s, activeCityId: 'two' }, { type: 'confirm' });
     const built = { cityId: 'two', itemId: 'bakery', lots: [lot(2, 3)] };
     expect(todo.at(-1)).toEqual({ do: 'toast', toast: { about: 'built', built, short: 0 } });
   });
@@ -167,8 +175,8 @@ describe('a picked path', () => {
 
   it('counts the lots left empty, and is put down after its last tile', () => {
     const line = picked(STREET, [1, 5], [4, 5]);
-    const after = (tiles: number) => next(line, town({ [STREET]: tiles }), { type: 'confirm' });
-    expect(after(2).mode).toEqual(IDLE);
+    const after = (tiles: number) => next(iso(line), town({ [STREET]: tiles }), { type: 'confirm' });
+    expect(after(2).state.mode).toEqual(IDLE);
     expect(inWords(after(2).todo.at(-1)!)).toBe('toast 2 Cobblestone Street tiles built | Out of tiles: 2 lots left empty');
     expect(inWords(after(3).todo.at(-1)!)).toBe('toast 3 Cobblestone Street tiles built | Out of tiles: 1 lot left empty');
     expect(inWords(after(1).todo.at(-1)!)).toBe('toast Cobblestone Street built | Out of tiles: 3 lots left empty');
@@ -317,48 +325,140 @@ describe('what happens in every mode', () => {
   });
 });
 
-describe('shown', () => {
-  const NOTHING = { ghost: null, hint: null, lot: null, card: null };
-  const s = town({ bakery: 3, 'lamp-post': 1, [STREET]: 4 }, [at('bakery', 2, 3)]);
-  const hintOf = (mode: Mode) => hintText(shown(mode, s).hint!);
+describe('buying land', () => {
+  const s = town({ bakery: 2 }, [at('bakery', 2, 3)]);
+  const modes: [string, Mode][] = [
+    ['nothing', IDLE],
+    ['a card', picked('bakery')],
+    ['a ghost', picked('bakery', [6, 6])],
+    ['a selection', selected(2, 3)],
+    ['Move', moving(2, 3)],
+    ['another side', expanding('north')],
+  ];
 
-  it('nothing', () => expect(shown(IDLE, s)).toEqual(NOTHING));
+  it.each(modes)('starts in the 3D view and drops %s', (_, mode) => {
+    for (const state of [iso(mode), top(mode)]) expectState(state, s, { type: 'expand' }, iso(expanding()), 'recenter', 'prepareExpand');
+  });
+
+  it('takes the side tapped, and the next one', () => {
+    expectNext(expanding(), s, { type: 'pickSide', side: 'east' }, expanding('east'), 'vibrate tick');
+    expectNext(expanding('east'), s, { type: 'pickSide', side: 'north' }, expanding('north'), 'vibrate tick');
+    expectNext(expanding('east'), s, { type: 'pickSide', side: null }, expanding('east'));
+  });
+
+  it.each<[string, BuildEvent, Mode, string[]]>([
+    ['Cancel', { type: 'cancelExpand' }, IDLE, []],
+    ['a card', { type: 'card', itemId: 'bakery' }, picked('bakery'), []],
+    ['a pack’s building', { type: 'arrive', itemId: 'bakery' }, picked('bakery'), []],
+    ['another city', { type: 'city' }, IDLE, ['closeUndo', 'recenter']],
+    ['leaving the tab', { type: 'leave' }, IDLE, []],
+    ['the land being bought', { type: 'bought' }, IDLE, ['vibrate success', 'playExpand', 'recenter']],
+  ])('ends on %s', (_, event, after, todo) => expectNext(expanding('east'), s, event, after, ...todo));
+
+  it.each<[string, BuildEvent]>([
+    ['a tap on a building', tap(2, 3)],
+    ['a tap off the lawn', OFF_LAWN],
+    ['returning to the tab', { type: 'return' }],
+    ['the ghost’s ✕', { type: 'removeGhost' }],
+    ['a card without a free copy', { type: 'arrive', itemId: 'bookshop' }],
+  ])('goes on after %s', (_, event) => expectNext(expanding('east'), s, event, expanding('east')));
+
+  it('is over once the lawn has changed, whatever comes next', () => {
+    const wider = { ...START_BOUNDS, w: START_BOUNDS.w + 5 };
+    const grown = { ...s, activeCityId: 'one', cities: [{ id: 'one', name: null, position: 0, lots: 0, bounds: wider, expansions: 1 }] };
+    expect(boundsOf(grown)).toBe(wider);
+    expectNext(expanding('east'), grown, { type: 'pickSide', side: 'north' }, IDLE);
+    expectNext(expanding('east'), grown, tap(2, 3), selected(2, 3), 'vibrate tick');
+    expectNext(expanding('east', wider), grown, { type: 'pickSide', side: 'north' }, expanding('north', wider), 'vibrate tick');
+    expect(shown(iso(expanding('east')), grown)).toEqual(shown(START, grown));
+    expect(shown(iso(expanding('east', wider)), grown).expand).toEqual({ side: 'east' });
+  });
+
+  it.each(modes.slice(0, -1))('leaves %s alone when it isn’t open', (_, mode) => {
+    expectNext(mode, s, { type: 'pickSide', side: 'east' }, mode);
+    expectNext(mode, s, { type: 'cancelExpand' }, mode);
+    // Cancelled while the server was selling it.
+    expectNext(mode, s, { type: 'bought' }, mode, 'vibrate success', 'playExpand', 'recenter');
+  });
+});
+
+describe('switching the view', () => {
+  const s = town({ bakery: 2, [STREET]: 4 }, [at('bakery', 2, 3)]);
+
+  it.each<[string, Mode, Mode]>([
+    ['nothing', IDLE, IDLE],
+    ['a card', picked('bakery'), picked('bakery')],
+    ['a card without its ghost', picked('bakery', [6, 6]), picked('bakery')],
+    ['a path without its line', picked(STREET, [1, 1], [4, 1]), picked(STREET)],
+    ['a selection', selected(2, 3), selected(2, 3)],
+    ['Move', moving(2, 3), moving(2, 3)],
+    ['nothing of buying land', expanding('east'), IDLE],
+  ])('keeps %s', (_, mode, after) => {
+    expectState(iso(mode), s, { type: 'switchView' }, top(after), 'vibrate medium');
+    expectState(top(mode), s, { type: 'switchView' }, iso(after), 'vibrate medium');
+  });
+});
+
+it('gives the same state back when nothing changed, so the screen isn’t drawn again', () => {
+  const s = town({ bakery: 2 }, [at('bakery', 2, 3)]);
+  for (const mode of [IDLE, picked('bakery'), selected(2, 3), moving(2, 3)]) {
+    const state = iso(mode);
+    for (const type of ['return', 'leave', 'cancelExpand'] as const) expect(next(state, s, { type }).state).toBe(state);
+  }
+});
+
+describe('shown', () => {
+  const NOTHING = { ghost: null, hint: null, lot: null, card: null, expand: null, firstHint: false };
+  const s = town({ bakery: 3, 'lamp-post': 1, [STREET]: 4 }, [at('bakery', 2, 3)]);
+  const hintOf = (mode: Mode) => hintText(shown(iso(mode), s).hint!);
+
+  it('nothing: room for the first-visit hint, or how to drag in the top view', () => {
+    expect(shown(START, s)).toEqual({ ...NOTHING, firstHint: true });
+    const { hint, ...rest } = shown(top(IDLE), s);
+    expect(hintText(hint!)).toBe('Hold and drag to move · same-size buildings swap');
+    expect({ ...rest, hint: null }).toEqual(NOTHING);
+  });
+
+  it('land for sale, and the side picked', () => {
+    expect(shown(iso(expanding()), s)).toEqual({ ...NOTHING, expand: { side: null } });
+    expect(shown(iso(expanding('east')), s)).toEqual({ ...NOTHING, expand: { side: 'east' } });
+  });
 
   it('a card: its count, and Recycle with spares', () => {
-    expect(shown(picked('bakery'), s)).toEqual({
+    expect(shown(iso(picked('bakery')), s)).toEqual({
       ...NOTHING,
       hint: { about: 'card', itemId: 'bakery' },
       card: { itemId: 'bakery', left: 2, buttons: ['recycle'] },
     });
-    expect(shown(picked('lamp-post'), s).card).toEqual({ itemId: 'lamp-post', left: 1, buttons: [] });
+    expect(shown(iso(picked('lamp-post')), s).card).toEqual({ itemId: 'lamp-post', left: 1, buttons: [] });
   });
 
   it('a ghost, green or red as the town is now', () => {
     const mode = picked('bakery', [6, 6]);
     const ghost = { itemId: 'bakery', at: lot(6, 6), confirmLabel: 'Build Bakery here' };
     const lots = [lot(6, 6), lot(7, 6)];
-    expect(shown(mode, s).ghost).toEqual({ ...ghost, build: lots, missing: [] });
-    expect(shown(mode, { ...s, city: [at('lamp-post', 7, 6)] }).ghost).toEqual({ ...ghost, build: [], missing: lots });
+    expect(shown(iso(mode), s).ghost).toEqual({ ...ghost, build: lots, missing: [] });
+    expect(shown(iso(mode), { ...s, city: [at('lamp-post', 7, 6)] }).ghost).toEqual({ ...ghost, build: [], missing: lots });
   });
 
   it('a path’s line', () => {
-    const { ghost, hint } = shown(picked(STREET, [1, 1], [3, 1]), s);
+    const { ghost, hint } = shown(iso(picked(STREET, [1, 1], [3, 1])), s);
     expect(ghost).toMatchObject({ at: lot(1, 1), build: [lot(1, 1), lot(2, 1), lot(3, 1)], confirmLabel: 'Build 3 Cobblestone Street tiles' });
     expect(hint).toMatchObject({ kind: 'path', line: true });
-    expect(shown(picked(STREET, [1, 1]), s).hint).toMatchObject({ kind: 'path', line: false });
+    expect(shown(iso(picked(STREET, [1, 1])), s).hint).toMatchObject({ kind: 'path', line: false });
   });
 
   it('a selection and Move, with their buttons while the building stands', () => {
     const chosen = { ...NOTHING, lot: lot(2, 3) };
-    expect(shown(selected(2, 3), s)).toEqual({ ...chosen, card: { itemId: 'bakery', buttons: ['move', 'putAway'] } });
-    expect(shown(moving(2, 3), s)).toEqual({
+    expect(shown(iso(selected(2, 3)), s)).toEqual({ ...chosen, card: { itemId: 'bakery', buttons: ['move', 'putAway'] } });
+    expect(shown(iso(moving(2, 3)), s)).toEqual({
       ...chosen,
       hint: { about: 'moving' },
       card: { itemId: 'bakery', buttons: ['cancelMove'] },
     });
     // #369 changes these.
-    expect(shown(selected(2, 3), town({}))).toEqual(chosen);
-    expect(shown(moving(2, 3), town({}))).toEqual({ ...chosen, hint: { about: 'moving' } });
+    expect(shown(iso(selected(2, 3)), town({}))).toEqual(chosen);
+    expect(shown(iso(moving(2, 3)), town({}))).toEqual({ ...chosen, hint: { about: 'moving' } });
   });
 
   it('says what to do', () => {
@@ -371,7 +471,7 @@ describe('shown', () => {
 
   it('survives being compared as text, for every item', () => {
     for (const { id } of ALL_ITEMS) {
-      const now = shown(picked(id, [6, 6]), town({ [id]: 4 }));
+      const now = shown(iso(picked(id, [6, 6])), town({ [id]: 4 }));
       expect(JSON.parse(JSON.stringify(now))).toEqual(now);
     }
   });

@@ -299,8 +299,9 @@ src/
   logic/residents.ts      a town's beavers: who lives where, which 24 are out, their looping walks, and where one is at a
                           moment (`walkerAt`, a worklet) (+ tests)
   logic/cardRow.ts        when the City's card row goes back to its start: fewer kinds of card than before (+ tests)
-  logic/buildMode.ts      build mode: what every tap and button for building in the City does. `next` returns the new mode and an
-                          ordered list of things to do, `shown` the ghost, hint and card buttons. It only decides: `act` in
+  logic/buildMode.ts      build mode: what every tap and button for building in the City does, expand mode and the view switch
+                          included. `next` returns the new mode and view and an ordered list of things to do, `shown` the ghost,
+                          hint, card buttons and side for sale. It only decides: `act` in
                           `city.tsx` reads the store fresh and does the list. A new tap or button is a new event here,
                           never a decision in the screen (+ tests)
   logic/placePreview.ts   building from the inventory: show or build on a tap, path lines (start, end, build), the ghost's

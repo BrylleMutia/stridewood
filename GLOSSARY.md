@@ -21,8 +21,12 @@ _Avoid_: up, visible, shown
 ### Building in the City
 
 **Build mode**:
-What the player is doing with buildings on the City tab right now: nothing, holding a **picked card**, having a building selected, or moving one.
+What the player is doing on the City tab right now: nothing, holding a **picked card**, having a building selected, moving one, or buying land in **expand mode**.
 _Avoid_: Selection, state
+
+**Expand mode**:
+The part of **build mode** where the player picks a side of the lawn to buy a strip of land there. It ends as soon as the lawn changes.
+_Avoid_: Land mode, buy mode
 
 **Picked card**:
 The inventory card the player has chosen to build with. It stays picked while copies remain, with or without a **ghost** on the lawn.
