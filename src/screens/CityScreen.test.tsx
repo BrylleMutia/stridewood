@@ -161,6 +161,8 @@ async function open(cards: Partial<Record<ItemId, number>>, city: Placed[] = [],
 async function close() {
   await act(async () => root.unmount());
   stopWatching();
+  // A refused purchase plans a refresh, which would land in the next test on a busy computer.
+  game().pauseLive();
 }
 
 // The first render loads most of React Native: seconds on a busy machine, too long for a test's own limit.
