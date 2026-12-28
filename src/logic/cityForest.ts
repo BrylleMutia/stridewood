@@ -1,6 +1,7 @@
 import type { Bounds } from '../state/gameLogic';
 import { project } from '../components/items/iso';
 import { FRONT_ROOM, TILE } from './cityGeometry';
+import { lotHash } from './lotHash';
 
 /**
  * The pine forest around a city's lawn: the town is a clearing in it. Pure
@@ -38,18 +39,10 @@ export interface ForestTree {
   shade: ForestShade;
 }
 
-/** 0..1 from a lot's own coordinates, so a tree is where it is whatever the lawn does. */
-function hash(x: number, y: number, salt: number): number {
-  let h = Math.imul(x, 374761393) ^ Math.imul(y, 668265263) ^ Math.imul(salt, 1274126177);
-  h = Math.imul(h ^ (h >>> 13), 1103515245);
-  h = Math.imul(h ^ (h >>> 16), 1597334677);
-  return ((h ^ (h >>> 15)) >>> 0) / 4294967296;
-}
-
 /** One lot in four or so. */
 function hasTree(x: number, y: number): boolean {
-  const own = hash(x, y, 1);
-  return own > hash(x - 1, y, 1) && own > hash(x + 1, y, 1) && own > hash(x, y - 1, 1);
+  const own = lotHash(x, y, 1);
+  return own > lotHash(x - 1, y, 1) && own > lotHash(x + 1, y, 1) && own > lotHash(x, y - 1, 1);
 }
 
 /** Lots between a lot and a rectangle of lots, rounded at the corners (0 = on it, 1 = touching). */
@@ -86,10 +79,10 @@ export function forestTrees(cleared: readonly Bounds[]): ForestTree[] {
       if (!hasTree(lx, ly)) continue;
       const d = distance(lawn, lx, ly);
       // A ragged edge instead of a line of last trees.
-      if (d > FOREST_DEPTH * (0.75 + 0.25 * hash(lx, ly, 5))) continue;
+      if (d > FOREST_DEPTH * (0.75 + 0.25 * lotHash(lx, ly, 5))) continue;
       if (cleared.some((r) => distance(r, lx, ly) <= FOREST_GAP)) continue;
-      const natural = HEIGHT[0] + (HEIGHT[1] - HEIGHT[0]) * hash(lx, ly, 2);
-      const [x, y] = project((lx + 0.25 + hash(lx, ly, 3) / 2) * TILE, (ly + 0.25 + hash(lx, ly, 4) / 2) * TILE, 0);
+      const natural = HEIGHT[0] + (HEIGHT[1] - HEIGHT[0]) * lotHash(lx, ly, 2);
+      const [x, y] = project((lx + 0.25 + lotHash(lx, ly, 3) / 2) * TILE, (ly + 0.25 + lotHash(lx, ly, 4) / 2) * TILE, 0);
       const h = Math.min(natural, ...cleared.map((r) => roomAbove(r, x, y, natural * PINE_HALF)));
       if (h < SHORTEST) continue;
       out.push({
