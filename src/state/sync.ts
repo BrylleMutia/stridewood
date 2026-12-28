@@ -104,9 +104,9 @@ const keepLocalProfile = (cur: SyncState, next: SyncState): SyncState =>
  */
 export function createSync({ store, server, onResult, onCityNews }: Deps) {
   /**
-   * Counts up with every state request and every change the server confirms, so an answer
-   * and a change can be put in order: a change confirmed after the request may be missing
-   * from its answer (#359).
+   * Counts up with every state request, every change the server confirms and every balance
+   * a step sync brings, so they can be put in order: what came after the request may be
+   * missing from its answer (#359).
    */
   let clock = 0;
   /** `asked` of the answer in the store: an older one that comes in later is dropped. */
@@ -318,8 +318,9 @@ export function createSync({ store, server, onResult, onCityNews }: Deps) {
     // Signed in or out meanwhile: this is the old account's Wood.
     if (sentBy !== account) return;
     settle();
-    // An answer with the state that was asked for earlier can't replace this balance.
-    balanceAt = clock;
+    // An answer with the state that was asked for earlier can't replace this balance, also when
+    // the day stays unsent (#386).
+    balanceAt = ++clock;
     store.set((cur) => ({
       balance: res.balance,
       haul: G.addToHaul(cur.haul, res.credited, res.wood),

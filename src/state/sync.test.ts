@@ -277,6 +277,23 @@ describe('what stays on top of an answer', () => {
     expect(t.state().balance).toBe(90);
   });
 
+  it('is that balance too when more steps were counted while the sync was on its way', async () => {
+    const t = setup({ balance: 70 });
+    t.walk(100);
+    await walked();
+    void t.sync.getLatest();
+    t.walk(200);
+    await t.sent[0].answer({ balance: 80 });
+    await t.asked[0].answer(answer(70));
+    expect(t.state().balance).toBe(80);
+    // Still to be sent: the sync only had the first 100.
+    expect(t.sync.hasUnsent()).toBe(true);
+
+    void t.sync.getLatest();
+    await t.asked[1].answer(answer(90));
+    expect(t.state().balance).toBe(90);
+  });
+
   it('is the name, goal and portrait while they wait to be sent', async () => {
     const t = setup({ displayName: 'Bry', goal: 9000, profilePending: true });
     void t.sync.getLatest();
