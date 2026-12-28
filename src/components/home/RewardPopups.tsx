@@ -1,4 +1,5 @@
-import React, { useEffect } from 'react';
+import { useSegments } from 'expo-router';
+import React, { useEffect, useState } from 'react';
 
 import { nextPopup } from '../../logic/rewardPopups';
 import { useGameStore } from '../../state/useGameStore';
@@ -6,15 +7,33 @@ import { WoodHaulModal } from '../wood/WoodHaulModal';
 import { GoalReachedModal } from './GoalReachedModal';
 import { StreakPopup } from './StreakModal';
 
+/** How long a screen takes to slide away on Android: before that, a popup would dim an empty page. */
+export const SCREEN_SLIDE_MS = 400;
+
+/** Whether one of the four tabs is the screen in front, and has arrived there. */
+function useOnTab(): boolean {
+  // A page or sheet over the tabs has a route of its own in the root layout.
+  const inFront = useSegments()[0] === '(tabs)';
+  const [arrived, setArrived] = useState(inFront);
+  if (arrived && !inFront) setArrived(false);
+  useEffect(() => {
+    if (!inFront || arrived) return;
+    const timer = setTimeout(() => setArrived(true), SCREEN_SLIDE_MS);
+    return () => clearTimeout(timer);
+  }, [inFront, arrived]);
+  return inFront && arrived;
+}
+
 /** Opens the walking popups one after another. Which one and when: `logic/rewardPopups.ts`. */
 export function RewardPopups() {
   const popup = useGameStore((s) => s.popup);
-  const next = useGameStore((s) => nextPopup(s)?.kind);
+  const onTab = useOnTab();
+  const next = useGameStore((s) => nextPopup(s, onTab)?.kind);
   const { openNextPopup, closePopup, markPopupSeen } = useGameStore.getState();
 
   useEffect(() => {
-    if (next) openNextPopup();
-  }, [next, openNextPopup]);
+    if (next) openNextPopup(onTab);
+  }, [next, onTab, openNextPopup]);
 
   const close = () => popup && closePopup(popup);
   return (

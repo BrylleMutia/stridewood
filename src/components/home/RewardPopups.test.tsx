@@ -15,6 +15,8 @@ const mockPlayed: string[] = [];
 /** The close button of the card that is open. */
 let mockClose = () => {};
 
+// On a tab the whole time; the other screens are in `src/popupScreens.test.tsx`.
+jest.mock('expo-router', () => ({ useSegments: () => ['(tabs)'] }));
 jest.mock('react-native-worklets', () => ({
   scheduleOnRN: (fn: (...args: unknown[]) => void, ...args: unknown[]) => fn(...args),
 }));

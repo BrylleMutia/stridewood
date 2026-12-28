@@ -262,8 +262,8 @@ interface GameStore extends G.GameData, Settings {
   reset: () => Promise<ResetResult>;
   /** Stops live updates while the app is in the background (connect() resumes them). */
   pauseLive: () => void;
-  /** Opens the next reward popup, if one is due and may open now. */
-  openNextPopup: () => void;
+  /** Opens the next reward popup, if one is due and may open now. `onTab`: one of the four tabs is in front. */
+  openNextPopup: (onTab: boolean) => void;
   /**
    * The player closed this popup. It's named because a tap and Android's back button can both
    * close it: the second one must not close the popup that follows.
@@ -1344,8 +1344,8 @@ export const useGameStore = create<GameStore>()(
           sync.pause();
         },
 
-        openNextPopup: () => {
-          const popup = nextPopup(get());
+        openNextPopup: (onTab) => {
+          const popup = nextPopup(get(), onTab);
           if (popup) set({ popup });
         },
         closePopup: (popup) => {

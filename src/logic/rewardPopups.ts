@@ -31,10 +31,11 @@ function firstDue(s: PopupState): RewardPopup | null {
 
 /**
  * The popup to open now. None over an open one, and none while connecting: that is what
- * makes the Wood popup due, which comes first.
+ * makes the Wood popup due, which comes first. Only on a tab: over a pack being opened or
+ * a form it would be in the way, so there it stays due (#374).
  */
-export const nextPopup = (s: PopupState): RewardPopup | null =>
-  s.popup || s.cloud === 'connecting' ? null : firstDue(s);
+export const nextPopup = (s: PopupState, onTab: boolean): RewardPopup | null =>
+  s.popup || !onTab || s.cloud === 'connecting' ? null : firstDue(s);
 
 /** Whether a popup is open or due: something that shouldn't play behind one waits. */
 export const rewardUp = (s: PopupState): boolean => s.popup !== null || firstDue(s) !== null;

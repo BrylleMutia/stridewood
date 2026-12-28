@@ -1,11 +1,13 @@
 import { EMPTY_HAUL, initialData } from '../state/gameLogic';
-import { nextPopup, popupSeen, rewardUp, skipPopups, woodDueOnOpen, type PopupState, type RewardPopup } from './rewardPopups';
+import { nextPopup as nextPopupOn, popupSeen, rewardUp, skipPopups, woodDueOnOpen, type PopupState, type RewardPopup } from './rewardPopups';
 import { streakCard } from './streakRewards';
 
 const TODAY = '2026-12-28';
 const YESTERDAY = '2026-12-27';
 const REWARD = { days: 5, day: YESTERDAY, wood: 50 };
 type Kind = RewardPopup['kind'];
+/** On a tab, except where the screen is what's tested. */
+const nextPopup = (s: PopupState, onTab = true) => nextPopupOn(s, onTab);
 
 const state = (patch: Partial<PopupState> = {}): PopupState => ({
   ...initialData(TODAY),
@@ -63,6 +65,11 @@ describe('nextPopup', () => {
     expect(nextPopup(state({ ...DUE[kind], cloud: 'connecting' }))).toBeNull();
     expect(nextPopup(state({ ...DUE[kind], cloud: 'offline' }))?.kind).toBe(kind);
     expect(nextPopup(state({ ...DUE[kind], cloud: 'signin_disabled' }))?.kind).toBe(kind);
+  });
+
+  it.each<Kind>(['wood', 'goal', 'streak'])('waits with %s on any other screen, where it stays due', (kind) => {
+    expect(nextPopup(state(DUE[kind]), false)).toBeNull();
+    expect(rewardUp(state(DUE[kind]))).toBe(true);
   });
 });
 
