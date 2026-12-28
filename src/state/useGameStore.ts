@@ -188,6 +188,8 @@ interface GameStore extends G.GameData, Settings {
   syncDay: () => void;
   /** Kept locally and re-sent on the next connect if the server can't be reached. */
   setGoal: (goal: number) => void;
+  /** Raises or lowers the goal from its newest value: the number on screen can be a few quick taps behind (#345). */
+  changeGoal: (by: number) => void;
   /** Same queueing as the goal. Returns false (and changes nothing) for an unusable name. */
   setDisplayName: (name: string) => boolean;
   /** Same queueing as the name and goal. */
@@ -951,6 +953,7 @@ export const useGameStore = create<GameStore>()(
           set({ goal: next, profilePending: true });
           if (get().cloud === 'online') void pushProfile();
         },
+        changeGoal: (by) => get().setGoal(get().goal + by),
         setDisplayName: (raw) => {
           const name = G.cleanDisplayName(raw);
           if (!name) return false;
