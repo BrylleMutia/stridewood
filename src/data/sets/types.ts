@@ -29,7 +29,7 @@ export interface ItemDef {
   shape: readonly string[];
   /** City tiles granted per card pulled (bundles for paths). Defaults to 1. */
   tilesPerCard?: number;
-  /** Townsfolk can walk on it (future NPCs path along these tiles). */
+  /** Residents can walk on it (logic/residents.ts). */
   walkable?: boolean;
 }
 
