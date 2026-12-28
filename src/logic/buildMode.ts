@@ -1,0 +1,305 @@
+import { footprintLabel, getItem } from '../data/items';
+import type { ItemId } from '../data/sets/types';
+import {
+  activeCityOf,
+  available,
+  moveItem,
+  objectAt,
+  placeItems,
+  removeAt,
+  spareCards,
+  tileAt,
+  type GameData,
+} from '../state/gameLogic';
+import {
+  confirmLabel,
+  ghostHint,
+  pathTap,
+  placeTap,
+  planBuilding,
+  planLine,
+  undoLots,
+  type Built,
+  type GhostPlan,
+  type Lot,
+} from './placePreview';
+
+/**
+ * Build mode: what every tap and button for building in the City does. `next` only decides: it
+ * returns the new mode and what to do, and the screen does it. `shown` is what a mode looks like.
+ */
+
+export type Mode =
+  | { kind: 'idle' }
+  /**
+   * A card picked to build. `at`: its ghost stands on this lot, and a second tap there builds it.
+   * A path's `at` is where its line starts, `end` where it ends.
+   */
+  | { kind: 'picked'; itemId: ItemId; at?: Lot; end?: Lot }
+  /** The object anchored on this lot. */
+  | { kind: 'selected'; x: number; y: number }
+  /** "Move" was tapped for the object on this lot: the next lot tapped is where it goes (or swaps). */
+  | { kind: 'moving'; x: number; y: number };
+
+export const IDLE: Mode = { kind: 'idle' };
+
+/** A point on the screen, passed on to the camera. */
+interface Point {
+  x: number;
+  y: number;
+}
+
+/** Everything that can happen to build mode. */
+export type BuildEvent =
+  /** `lot` is null off the lawn. The map reports a tap anywhere on a building's ghost as its anchor. */
+  | { type: 'tap'; lot: Lot | null; at: Point }
+  /** The ghost was held, dragged and dropped on another lot. */
+  | { type: 'drop'; lot: Lot }
+  /** The ghost's ✓ and ✕. */
+  | { type: 'confirm' }
+  | { type: 'removeGhost' }
+  /** An object was held and dragged in the top view. */
+  | { type: 'drag'; from: Lot; to: Lot }
+  /** A tap on an inventory card: picks it, or puts it down again. */
+  | { type: 'card'; itemId: ItemId }
+  | { type: 'putDown' }
+  | { type: 'move' }
+  | { type: 'cancelMove' }
+  | { type: 'putAway' }
+  | { type: 'undo'; built: Built }
+  /** Another city is on screen. */
+  | { type: 'city' }
+  | { type: 'leave' }
+  | { type: 'return' }
+  /** "Go to my city" after a pack, with its best building. */
+  | { type: 'arrive'; itemId: ItemId };
+
+export type Hint =
+  | { about: 'ghost'; kind: 'path' | 'building'; plan: GhostPlan; line: boolean }
+  /** A picked card without a ghost. */
+  | { about: 'card'; itemId: ItemId }
+  | { about: 'moving' };
+
+export type BuildToast =
+  | { about: 'noRoom'; itemId: ItemId }
+  /** `short`: lots of a path line left empty because the tiles ran out. */
+  | { about: 'built'; built: Built; short: number };
+
+export type Todo =
+  | { do: 'place'; itemId: ItemId; lots: Lot[] }
+  | { do: 'move'; from: Lot; to: Lot }
+  | { do: 'putAway'; lots: Lot[] }
+  | { do: 'endFirstHint' }
+  | { do: 'vibrate'; kind: 'tick' | 'light' | 'medium' | 'warning' }
+  | { do: 'playBuild' }
+  | { do: 'playTiles'; count: number }
+  | { do: 'say'; hint: Hint }
+  | { do: 'toast'; toast: BuildToast }
+  /** The "built" toast goes: its Undo no longer fits what's on screen. */
+  | { do: 'closeUndo' }
+  | { do: 'zoomToBuild'; at: Point }
+  | { do: 'recenter' };
+
+export interface Decision {
+  mode: Mode;
+  /** In this order. */
+  todo: Todo[];
+}
+
+const kindOf = (itemId: ItemId) => (getItem(itemId)?.kind === 'path' ? 'path' : 'building');
+
+const vibrate = (kind: Extract<Todo, { do: 'vibrate' }>['kind']): Todo => ({ do: 'vibrate', kind });
+
+/** What `event` does in `mode`. `town` must be the store's current state, not one from the last render. */
+export function next(mode: Mode, town: GameData, event: BuildEvent): Decision {
+  const stay: Decision = { mode, todo: [] };
+  switch (event.type) {
+    case 'tap':
+      return event.lot ? tapLot(mode, town, event.lot, event.at) : { mode: IDLE, todo: [] };
+    case 'drop':
+      return mode.kind === 'picked' ? showGhost(town, mode.itemId, { at: event.lot }) : stay;
+    case 'confirm':
+      return mode.kind === 'picked' && mode.at ? build(mode, town, mode.at) : stay;
+    case 'removeGhost':
+    case 'leave':
+      return { mode: withoutGhost(mode), todo: [] };
+    case 'drag': {
+      const { from, to } = event;
+      const follows = mode.kind === 'selected' && mode.x === from.x && mode.y === from.y;
+      return moveTo(mode, town, from, to, follows ? { kind: 'selected', ...to } : mode);
+    }
+    case 'card':
+      return { mode: mode.kind === 'picked' && mode.itemId === event.itemId ? IDLE : { kind: 'picked', itemId: event.itemId }, todo: [] };
+    case 'putDown':
+      return { mode: IDLE, todo: [] };
+    case 'move':
+      return mode.kind === 'selected' ? { mode: { ...mode, kind: 'moving' }, todo: [] } : stay;
+    case 'cancelMove':
+      return mode.kind === 'moving' ? { mode: { ...mode, kind: 'selected' }, todo: [] } : stay;
+    case 'putAway': {
+      if (mode.kind !== 'selected' || !removeAt(town, mode.x, mode.y)) return stay;
+      return { mode: IDLE, todo: [{ do: 'putAway', lots: [{ x: mode.x, y: mode.y }] }, vibrate('light'), { do: 'closeUndo' }] };
+    }
+    case 'undo': {
+      const lots = undoLots(town, event.built);
+      return lots.length > 0 ? { mode, todo: [{ do: 'putAway', lots }, vibrate('light')] } : stay;
+    }
+    case 'city':
+      return { mode: IDLE, todo: [{ do: 'closeUndo' }, { do: 'recenter' }] };
+    case 'return':
+      // Its last free copies may have been recycled meanwhile.
+      return mode.kind === 'picked' && available(town, mode.itemId) <= 0 ? { mode: IDLE, todo: [] } : stay;
+    case 'arrive':
+      return available(town, event.itemId) > 0 ? { mode: { kind: 'picked', itemId: event.itemId }, todo: [] } : stay;
+  }
+}
+
+/** The order of these checks matters: each one is there because it wins over those below it. */
+function tapLot(mode: Mode, town: GameData, lot: Lot, at: Point): Decision {
+  if (mode.kind === 'moving') {
+    if (lot.x === mode.x && lot.y === mode.y) return { mode: { ...mode, kind: 'selected' }, todo: [] };
+    // The tapped lot is where the moving object's anchor (its back corner) goes.
+    return moveTo(mode, town, { x: mode.x, y: mode.y }, lot, { kind: 'selected', ...lot });
+  }
+  const path = mode.kind === 'picked' && kindOf(mode.itemId) === 'path';
+  // Before anything standing there: a ghost that doesn't fit may share its lots.
+  if (mode.kind === 'picked' && !path && placeTap(mode.at ?? null, lot) === 'build') return build(mode, town, lot);
+  const occupant = objectAt(town, lot.x, lot.y);
+  if (mode.kind === 'picked' && path) {
+    const step = pathTap(mode.at ? { start: mode.at, end: mode.end } : null, lot);
+    if (mode.at && (step === 'build' || step === 'build-one')) return build(mode, town, mode.at);
+    // A line may end on a taken lot (a street up to a building); only a new start selects an object.
+    if (mode.at && step === 'end') return showGhost(town, mode.itemId, { at: mode.at, end: lot });
+    if (!occupant) return showGhost(town, mode.itemId, { at: lot });
+  }
+  // Any lot of a building selects the whole building (stored at its anchor).
+  if (occupant) return { mode: { kind: 'selected', x: occupant.x, y: occupant.y }, todo: [vibrate('tick')] };
+  if (mode.kind !== 'picked') return { mode: IDLE, todo: [] };
+  const ghost = showGhost(town, mode.itemId, { at: lot });
+  // Only for the first ghost: after that the player has the camera where they want it.
+  return mode.at ? ghost : { ...ghost, todo: [{ do: 'zoomToBuild', at }, ...ghost.todo] };
+}
+
+/** Takes the ghost off the lawn; the card stays picked. */
+const withoutGhost = (mode: Mode): Mode => (mode.kind === 'picked' && mode.at ? { kind: 'picked', itemId: mode.itemId } : mode);
+
+const planOf = (town: Town, itemId: ItemId, at: Lot, end?: Lot): GhostPlan =>
+  kindOf(itemId) === 'path' ? planLine(town, itemId, { start: at, end }) : planBuilding(town, itemId, at);
+
+/** Puts the ghost somewhere, and says whether it can be built there. */
+function showGhost(town: GameData, itemId: ItemId, { at, end }: { at: Lot; end?: Lot }): Decision {
+  const plan = planOf(town, itemId, at, end);
+  return {
+    mode: { kind: 'picked', itemId, at, end },
+    todo: [
+      vibrate(plan.build.length > 0 ? 'tick' : 'warning'),
+      { do: 'say', hint: { about: 'ghost', kind: kindOf(itemId), plan, line: !!end } },
+    ],
+  };
+}
+
+/** Builds what the ghost at `at` shows: a building, a path's line, or its start lot alone. */
+function build(mode: Extract<Mode, { kind: 'picked' }>, town: GameData, at: Lot): Decision {
+  const { itemId, end } = mode;
+  const path = kindOf(itemId) === 'path';
+  const plan = path ? planOf(town, itemId, at, end) : null;
+  const { next: after, placed } = placeItems(town, itemId, plan ? plan.build : [at]);
+  if (placed.length === 0) {
+    const noRoom = !path && available(town, itemId) > 0;
+    return { mode, todo: [vibrate('warning'), ...(noRoom ? [{ do: 'toast', toast: { about: 'noRoom', itemId } } as const] : [])] };
+  }
+  const short = plan ? plan.build.length + plan.missing.length - placed.length : 0;
+  const toast: Todo = { do: 'toast', toast: { about: 'built', built: { cityId: activeCityOf(town), itemId, lots: placed }, short } };
+  const feel: Todo[] = !path
+    ? [vibrate('medium'), { do: 'playBuild' }, toast]
+    : end
+      ? [{ do: 'playTiles', count: placed.length }, vibrate('medium'), toast]
+      : // One tile is a quick stamp: light, no toast.
+        [{ do: 'playTiles', count: placed.length }, vibrate('light')];
+  return {
+    // The card stays picked while copies remain, for the next one.
+    mode: available(after, itemId) > 0 ? { kind: 'picked', itemId } : IDLE,
+    todo: [{ do: 'place', itemId, lots: placed }, { do: 'endFirstHint' }, ...feel],
+  };
+}
+
+/** Moves the object on `from` to `to` (or swaps the two) and goes on as `landed`; if it can't, says why. */
+function moveTo(mode: Mode, town: GameData, from: Lot, to: Lot, landed: Mode): Decision {
+  if (moveItem(town, from.x, from.y, to.x, to.y)) {
+    return { mode: landed, todo: [{ do: 'move', from, to }, vibrate('medium'), { do: 'closeUndo' }] };
+  }
+  const object = tileAt(town, from.x, from.y);
+  return {
+    mode,
+    todo: [vibrate('warning'), ...(object ? [{ do: 'toast', toast: { about: 'noRoom', itemId: object.itemId } } as const] : [])],
+  };
+}
+
+type Town = Pick<GameData, 'city' | 'cities' | 'activeCityId' | 'collection' | 'placedElsewhere'>;
+
+export type CardButton = 'recycle' | 'move' | 'putAway' | 'cancelMove';
+
+/** Plain data, so the screen can compare it as text. */
+export interface Shown {
+  ghost: (GhostPlan & { itemId: ItemId; at: Lot; confirmLabel: string }) | null;
+  hint: Hint | null;
+  /** The lot outlined on the map. */
+  lot: Lot | null;
+  /** The detail card. `left`: copies still to place, for a picked card only. */
+  card: { itemId: ItemId; left?: number; buttons: CardButton[] } | null;
+}
+
+export function shown(mode: Mode, town: Town): Shown {
+  if (mode.kind === 'idle') return { ghost: null, hint: null, lot: null, card: null };
+  if (mode.kind === 'picked') {
+    const { itemId, at, end } = mode;
+    const kind = kindOf(itemId);
+    const plan = at && planOf(town, itemId, at, end);
+    return {
+      ghost: at && plan ? { ...plan, itemId, at, confirmLabel: confirmLabel(getItem(itemId)!.name, kind, plan) } : null,
+      hint: plan ? { about: 'ghost', kind, plan, line: !!end } : { about: 'card', itemId },
+      lot: null,
+      card: { itemId, left: available(town, itemId), buttons: spareCards(town, itemId) > 0 ? ['recycle'] : [] },
+    };
+  }
+  const object = tileAt(town, mode.x, mode.y);
+  const moving = mode.kind === 'moving';
+  return {
+    ghost: null,
+    hint: moving ? { about: 'moving' } : null,
+    lot: { x: mode.x, y: mode.y },
+    card: object ? { itemId: object.itemId, buttons: moving ? ['cancelMove'] : ['move', 'putAway'] } : null,
+  };
+}
+
+/** What the hint bubble says, and the screen reader for a ghost. */
+export function hintText(hint: Hint): string {
+  switch (hint.about) {
+    case 'ghost':
+      return ghostHint(hint.kind, hint.plan, hint.line);
+    case 'moving':
+      return 'Tap where it should go';
+    case 'card': {
+      if (kindOf(hint.itemId) === 'path') return 'Tap the lawn to build a path: its start, then its end';
+      const size = footprintLabel(hint.itemId);
+      return size ? `Tap the lawn to build · needs ${size} free lots` : 'Tap an empty lot to build';
+    }
+  }
+}
+
+export function toastText(toast: BuildToast): { title: string; description?: string } {
+  if (toast.about === 'noRoom') {
+    const size = footprintLabel(toast.itemId);
+    return {
+      title: 'Doesn’t fit here',
+      description: size ? `${getItem(toast.itemId)!.name} needs ${size} of free lawn from that lot.` : 'That lot is taken.',
+    };
+  }
+  const { built, short } = toast;
+  const n = built.lots.length;
+  const name = getItem(built.itemId)!.name;
+  return {
+    title: n === 1 ? `${name} built` : `${n} ${name} tiles built`,
+    description: short > 0 ? `Out of tiles: ${short === 1 ? '1 lot' : `${short} lots`} left empty` : undefined,
+  };
+}
