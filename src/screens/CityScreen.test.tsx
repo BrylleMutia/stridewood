@@ -585,19 +585,31 @@ describe('selecting, moving and putting away', () => {
     expectShown({});
   });
 
-  // #369: with the building gone, Move doesn't end by itself. "Cancel move" is gone with the card, the
-  // hint stays, and a tap on a lot only vibrates. That issue changes this test.
-  it('gets stuck moving a building that is gone', async () => {
-    await open({ bakery: 1 }, [at('bakery', 2, 3)]);
+  it('stops moving a building that is gone', async () => {
+    await open({ bakery: 1, 'lamp-post': 1 }, [at('bakery', 2, 3), at('lamp-post', 5, 5)]);
     await tap(2, 3);
     await press('move-building');
-    await elsewhere(() => useGameStore.setState({ city: [] }));
-    const stuck = { ...movingFrom('bakery', '2,3'), card: null, buttons: [] };
-    expectShown(stuck);
-    expect(await tap(5, 5)).toEqual(['vibrate warning']);
-    expectShown(stuck);
-    expect(await tapOffTheLawn()).toEqual([]);
+    await elsewhere(() => useGameStore.setState({ city: [at('lamp-post', 5, 5)] }));
     expectShown({});
+    expect(await tap(5, 5)).toEqual(['vibrate tick']);
+    expectShown(selectedAt('lamp-post', '5,5'));
+  });
+
+  it('doesn’t select what stands there after a building is gone', async () => {
+    await open({ bakery: 1, bookshop: 1 }, [at('bakery', 2, 3)]);
+    await tap(2, 3);
+    await elsewhere(() => useGameStore.setState({ city: [at('bookshop', 2, 3)] }));
+    expectShown({});
+    // Not the same building either, when it's put back later.
+    await elsewhere(() => useGameStore.setState({ city: [at('bakery', 2, 3)] }));
+    expectShown({});
+  });
+
+  it('keeps the selection in a refresh, which makes new objects of all buildings', async () => {
+    await open({ bakery: 1 }, [at('bakery', 2, 3)]);
+    await tap(2, 3);
+    await elsewhere(() => useGameStore.setState({ city: [at('bakery', 2, 3)] }));
+    expectShown(selectedAt('bakery', '2,3'));
   });
 });
 
@@ -636,23 +648,22 @@ describe('dragging in the top view', () => {
     expectTown('bakery 2,3', 'lamp-post 9,9');
   });
 
-  // Odd: the selection stays on its lot, so it changes from the bookshop to the bakery.
-  it('selects the dragged building when it swaps with the selected one', async () => {
+  it('keeps the selected building selected when another swaps with it', async () => {
     await openTop({ bakery: 1, bookshop: 1 }, [at('bakery', 2, 3), at('bookshop', 6, 6)]);
     await tap(6, 6);
     await drag([2, 3], [6, 6]);
     expectTown('bakery 6,6', 'bookshop 2,3');
-    expectShown({ ...TOP, ...selectedAt('bakery', '6,6') });
+    expectShown({ ...TOP, ...selectedAt('bookshop', '2,3') });
   });
 
-  // Odd: Move stays on the lot the building left, stuck like in #369.
-  it('gets stuck when the building being moved is dragged', async () => {
+  it('stops moving when the building being moved is dragged', async () => {
     await openTop({ bakery: 1 }, [at('bakery', 2, 3)]);
     await tap(2, 3);
     await press('move-building');
     await drag([2, 3], [5, 5]);
-    expectShown({ ...TOP, ...movingFrom('bakery', '2,3'), card: null, buttons: [] });
-    expect(await tap(8, 8)).toEqual(['vibrate warning']);
+    expectShown({ ...TOP, ...selectedAt('bakery', '5,5') });
+    expect(await tap(8, 8)).toEqual([]);
+    expectShown({ ...TOP, hint: DRAG_HINT });
   });
 });
 
@@ -738,15 +749,14 @@ describe('Undo', () => {
     expectTown('bakery 2,3');
   });
 
-  // Odd: the empty lot stays outlined, and Move gets stuck like in #369, here on one phone.
-  it('leaves the selection behind', async () => {
+  it('leaves nothing selected when it takes that building back', async () => {
     await open({ bakery: 1 });
     await build('bakery', [2, 3], [2, 3], [2, 3]);
     expectShown(selectedAt('bakery', '2,3'));
     await press('move-building');
     await undo();
-    expectShown({ ...movingFrom('bakery', '2,3'), card: null, buttons: [] });
-    expect(await tap(5, 5)).toEqual(['vibrate warning']);
+    expectShown({});
+    expect(await tap(5, 5)).toEqual([]);
   });
 });
 

@@ -7,7 +7,6 @@ import {
   moveItem,
   objectAt,
   placeItems,
-  removeAt,
   spareCards,
   tileAt,
   type Bounds,
@@ -40,10 +39,10 @@ export type Mode =
    * A path's `at` is where its line starts, `end` where it ends.
    */
   | { kind: 'picked'; itemId: ItemId; at?: Lot; end?: Lot }
-  /** The object anchored on this lot. */
-  | { kind: 'selected'; x: number; y: number }
+  /** The object anchored on this lot, while it stands there (see `current`). */
+  | { kind: 'selected'; itemId: ItemId; x: number; y: number }
   /** "Move" was tapped for the object on this lot: the next lot tapped is where it goes (or swaps). */
-  | { kind: 'moving'; x: number; y: number }
+  | { kind: 'moving'; itemId: ItemId; x: number; y: number }
   /** Buying a strip of land: the side chosen so far, and the lawn it was opened on (see `current`). */
   | { kind: 'expanding'; side: CitySide | null; lawn: Bounds };
 
@@ -90,6 +89,8 @@ export type BuildEvent =
   | { type: 'switchView' }
   /** Another city is on screen. */
   | { type: 'city' }
+  /** Something was built, moved or put away, here or on another phone. */
+  | { type: 'townChanged' }
   | { type: 'leave' }
   | { type: 'return' }
   /** "Go to my city" after a pack, with its best building. */
@@ -149,9 +150,13 @@ export function next(state: BuildState, town: GameData, event: BuildEvent): Deci
   return { state: mode === state.mode && view === state.view ? state : { mode, view }, todo };
 }
 
-/** Expand mode is over once its lawn changes: bought here, on another phone, or found out in a refresh. */
-const current = (mode: Mode, town: Pick<Town, 'cities' | 'activeCityId'>): Mode =>
-  mode.kind === 'expanding' && mode.lawn !== boundsOf(town) ? IDLE : mode;
+/** Ends a mode that no longer fits the town: changed here, on another phone, or found out in a refresh. */
+function current(mode: Mode, town: Pick<Town, 'city' | 'cities' | 'activeCityId'>): Mode {
+  if (mode.kind === 'expanding') return mode.lawn === boundsOf(town) ? mode : IDLE;
+  if (mode.kind !== 'selected' && mode.kind !== 'moving') return mode;
+  // By item, not by object: a refresh makes new objects of all of them.
+  return tileAt(town, mode.x, mode.y)?.itemId === mode.itemId ? mode : IDLE;
+}
 
 function viewAfter(view: BuildState['view'], event: BuildEvent): BuildState['view'] {
   // The strips for sale and their taps are drawn in the 3D view.
@@ -179,8 +184,10 @@ function decide(mode: Mode, town: GameData, event: BuildEvent): Step {
       return { mode: withoutExpand(withoutGhost(mode)), todo: [vibrate('medium')] };
     case 'drag': {
       const { from, to } = event;
-      const follows = mode.kind === 'selected' && mode.x === from.x && mode.y === from.y;
-      return moveTo(mode, town, from, to, follows ? { kind: 'selected', ...to } : mode);
+      if (mode.kind !== 'selected' && mode.kind !== 'moving') return moveTo(mode, town, from, to, mode);
+      if (isOn(mode, from)) return moveTo(mode, town, from, to, { ...mode, ...to, kind: 'selected' });
+      // Dropped on the selected or moving object: the two swap.
+      return moveTo(mode, town, from, to, isOn(mode, to) ? { ...mode, ...from } : mode);
     }
     case 'card':
       return { mode: mode.kind === 'picked' && mode.itemId === event.itemId ? IDLE : { kind: 'picked', itemId: event.itemId }, todo: [] };
@@ -191,12 +198,13 @@ function decide(mode: Mode, town: GameData, event: BuildEvent): Step {
     case 'cancelMove':
       return mode.kind === 'moving' ? { mode: { ...mode, kind: 'selected' }, todo: [] } : stay;
     case 'putAway': {
-      if (mode.kind !== 'selected' || !removeAt(town, mode.x, mode.y)) return stay;
+      if (mode.kind !== 'selected') return stay;
       return { mode: IDLE, todo: [{ do: 'putAway', lots: [{ x: mode.x, y: mode.y }] }, vibrate('light'), { do: 'closeUndo' }] };
     }
     case 'undo': {
       const lots = undoLots(town, event.built);
-      return lots.length > 0 ? { mode, todo: [{ do: 'putAway', lots }, vibrate('light')] } : stay;
+      if (lots.length === 0) return stay;
+      return { mode: lots.some((lot) => isOn(mode, lot)) ? IDLE : mode, todo: [{ do: 'putAway', lots }, vibrate('light')] };
     }
     case 'expand':
       return { mode: { kind: 'expanding', side: null, lawn: boundsOf(town) }, todo: [{ do: 'recenter' }, { do: 'prepareExpand' }] };
@@ -208,6 +216,9 @@ function decide(mode: Mode, town: GameData, event: BuildEvent): Step {
       return { mode: withoutExpand(mode), todo: [vibrate('success'), { do: 'playExpand' }, { do: 'recenter' }] };
     case 'city':
       return { mode: IDLE, todo: [{ do: 'closeUndo' }, { do: 'recenter' }] };
+    case 'townChanged':
+      // `current` has already ended what no longer fits.
+      return stay;
     case 'return':
       // Its last free copies may have been recycled meanwhile.
       return mode.kind === 'picked' && available(town, mode.itemId) <= 0 ? { mode: IDLE, todo: [] } : stay;
@@ -216,12 +227,16 @@ function decide(mode: Mode, town: GameData, event: BuildEvent): Step {
   }
 }
 
+/** Is the selected or moving object anchored on `lot`? */
+const isOn = (mode: Mode, lot: Lot): boolean =>
+  (mode.kind === 'selected' || mode.kind === 'moving') && mode.x === lot.x && mode.y === lot.y;
+
 /** The order of these checks matters: each one is there because it wins over those below it. */
 function tapLot(mode: Mode, town: GameData, lot: Lot, at: Point): Step {
   if (mode.kind === 'moving') {
-    if (lot.x === mode.x && lot.y === mode.y) return { mode: { ...mode, kind: 'selected' }, todo: [] };
+    if (isOn(mode, lot)) return { mode: { ...mode, kind: 'selected' }, todo: [] };
     // The tapped lot is where the moving object's anchor (its back corner) goes.
-    return moveTo(mode, town, { x: mode.x, y: mode.y }, lot, { kind: 'selected', ...lot });
+    return moveTo(mode, town, { x: mode.x, y: mode.y }, lot, { ...mode, ...lot, kind: 'selected' });
   }
   const path = mode.kind === 'picked' && kindOf(mode.itemId) === 'path';
   // Before anything standing there: a ghost that doesn't fit may share its lots.
@@ -235,7 +250,7 @@ function tapLot(mode: Mode, town: GameData, lot: Lot, at: Point): Step {
     if (!occupant) return showGhost(town, mode.itemId, { at: lot });
   }
   // Any lot of a building selects the whole building (stored at its anchor).
-  if (occupant) return { mode: { kind: 'selected', x: occupant.x, y: occupant.y }, todo: [vibrate('tick')] };
+  if (occupant) return { mode: { kind: 'selected', itemId: occupant.itemId, x: occupant.x, y: occupant.y }, todo: [vibrate('tick')] };
   if (mode.kind !== 'picked') return { mode: IDLE, todo: [] };
   const ghost = showGhost(town, mode.itemId, { at: lot });
   // Only for the first ghost: after that the player has the camera where they want it.
@@ -333,13 +348,12 @@ export function shown({ mode: last, view }: BuildState, town: Town): Shown {
       card: { itemId, left: available(town, itemId), buttons: spareCards(town, itemId) > 0 ? ['recycle'] : [] },
     };
   }
-  const object = tileAt(town, mode.x, mode.y);
   const moving = mode.kind === 'moving';
   return {
     ...nothing,
     hint: moving ? { about: 'moving' } : null,
     lot: { x: mode.x, y: mode.y },
-    card: object ? { itemId: object.itemId, buttons: moving ? ['cancelMove'] : ['move', 'putAway'] } : null,
+    card: { itemId: mode.itemId, buttons: moving ? ['cancelMove'] : ['move', 'putAway'] },
   };
 }
 
