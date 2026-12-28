@@ -327,7 +327,7 @@ describe('what happens in every mode', () => {
     expectNext(mode, s, { type: 'return' }, mode);
     expectNext(mode, s, { type: 'putDown' }, IDLE);
     expectNext(mode, s, OFF_LAWN, IDLE);
-    expectNext(mode, s, { type: 'city' }, IDLE, 'closeUndo', 'recenter');
+    expectNext(mode, s, { type: 'city' }, IDLE, 'closeUndo');
     expectNext(mode, s, { type: 'card', itemId: 'bookshop' }, picked('bookshop'));
     expectNext(mode, s, { type: 'arrive', itemId: 'bookshop' }, picked('bookshop'));
     expectNext(mode, s, { type: 'arrive', itemId: 'fountain-plaza' }, mode);
@@ -377,7 +377,7 @@ describe('buying land', () => {
     ['Cancel', { type: 'cancelExpand' }, IDLE, []],
     ['a card', { type: 'card', itemId: 'bakery' }, picked('bakery'), []],
     ['a pack’s building', { type: 'arrive', itemId: 'bakery' }, picked('bakery'), []],
-    ['another city', { type: 'city' }, IDLE, ['closeUndo', 'recenter']],
+    ['another city', { type: 'city' }, IDLE, ['closeUndo']],
     ['leaving the tab', { type: 'leave' }, IDLE, []],
     ['the land being bought', { type: 'bought' }, IDLE, ['vibrate success', 'playExpand', 'recenter']],
   ])('ends on %s', (_, event, after, todo) => expectNext(expanding('east'), s, event, after, ...todo));

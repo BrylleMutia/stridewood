@@ -1,5 +1,5 @@
 import { Atlas, Canvas, DashPathEffect, Group, Paint, Path, PathOp, Picture, Skia, rrect, rect, vec, type SkPath } from '@shopify/react-native-skia';
-import React, { forwardRef, memo, useCallback, useEffect, useImperativeHandle, useMemo, useState } from 'react';
+import React, { forwardRef, memo, useCallback, useEffect, useEffectEvent, useImperativeHandle, useInsertionEffect, useMemo, useRef, useState } from 'react';
 import { View, type LayoutChangeEvent } from 'react-native';
 import {
   GestureDetector,
@@ -10,6 +10,7 @@ import {
   useTapGesture,
 } from 'react-native-gesture-handler';
 import {
+  cancelAnimation,
   Easing,
   ReduceMotion,
   interpolate,
@@ -22,13 +23,30 @@ import {
   withTiming,
   type SharedValue,
 } from 'react-native-reanimated';
-import { scheduleOnRN } from 'react-native-worklets';
+import { scheduleOnRN, scheduleOnUI } from 'react-native-worklets';
 
 import { cellsOf, getItem, type Cell } from '../../data/items';
 import { RARITY_COLOR } from '../../data/rarity';
 import type { ItemId } from '../../data/sets/types';
 import { haptic } from '../../lib/haptics';
-import { cityView, FRONT_ROOM, isoToPlan, keyX, keyY, lotKey, TILE, type CityView } from '../../logic/cityGeometry';
+import {
+  cityView,
+  fitLawn,
+  isoToPlan,
+  K,
+  keyX,
+  keyY,
+  lotKey,
+  openingCamera,
+  panForView,
+  TILE,
+  TOP_ZOOM,
+  union,
+  WHOLE_LAWN,
+  type CityView,
+  type Fit,
+  type Size,
+} from '../../logic/cityGeometry';
 import {
   buttonSpot,
   HOLD_MS,
@@ -69,18 +87,6 @@ const CLOSE_ENOUGH = 0.75;
 const CAMERA_SPRING = { stiffness: 220, damping: 24, mass: 0.8 } as const;
 const VIEW_SPRING = { stiffness: 150, damping: 20, mass: 0.9 } as const;
 
-/**
- * Top-down view. The iso projection is the plan squashed to half height, so
- * stretching it back by √3 and turning it −45° (around the lawn centre) lays the
- * lawn flat as an axis-aligned grid, √2·cos30 per plan unit. Turning it makes
- * it narrower, so it also zooms in by TOP_ZOOM (√2 would fill a square iso
- * lawn's full width; a bit less keeps a margin clear of the map controls):
- * plan point (X, Y) lands at centre + K·(X − Xc, Y − Yc), whatever the lawn's
- * centre (Xc, Yc). A long lawn is scaled down further by `topFit` around the
- * same centre (the whole drawing, so hit-testing undoes it in `toLocal`).
- */
-const TOP_ZOOM = 1.3;
-const K = Math.SQRT2 * C * TOP_ZOOM;
 const TOKEN = TILE * K - 0.6;
 
 /** Plan coordinates (iso units) → top-down canvas coordinates (same space as the iso drawing). */
@@ -153,9 +159,12 @@ interface Props {
   onMove: (fx: number, fy: number, tx: number, ty: number) => void;
   /**
    * The city on screen. The lawn's framing eases and a bought strip fades
-   * in only while it stays the same city (a switch shows the new one at once).
+   * in only while it stays the same city (a switch shows the new one at once,
+   * from its own opening camera).
    */
   cityId?: string | null;
+  /** Nothing is `placed` yet, but the server has objects for this city: the camera goes to them when they arrive. */
+  townComing?: boolean;
   /**
    * Expand mode: the sides whose strip of land can be bought, drawn as ghost
    * strips and framed with the lawn. Taps then only pick a strip (`onGhostTap`).
@@ -173,19 +182,15 @@ interface Props {
   insetBottom?: number;
 }
 
-/** The zoom-1 placement of the drawing in the view: drawing point p lands at (ox, oy) + unit · p. */
-interface Fit {
-  unit: number;
-  ox: number;
-  oy: number;
-}
-
 /** The ghost's item, faded as one piece: a group's own opacity would fade each wall and show the ones behind. */
 const SEE_THROUGH = Skia.Paint();
 SEE_THROUGH.setAlphaf(0.6);
 
 /** What the map's own controls cover, off limits for the ghost's buttons: the hint on top, the zoom column on the right. */
 const CONTROLS = { left: 12, top: 56, right: 72 };
+
+/** How far the map is moved from the middle (dp). */
+type Pan = [tx: number, ty: number];
 
 /** The hold ring's radius (dp): wide enough to show around a fingertip. */
 const RING_R = 34;
@@ -322,15 +327,6 @@ function rectOutline(r: Bounds): string {
   const pt = (x: number, y: number) => project(x * TILE, y * TILE, 0).map(fmt).join(' ');
   const [x0, y0, x1, y1] = [r.x, r.y, r.x + r.w, r.y + r.h];
   return `M${pt(x0, y0)} L${pt(x1, y0)} L${pt(x1, y1)} L${pt(x0, y1)} Z`;
-}
-
-/** The smallest rectangle holding all of them. */
-function union(rects: readonly Bounds[]): Bounds {
-  const x = Math.min(...rects.map((r) => r.x));
-  const y = Math.min(...rects.map((r) => r.y));
-  const w = Math.max(...rects.map((r) => r.x + r.w)) - x;
-  const h = Math.max(...rects.map((r) => r.y + r.h)) - y;
-  return { x, y, w, h };
 }
 
 /**
@@ -574,19 +570,20 @@ const Token = memo(function Token({
 });
 
 /**
- * The player's isometric city: its lawn (16×16 or bigger) drawn in one Skia canvas, with
- * camera pan (drag), zoom (pinch or the +/- buttons) and tile taps. The camera
- * lives in shared values and is applied as a Skia transform, so moving around
- * never re-renders React and stays sharp at any zoom.
- *
- * `view="top"` morphs the same drawing into a top-down editing view (one shared
- * value drives the ground transform and the cross-fade to tokens). There, a
- * press-and-hold on an object picks it up: drag it to another lot, drop it on a
- * taken lot to swap the two. A building's ghost can be held and carried in both views.
+ * Goes inside the `<Canvas>` and draws nothing: runs `run` just before Skia gets the new drawing.
+ * A canvas's content commits on its own, some frames after the screen, so an effect of the map
+ * itself would move the camera while the old city is still drawn.
  */
-export const CityMap = memo(
-  forwardRef<CityMapHandle, Props>(function CityMap(
+function BeforeDrawing({ run }: { run: () => void }) {
+  useInsertionEffect(run);
+  return null;
+}
+
+/** `CityMap` once its size is known, so its camera can start where the city opens. */
+const MeasuredMap = memo(
+  forwardRef<CityMapHandle, Props & { size: Size }>(function MeasuredMap(
     {
+      size,
       placed,
       bounds,
       selected,
@@ -599,6 +596,7 @@ export const CityMap = memo(
       onPlaceCarry,
       coverBottom = 0,
       cityId = null,
+      townComing = false,
       ghosts,
       picked = null,
       onGhostTap,
@@ -606,7 +604,6 @@ export const CityMap = memo(
     },
     ref,
   ) {
-    const [size, setSize] = useState({ w: 0, h: 0 });
     const ground = useMemo(() => buildGround(bounds), [bounds]);
     const geo = useMemo(() => cityView(bounds), [bounds]);
 
@@ -638,9 +635,27 @@ export const CityMap = memo(
       geoSV.set(geo);
     }, [geo, geoSV]);
 
-    const tx = useSharedValue(0);
-    const ty = useSharedValue(0);
-    const zoom = useSharedValue(1);
+    /** The top view is for editing the whole town, so a city shown there opens with all of its lawn. */
+    const cameraFor = () => (view === 'iso' ? openingCamera(geo, placed, size) : WHOLE_LAWN);
+    const [first] = useState(cameraFor);
+    const tx = useSharedValue(first.tx);
+    const ty = useSharedValue(first.ty);
+    const zoom = useSharedValue(first.zoom);
+    const opened = useRef({ cityId, townComing });
+    /** Another city: straight to its opening camera, together with its buildings (`BeforeDrawing`). */
+    const openCity = () => {
+      const last = opened.current;
+      const sameCity = last.cityId === cityId;
+      if (sameCity && !(last.townComing && placed.length > 0)) return;
+      opened.current = { cityId, townComing };
+      // The town came in after its lawn: only if the player hasn't moved the camera meanwhile.
+      const moved = tx.get() !== 0 || ty.get() !== 0 || zoom.get() !== 1;
+      if (sameCity && (moved || wantGhosts)) return;
+      const camera = cameraFor();
+      tx.set(camera.tx);
+      ty.set(camera.ty);
+      zoom.set(camera.zoom);
+    };
     const startX = useSharedValue(0);
     const startY = useSharedValue(0);
     const startZoom = useSharedValue(1);
@@ -648,9 +663,45 @@ export const CityMap = memo(
 
     // 0 = isometric, 1 = top-down.
     const top = useSharedValue(view === 'top' ? 1 : 0);
+    const clampPan = (v: number, extent: number) => {
+      'worklet';
+      const limit = extent * 0.5 * zoom.value;
+      return Math.min(limit, Math.max(-limit, v));
+    };
+    /**
+     * Where the pan is gliding by itself, and for a turning view where it came from. Null once
+     * it's there, or when something else moves the camera.
+     */
+    const gliding = useSharedValue<{ to: Pan; from: Pan | null } | null>(null);
+    const glide = useCallback(
+      (to: Pan, from: Pan | null, spring: typeof CAMERA_SPRING | typeof VIEW_SPRING) => {
+        'worklet';
+        // The end of a spring on `tx` clears `gliding`, so end the last one first.
+        cancelAnimation(tx);
+        gliding.set({ to, from });
+        ty.set(withSpring(to[1], spring));
+        tx.set(withSpring(to[0], spring, () => gliding.set(null)));
+      },
+      [tx, ty, gliding],
+    );
+    /** Turns the lawn, around the spot in the middle of the screen. */
+    const turn = (to: 'iso' | 'top') => {
+      'worklet';
+      top.set(withSpring(to === 'top' ? 1 : 0, VIEW_SPRING));
+      // Still gliding: Expand recenters just before it turns the view, so go from where that ends.
+      // Tapping the view button twice goes back to where the first turn started.
+      const last = gliding.value;
+      const pan: Pan = last?.to ?? [tx.value, ty.value];
+      const [x, y] = last?.from ?? panForView(geo, pan[0], pan[1], to);
+      glide([clampPan(x, size.w), clampPan(y, size.h)], pan, VIEW_SPRING);
+    };
+    const turnNow = useEffectEvent((to: 'iso' | 'top') => scheduleOnUI(turn, to));
+    const shownView = useRef(view);
     useEffect(() => {
-      top.set(withSpring(view === 'top' ? 1 : 0, VIEW_SPRING));
-    }, [view, top]);
+      if (shownView.current === view) return;
+      shownView.current = view;
+      turnNow(view);
+    }, [view]);
 
     // Drag-to-move (top view): the lifted object's anchor lot (`lotKey`), which of its lots
     // the finger holds (offset from the anchor), where the finger is, and where
@@ -702,16 +753,10 @@ export const CityMap = memo(
 
     // Fit the whole lawn (plus room for tall buildings) into the view, centred
     // above any card covering the bottom.
-    const fit = useMemo((): Fit => {
-      const g = frameGeo;
-      const h = Math.max(1, size.h - (strips.length > 0 ? insetBottom : 0));
-      const unit = size.w > 0 ? Math.min((size.w * 0.94) / g.worldW, (h * 0.86) / g.worldH) : 1;
-      return {
-        unit,
-        ox: size.w / 2 - g.cx * unit,
-        oy: (h - (g.lawnH + FRONT_ROOM) * unit) / 2 + 4 * unit - g.top * unit,
-      };
-    }, [size, frameGeo, strips, insetBottom]);
+    const fit = useMemo(
+      () => fitLawn(frameGeo, { w: size.w, h: Math.max(1, size.h - (strips.length > 0 ? insetBottom : 0)) }),
+      [size, frameGeo, strips, insetBottom],
+    );
 
     // Within one city, a new frame (expand mode on or off, a bought strip)
     // eases over from the old one, and a strip that was just bought fades in
@@ -721,7 +766,7 @@ export const CityMap = memo(
     const [fitAnim, setFitAnim] = useState<{ id: number; from: Fit } | null>(null);
     const [growth, setGrowth] = useState<{ from: Bounds; to: Bounds; side: CitySide } | null>(null);
     if (seen.cityId !== cityId || seen.bounds !== bounds || seen.fit !== fit) {
-      const animate = seen.cityId === cityId && seen.size === size && size.w > 0 && !REDUCE_MOTION;
+      const animate = seen.cityId === cityId && seen.size === size && !REDUCE_MOTION;
       if (!animate) {
         setFitAnim(null);
         setGrowth(null);
@@ -815,8 +860,7 @@ export const CityMap = memo(
           zoom.set(withSpring(Math.min(geo.maxZoom, Math.max(MIN_ZOOM, zoom.value * f)), CAMERA_SPRING));
         },
         recenter: () => {
-          tx.set(withSpring(0, CAMERA_SPRING));
-          ty.set(withSpring(0, CAMERA_SPRING));
+          scheduleOnUI(glide, [0, 0], null, CAMERA_SPRING);
           zoom.set(withSpring(1, CAMERA_SPRING));
         },
         zoomToBuild: (at) => {
@@ -827,14 +871,8 @@ export const CityMap = memo(
           zoom.set(withSpring(to, CAMERA_SPRING));
         },
       }),
-      [tx, ty, zoom, geo, size],
+      [tx, ty, zoom, geo, size, glide],
     );
-
-    const clampPan = (v: number, extent: number) => {
-      'worklet';
-      const limit = extent * 0.5 * zoom.value;
-      return Math.min(limit, Math.max(-limit, v));
-    };
 
     /** Screen point → drawing coordinates: undo the camera, then the fit, then the top view's extra scale. */
     const toLocal = (x: number, y: number): [number, number] => {
@@ -1315,159 +1353,152 @@ export const CityMap = memo(
     return (
       <View className="flex-1">
         <GestureDetector gesture={gesture}>
-          <View
-            testID="city-map"
-            className="flex-1"
-            onLayout={(e: LayoutChangeEvent) =>
-              setSize({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })
-            }
-          >
-            {size.w > 0 && (
-              <Canvas style={{ width: size.w, height: size.h }}>
-                <Group transform={camera}>
-                  <Group transform={fitAnim ? fitMoving : fitStatic}>
-                    <Group transform={fitTop}>
-                      <Group opacity={isoLayer}>
-                        {forest.floor.map((f) => (
-                          <Path key={f.color} path={f.path} color={f.color} />
+          <View testID="city-map" className="flex-1">
+            <Canvas style={{ width: size.w, height: size.h }}>
+              <BeforeDrawing run={openCity} />
+              <Group transform={camera}>
+                <Group transform={fitAnim ? fitMoving : fitStatic}>
+                  <Group transform={fitTop}>
+                    <Group opacity={isoLayer}>
+                      {forest.floor.map((f) => (
+                        <Path key={f.color} path={f.path} color={f.color} />
+                      ))}
+                      <Path path={forest.clearing} color={CLEARING} />
+                      <Atlas image={forest.sheet} sprites={forest.sprites} transforms={forest.transforms} />
+                    </Group>
+                    <Group transform={groundMorph}>
+                      {growthLayers?.behind &&
+                        growthLayers.rows.map((r) => (
+                          <RisingRow key={r.index} ground={r.ground} index={r.index} onDone={r.index === growthLayers.last ? endGrowth : undefined} />
                         ))}
-                        <Path path={forest.clearing} color={CLEARING} />
-                        <Atlas image={forest.sheet} sprites={forest.sprites} transforms={forest.transforms} />
-                      </Group>
-                      <Group transform={groundMorph}>
-                        {growthLayers?.behind &&
-                          growthLayers.rows.map((r) => (
-                            <RisingRow key={r.index} ground={r.ground} index={r.index} onDone={r.index === growthLayers.last ? endGrowth : undefined} />
-                          ))}
-                        <Path path={(growthLayers?.old ?? ground).a} color={GRASS_A} />
-                        <Path path={(growthLayers?.old ?? ground).b} color={GRASS_B} />
-                        {growthLayers &&
-                          !growthLayers.behind &&
-                          growthLayers.rows.map((r) => (
-                            <RisingRow key={r.index} ground={r.ground} index={r.index} onDone={r.index === growthLayers.last ? endGrowth : undefined} />
-                          ))}
-                        {ghostPaths.map((g) => {
-                          const on = g.side === picked;
-                          return (
-                            <Group key={g.side}>
-                              <Path path={g.fill} color={on ? colors.primary.DEFAULT : colors.mint.deep} opacity={on ? ghostPulse : 0.6} />
-                              <Path path={g.edge} style="stroke" strokeWidth={on ? 0.45 : 0.3} strokeJoin="round" color={on ? colors.primary.dark : colors.primary.DEFAULT}>
-                                {!on && <DashPathEffect intervals={[1.2, 0.9]} />}
-                              </Path>
-                            </Group>
-                          );
-                        })}
-                        {paths.map((p) => (
-                          <Building key={`${p.x}-${p.y}-${p.itemId}`} shapes={p.shapes} x={p.x} y={p.y} rect={UNIT_RECT} dragFrom={dragFrom} />
+                      <Path path={(growthLayers?.old ?? ground).a} color={GRASS_A} />
+                      <Path path={(growthLayers?.old ?? ground).b} color={GRASS_B} />
+                      {growthLayers &&
+                        !growthLayers.behind &&
+                        growthLayers.rows.map((r) => (
+                          <RisingRow key={r.index} ground={r.ground} index={r.index} onDone={r.index === growthLayers.last ? endGrowth : undefined} />
                         ))}
-                        {selPath && selOutline && (
-                          <>
-                            <Path path={selPath} color="#FFFFFF" opacity={pulse} />
-                            <Path path={selOutline} style="stroke" strokeWidth={0.35} strokeCap="round" color="#FF8A3C" />
-                          </>
-                        )}
-                      </Group>
-
-                      <Group opacity={isoLayer}>
-                        {objects.map((p) => (
-                          <Building
-                            key={`${p.x}-${p.y}-${p.itemId}-${p.piece}`}
-                            shapes={p.shapes}
-                            x={p.x}
-                            y={p.y}
-                            rect={p.rect}
-                            dragFrom={dragFrom}
-                          />
-                        ))}
-                      </Group>
-
-                      <Group opacity={tokenLayer}>
-                        {tokens.map((p) => (
-                          <Token key={`t${p.x}-${p.y}-${p.itemId}`} itemId={p.itemId} x={p.x} y={p.y} geo={geo} dragFrom={dragFrom} />
-                        ))}
-                      </Group>
-
-                      {/* Above the buildings, so one in front (or the neighbour it hits) can't hide it. */}
-                      {placingPaths.length > 0 && (
-                        <Group transform={groundMorph}>
-                          {placingPaths.map((g) => (
-                            <Path key={g.color} path={g.fill} color={g.color} opacity={pulse} />
-                          ))}
-                          {placingTiles && (
-                            <Group layer={SEE_THROUGH}>
-                              {placingTiles.map((t) => (
-                                <Group key={`${t.x}-${t.y}`} transform={lotOffset(t.x, t.y)}>
-                                  {t.shapes.map((s, i) => (
-                                    <Path key={i} path={s.d} color={s.color} />
-                                  ))}
-                                </Group>
-                              ))}
-                            </Group>
-                          )}
-                          {placingPaths.map((g) => (
-                            <Group key={g.color}>
-                              {/* The white edge keeps the green readable on grass. */}
-                              <Path path={g.edge} style="stroke" strokeWidth={1} strokeCap="round" color="#FFFFFF" />
-                              <Path path={g.edge} style="stroke" strokeWidth={0.45} strokeCap="round" color={g.color} />
-                            </Group>
-                          ))}
-                        </Group>
-                      )}
-
-                      {placing && ghostBody && (
-                        <>
-                          <Group transform={groundMorph}>
-                            <GhostBlock
-                              itemId={placing.itemId}
-                              x={ghostBody.x}
-                              y={ghostBody.y}
-                              fits={placing.missing.length === 0}
-                              pulse={pulse}
-                              carry={carry}
-                            />
+                      {ghostPaths.map((g) => {
+                        const on = g.side === picked;
+                        return (
+                          <Group key={g.side}>
+                            <Path path={g.fill} color={on ? colors.primary.DEFAULT : colors.mint.deep} opacity={on ? ghostPulse : 0.6} />
+                            <Path path={g.edge} style="stroke" strokeWidth={on ? 0.45 : 0.3} strokeJoin="round" color={on ? colors.primary.dark : colors.primary.DEFAULT}>
+                              {!on && <DashPathEffect intervals={[1.2, 0.9]} />}
+                            </Path>
                           </Group>
-                          <Preview
-                            key={placing.itemId}
-                            itemId={placing.itemId}
-                            x={ghostBody.x}
-                            y={ghostBody.y}
-                            geo={geo}
-                            isoLayer={isoLayer}
-                            tokenLayer={tokenLayer}
-                            carry={carry}
-                          />
-                        </>
-                      )}
-
-                      {dragItem && (
+                        );
+                      })}
+                      {paths.map((p) => (
+                        <Building key={`${p.x}-${p.y}-${p.itemId}`} shapes={p.shapes} x={p.x} y={p.y} rect={UNIT_RECT} dragFrom={dragFrom} />
+                      ))}
+                      {selPath && selOutline && (
                         <>
-                          {hoverCells && (
-                            <Group transform={hoverTransform} opacity={hoverOpacity}>
-                              <Path path={hoverCells} style="stroke" strokeWidth={0.45} color={hoverColor} />
-                            </Group>
-                          )}
-                          <Group transform={liftTransform}>
-                            <TokenFace itemId={dragItem} />
-                          </Group>
+                          <Path path={selPath} color="#FFFFFF" opacity={pulse} />
+                          <Path path={selOutline} style="stroke" strokeWidth={0.35} strokeCap="round" color="#FF8A3C" />
                         </>
                       )}
                     </Group>
+
+                    <Group opacity={isoLayer}>
+                      {objects.map((p) => (
+                        <Building
+                          key={`${p.x}-${p.y}-${p.itemId}-${p.piece}`}
+                          shapes={p.shapes}
+                          x={p.x}
+                          y={p.y}
+                          rect={p.rect}
+                          dragFrom={dragFrom}
+                        />
+                      ))}
+                    </Group>
+
+                    <Group opacity={tokenLayer}>
+                      {tokens.map((p) => (
+                        <Token key={`t${p.x}-${p.y}-${p.itemId}`} itemId={p.itemId} x={p.x} y={p.y} geo={geo} dragFrom={dragFrom} />
+                      ))}
+                    </Group>
+
+                    {/* Above the buildings, so one in front (or the neighbour it hits) can't hide it. */}
+                    {placingPaths.length > 0 && (
+                      <Group transform={groundMorph}>
+                        {placingPaths.map((g) => (
+                          <Path key={g.color} path={g.fill} color={g.color} opacity={pulse} />
+                        ))}
+                        {placingTiles && (
+                          <Group layer={SEE_THROUGH}>
+                            {placingTiles.map((t) => (
+                              <Group key={`${t.x}-${t.y}`} transform={lotOffset(t.x, t.y)}>
+                                {t.shapes.map((s, i) => (
+                                  <Path key={i} path={s.d} color={s.color} />
+                                ))}
+                              </Group>
+                            ))}
+                          </Group>
+                        )}
+                        {placingPaths.map((g) => (
+                          <Group key={g.color}>
+                            {/* The white edge keeps the green readable on grass. */}
+                            <Path path={g.edge} style="stroke" strokeWidth={1} strokeCap="round" color="#FFFFFF" />
+                            <Path path={g.edge} style="stroke" strokeWidth={0.45} strokeCap="round" color={g.color} />
+                          </Group>
+                        ))}
+                      </Group>
+                    )}
+
+                    {placing && ghostBody && (
+                      <>
+                        <Group transform={groundMorph}>
+                          <GhostBlock
+                            itemId={placing.itemId}
+                            x={ghostBody.x}
+                            y={ghostBody.y}
+                            fits={placing.missing.length === 0}
+                            pulse={pulse}
+                            carry={carry}
+                          />
+                        </Group>
+                        <Preview
+                          key={placing.itemId}
+                          itemId={placing.itemId}
+                          x={ghostBody.x}
+                          y={ghostBody.y}
+                          geo={geo}
+                          isoLayer={isoLayer}
+                          tokenLayer={tokenLayer}
+                          carry={carry}
+                        />
+                      </>
+                    )}
+
+                    {dragItem && (
+                      <>
+                        {hoverCells && (
+                          <Group transform={hoverTransform} opacity={hoverOpacity}>
+                            <Path path={hoverCells} style="stroke" strokeWidth={0.45} color={hoverColor} />
+                          </Group>
+                        )}
+                        <Group transform={liftTransform}>
+                          <TokenFace itemId={dragItem} />
+                        </Group>
+                      </>
+                    )}
                   </Group>
                 </Group>
-                {/* On the screen, not the map: the same size at any zoom, around the finger. */}
-                {ghostBody && (
-                  <Group transform={ringTransform} opacity={ringOpacity}>
-                    <Path path={RING} style="stroke" strokeWidth={9} color={colors.card} />
-                    <Path path={RING} style="stroke" strokeWidth={5} color={colors.primary.soft} />
-                    <Path path={RING} style="stroke" strokeWidth={5} strokeCap="round" color={colors.primary.DEFAULT} start={0} end={ring} />
-                  </Group>
-                )}
-              </Canvas>
-            )}
+              </Group>
+              {/* On the screen, not the map: the same size at any zoom, around the finger. */}
+              {ghostBody && (
+                <Group transform={ringTransform} opacity={ringOpacity}>
+                  <Path path={RING} style="stroke" strokeWidth={9} color={colors.card} />
+                  <Path path={RING} style="stroke" strokeWidth={5} color={colors.primary.soft} />
+                  <Path path={RING} style="stroke" strokeWidth={5} strokeCap="round" color={colors.primary.DEFAULT} start={0} end={ring} />
+                </Group>
+              )}
+            </Canvas>
           </View>
         </GestureDetector>
         {/* Outside the detector: a press on a button must not tap the map as well. */}
-        {placing && ghostEdges && size.w > 0 && onPlaceRemove && onPlaceConfirm && (
+        {placing && ghostEdges && onPlaceRemove && onPlaceConfirm && (
           <PlaceButtons
             spot={placeSpot}
             visible={buttonsShown}
@@ -1477,6 +1508,31 @@ export const CityMap = memo(
             onConfirm={onPlaceConfirm}
           />
         )}
+      </View>
+    );
+  }),
+);
+
+/**
+ * The player's isometric city: its lawn (16×16 or bigger) drawn in one Skia canvas, with
+ * camera pan (drag), zoom (pinch or the +/- buttons) and tile taps. The camera
+ * lives in shared values and is applied as a Skia transform, so moving around
+ * never re-renders React and stays sharp at any zoom.
+ *
+ * `view="top"` morphs the same drawing into a top-down editing view (one shared
+ * value drives the ground transform and the cross-fade to tokens). There, a
+ * press-and-hold on an object picks it up: drag it to another lot, drop it on a
+ * taken lot to swap the two. A building's ghost can be held and carried in both views.
+ */
+export const CityMap = memo(
+  forwardRef<CityMapHandle, Props>(function CityMap(props, ref) {
+    const [size, setSize] = useState<Size | null>(null);
+    return (
+      <View
+        className="flex-1"
+        onLayout={(e: LayoutChangeEvent) => setSize({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}
+      >
+        {size && size.w > 0 && size.h > 0 && <MeasuredMap ref={ref} {...props} size={size} />}
       </View>
     );
   }),

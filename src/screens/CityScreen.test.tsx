@@ -763,14 +763,13 @@ describe('Undo', () => {
 });
 
 describe('switching city and leaving the tab', () => {
-  it('drops the selection, closes Undo and shows the whole lawn in another city', async () => {
+  it('drops the selection and closes Undo in another city', async () => {
     await open({ bakery: 1 });
     await pick('bakery');
     await tap(2, 3);
     expect(await elsewhere(() => game().switchCity('two'))).toEqual([
       'town changed',
       'close city-built',
-      'camera recenter',
       // The server's copy of the new city.
       'town changed',
     ]);
