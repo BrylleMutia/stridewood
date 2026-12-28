@@ -2,6 +2,7 @@
 // (jest.mock calls are hoisted above these imports.)
 
 import * as api from './backend';
+import { toCache, type CachedData } from './cache';
 import { dayKey, initialData } from './gameLogic';
 import type { ServerState } from './serverState';
 import { askPermission, permissionStatus, pushSupported, pushToken, stopTokenUpdates } from '../lib/notify';
@@ -1095,6 +1096,114 @@ describe('sign out', () => {
   });
 });
 
+// Clearing is written by hand for every saved value outside `initialData()`, so a forgotten one
+// would show an old player's data to the next (#405).
+describe('what is left of an old player’s saved values', () => {
+  const store = () => useGameStore.getState();
+  const CITY = '11111111-1111-4111-8111-111111111111';
+  const OTHER_CITY = '22222222-2222-4222-8222-222222222222';
+  const DAY = '2026-11-30';
+
+  // A new saved value goes in one of these two, with a value a new player doesn't have.
+  /** Belongs to the player: gone once someone else plays on this phone. */
+  const ACCOUNT = {
+    dateKey: DAY,
+    stepsToday: 700,
+    history: { '2026-11-29': 5000 },
+    historyGoals: { '2026-11-29': 4000 },
+    lifetimeSteps: 9000,
+    streakInfo: { days: 5, lastDay: DAY, rewards: [{ days: 5, day: DAY, wood: 50 }] },
+    streakSeen: [`${DAY}:5`],
+    streakShownDay: DAY,
+    balance: 4200,
+    goal: 12000,
+    displayName: 'Bry',
+    avatarId: 'curly',
+    collection: { bakery: { count: 2, foil: 1 } },
+    city: [{ itemId: 'bakery', x: 1, y: 1 }],
+    cities: [{ id: CITY, name: 'Old town', position: 0, lots: 2, bounds: { x: 0, y: 0, w: 16, h: 21 }, expansions: 1 }],
+    activeCityId: CITY,
+    placedElsewhere: { bakery: 1 },
+    cityTiles: { [OTHER_CITY]: [{ itemId: 'bakery', x: 2, y: 2 }] },
+    packsOpened: 3,
+    pity: { 'neon-harbor': { sinceLegendary: 9, sinceEpic: 1 } },
+    pendingCity: [{ cityId: CITY, op: 'place', itemId: 'lamp-post', x: 5, y: 5 }],
+    profilePending: true,
+    haul: { steps: 700, wood: 70 },
+    notifications: [WELCOME],
+    notificationsReadPending: [WELCOME.id],
+    goalCelebratedDay: DAY,
+    packReadyNotified: true,
+    pushSent: { token: 'ExponentPushToken[old]', news: false },
+    allTimeStats: {
+      daysWalked: 40,
+      bestDay: { day: DAY, steps: 15000 },
+      longestStreak: 12,
+      months: [{ month: '2026-11', steps: 90000 }],
+      pulls: { common: 9, uncommon: 4, rare: 1, epic: 1, legendary: 0 },
+      foils: 2,
+      packsBySet: { 'neon-harbor': 3 },
+      woodSpentOnPacks: 1500,
+    },
+    accountId: 'user-1',
+  } satisfies Partial<CachedData>;
+  /** Belongs to the phone: stays, whoever plays. */
+  const PHONE = {
+    hapticsOn: false,
+    soundOn: false,
+    forceLegendary: true,
+    forceFoil: true,
+    notify: { ...DEFAULT_NOTIFY, enabled: true, walk: false },
+    notifyAsked: true,
+    pushNews: false,
+    onboarded: true,
+    cityHintSeen: true,
+  } satisfies Partial<CachedData>;
+
+  const OLD = { ...ACCOUNT, ...PHONE };
+  const fresh = (): CachedData => ({ ...toCache(useGameStore.getInitialState()), ...initialData() });
+  const pick = (from: CachedData, keys: (keyof CachedData)[]) => Object.fromEntries(keys.map((k) => [k, from[k]]));
+
+  beforeEach(() => {
+    useGameStore.setState({ ...OLD, cloud: 'online', accountEmail: null });
+    // Nothing is downloaded afterwards: the server's answer would hide a value that wasn't cleared.
+    mocked.ensureSession.mockRejectedValue(offline());
+    mocked.fetchState.mockRejectedValue(offline());
+  });
+  afterEach(() => {
+    store().pauseLive();
+    useGameStore.setState({ ...fresh(), accountEmail: null });
+  });
+
+  it('knows every saved value, and gives each one something to clear', () => {
+    expect(Object.keys(OLD).sort()).toEqual(Object.keys(toCache(store())).sort());
+    const same = Object.entries(fresh()).filter(([k, v]) => JSON.stringify(v) === JSON.stringify(OLD[k as keyof CachedData]));
+    expect(same).toEqual([]);
+  });
+
+  it('signing in leaves only the phone’s', async () => {
+    mocked.verifySignInCode.mockResolvedValue(SIGNED_IN);
+    await store().signIn('bry@example.com', '123456');
+    expect(toCache(store())).toEqual({ ...fresh(), ...PHONE });
+  });
+
+  it('signing out leaves only the phone’s, and starts with the intro and the City hint again', async () => {
+    // Signing out is refused while something is unsent, so nothing is.
+    const sent = { pendingCity: [], profilePending: false, notificationsReadPending: [] };
+    useGameStore.setState({ ...sent, accountEmail: 'bry@example.com' });
+    await expect(store().signOut()).resolves.toBe('ok');
+    await flush();
+    expect(toCache(store())).toEqual({ ...fresh(), ...PHONE, onboarded: false, cityHintSeen: false });
+  });
+
+  it('a reset also keeps who the player is and what the server keeps', async () => {
+    mocked.resetProgress.mockResolvedValue(undefined as never);
+    await expect(store().reset()).resolves.toBe('done');
+    const kept = pick(OLD, ['displayName', 'avatarId', 'notifications', 'pushSent', 'accountId']);
+    expect(toCache(store())).toEqual({ ...fresh(), ...PHONE, ...kept });
+  });
+});
+
 describe('delete account', () => {
   const backendError = (reason: string) => new (api.BackendError as unknown as new (r: string) => Error)(reason);
   const kept = { onboarded: true, displayName: 'Bry', stepsToday: 700, packsOpened: 3 };
@@ -1602,6 +1711,18 @@ describe('reward popups', () => {
     expect(store()).toMatchObject({ popup, streakSeen: ['2026-12-01:5'] });
     store().closePopup(popup);
     expect(store()).toMatchObject({ popup: null, streakSeen: ['2026-12-01:5'] });
+  });
+
+  it('opens the account’s goal card after signing in, also when the guest had one today (#405)', async () => {
+    const today = dayKey();
+    useGameStore.setState({ cloud: 'online', goalCelebratedDay: today, streakShownDay: today });
+    mocked.verifySignInCode.mockResolvedValue(SIGNED_IN);
+    await store().signIn('bry@example.com', '123456');
+    expect(open()).toBeNull();
+
+    store().raiseStepsToday(store().goal);
+    expect(open()).toEqual({ kind: 'goal', day: today, steps: store().goal });
+    store().pauseLive();
   });
 
   it('never saves an open popup on the phone', () => {
