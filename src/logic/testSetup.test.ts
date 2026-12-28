@@ -1,7 +1,7 @@
 import { PLAYABLE_SETS } from '../data/sets';
 import type { ItemId } from '../data/sets/types';
 import * as G from '../state/gameLogic';
-import { streakCard } from './streakRewards';
+import { rewardUp, skipPopups, woodDueOnOpen, type PopupState } from './rewardPopups';
 import { parseRecipe, runSetup, type Recipe, type SetupStore } from './testSetup';
 
 const EMPTY: Recipe = { fresh: false, packs: [], built: false, spares: false, wood: 0 };
@@ -71,10 +71,9 @@ function fakeStore(
   const calls: string[] = [];
   const packs = opts.packs ?? [['lamp-post', 'cobblestone-street']];
   let credited = 0;
-  let haul = 0;
   let bought = 0;
   let packShown = false;
-  const popups = { wood: false, seen: false };
+  const popups = { seen: false };
   const cap = opts.stepCap ?? 60_000;
   const set = (patch: object) => {
     state = { ...state, ...patch };
@@ -83,13 +82,15 @@ function fakeStore(
     const now = Math.min(cap, state.stepsToday);
     const steps = Math.max(0, now - credited);
     credited = Math.max(credited, now);
-    haul += steps;
-    set({ balance: state.balance + Math.floor(steps / 10) });
+    set({ balance: state.balance + Math.floor(steps / 10), haul: G.addToHaul(state.haul, steps, Math.floor(steps / 10)) });
   };
   let unsynced = false;
-  let state: ReturnType<SetupStore['getState']> & G.GameData = {
+  let state: ReturnType<SetupStore['getState']> & PopupState & G.GameData = {
     ...G.initialData('2026-12-24'),
     goalCelebratedDay: null,
+    haul: G.EMPTY_HAUL,
+    woodDue: false,
+    popup: null,
     cloud: 'online',
     accountEmail: null,
     accountId: 'guest-1',
@@ -99,9 +100,8 @@ function fakeStore(
       if (opts.offline) return set({ cloud: 'offline' });
       if (unsynced) sync();
       unsynced = false;
-      if (haul >= G.HAUL_MIN_STEPS) popups.wood = true;
       if (opts.rejectBuild) set({ city: [] });
-      set({ cloud: 'online' });
+      set({ cloud: 'online', woodDue: woodDueOnOpen({ ...state, onboarded: true }) });
     },
     reset: async () => {
       calls.push('reset');
@@ -135,12 +135,7 @@ function fakeStore(
       if (next) set(next);
       return !!next;
     },
-    dismissHaul: () => {
-      haul = 0;
-      popups.wood = false;
-    },
-    markGoalCelebrated: () => set({ goalCelebratedDay: state.dateKey }),
-    markStreakShown: (card) => set({ streakSeen: [...state.streakSeen, ...card.keys], streakShownDay: card.day }),
+    skipPopups: () => set(skipPopups(state)),
     ...start,
   };
   const store: SetupStore = {
@@ -151,7 +146,7 @@ function fakeStore(
     // The step sync answers while the setup waits.
     wait: async () => {
       // Still due when the app gets to render: the player would have seen a popup.
-      if (popups.wood || G.goalCelebrationDue(state, state.goalCelebratedDay) || streakCard(state)) popups.seen = true;
+      if (rewardUp(state)) popups.seen = true;
       if (unsynced && !opts.offline) sync();
       unsynced = false;
     },
@@ -186,10 +181,10 @@ describe('runSetup', () => {
 
   it('refuses an email account before changing anything', async () => {
     const f = fakeStore({ accountEmail: 'player@example.com' });
-    const dismissHaul = jest.spyOn(f.state(), 'dismissHaul');
+    const skip = jest.spyOn(f.state(), 'skipPopups');
     expect(await runSetup(recipe({ fresh: true, wood: 500 }), f.store)).toMatch(/only a guest/);
     expect(changes(f.calls)).toEqual([]);
-    expect(dismissHaul).not.toHaveBeenCalled();
+    expect(skip).not.toHaveBeenCalled();
   });
 
   it('says when it is offline', async () => {
@@ -218,8 +213,9 @@ describe('runSetup', () => {
     const f = fakeStore();
     expect(await runSetup(recipe({ packs: ['cozy-downtown'], wood: 1100 }), f.store)).toBeNull();
     expect(f.state().stepsToday).toBeGreaterThan(f.state().goal);
-    expect(G.goalCelebrationDue(f.state(), f.state().goalCelebratedDay)).toBe(false);
-    expect(f.popups).toEqual({ wood: false, seen: false });
+    expect(rewardUp(f.state())).toBe(false);
+    expect(f.state().haul).toEqual(G.EMPTY_HAUL);
+    expect(f.popups).toEqual({ seen: false });
     expect(f.packShown()).toBe(false);
   });
 

@@ -52,7 +52,7 @@
     @{ Glob = 'src/app/(tabs)/index.tsx'; Tags = 'home' }
     @{ Glob = 'src/components/{home,wood,mascot}/**'; Tags = 'home' }
     @{ Glob = 'src/state/{useStepTracker,stepResync}.ts'; Tags = 'home' }
-    @{ Glob = 'src/logic/{dailySteps,estimates,pullRefresh,ringLap,stepsGrove,streakRewards}.ts'; Tags = 'home' }
+    @{ Glob = 'src/logic/{dailySteps,estimates,pullRefresh,rewardPopups,ringLap,stepsGrove,streakRewards}.ts'; Tags = 'home' }
     @{ Glob = 'src/lib/healthSteps.ts'; Tags = 'home' }
     # The streak card's "Share my day", and its picture on the UI components page.
     @{ Glob = 'src/{components/share/**,logic/dayPicture.ts,lib/shareImage.ts}'; Tags = 'home,components' }

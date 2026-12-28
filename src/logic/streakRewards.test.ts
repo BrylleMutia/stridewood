@@ -2,11 +2,9 @@ import { initialData } from '../state/gameLogic';
 import {
   adoptStreak,
   makeStreakCard,
-  rewardUp,
   shownWood,
   stopWood,
   streakCard,
-  streakCardDue,
   type StreakReward,
   toStreakInfo,
   trailA11yLabel,
@@ -71,8 +69,6 @@ describe('streakCard', () => {
     stepsToday: 6000,
     goalCelebratedDay: TODAY as string | null,
     streakInfo: { days, lastDay: TODAY as string, rewards: [] as StreakReward[] },
-    showHaul: false,
-    cloud: 'online',
     ...patch,
   });
 
@@ -80,22 +76,7 @@ describe('streakCard', () => {
     expect(streakCard(state(6))).toMatchObject({ days: 6, walked: true, keys: [] });
     expect(streakCard(state(6, { streakShownDay: TODAY }))).toBeNull();
     expect(streakCard(state(6, { stepsToday: 100 }))).toBeNull();
-    expect(streakCardDue(state(6))).toBe(true);
-    expect(streakCardDue(state(6, { goalCelebratedDay: null }))).toBe(false);
-  });
-
-  it('waits for the Wood popup, and for a connect that may still open it', () => {
-    expect(streakCardDue(state(6, { showHaul: true }))).toBe(false);
-    expect(streakCardDue(state(6, { cloud: 'connecting' }))).toBe(false);
-    expect(streakCardDue(state(6, { cloud: 'offline' }))).toBe(true);
-  });
-
-  it('knows when any of the three popups is up', () => {
-    const closed = { streakShownDay: TODAY };
-    expect(rewardUp(state(6, closed))).toBe(false);
-    expect(rewardUp(state(6, { ...closed, showHaul: true }))).toBe(true);
-    expect(rewardUp(state(6, { ...closed, goalCelebratedDay: null }))).toBe(true);
-    expect(rewardUp(state(6))).toBe(true);
+    expect(streakCard(state(6, { goalCelebratedDay: null }))).toBeNull();
   });
 
   it('waits on a reward day until the server has paid', () => {

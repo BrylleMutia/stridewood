@@ -1,4 +1,4 @@
-import { dayKey, goalCelebrationDue, streak, type GameData } from '../state/gameLogic';
+import { dayKey, streak, type GameData } from '../state/gameLogic';
 
 /**
  * Streak rewards: every 5 days in a row that reach the daily goal pay Wood. The server
@@ -147,14 +147,14 @@ const unseenRewards = (s: Pick<GameData, 'streakInfo' | 'streakSeen'>) =>
 export const shownWood = (s: Pick<GameData, 'balance' | 'streakInfo' | 'streakSeen'>) =>
   Math.max(0, s.balance - unseenRewards(s).reduce((sum, r) => sum + r.wood, 0));
 
-type CardState = Parameters<typeof streak>[0] &
+export type StreakState = Parameters<typeof streak>[0] &
   Pick<GameData, 'streakInfo' | 'streakSeen' | 'streakShownDay'> & { goalCelebratedDay: string | null };
 
 /**
  * The card that is due, or null: once a day after the goal card, and whenever a reward
  * was paid that this phone hasn't shown (walked with the app closed, or offline).
  */
-export function streakCard(s: CardState): StreakCard | null {
+export function streakCard(s: StreakState): StreakCard | null {
   const day = s.dateKey;
   const unseen = unseenRewards(s).sort((a, b) => a.day.localeCompare(b.day) || a.days - b.days);
   const walked = s.goal > 0 && s.stepsToday >= s.goal;
@@ -170,16 +170,6 @@ export function streakCard(s: CardState): StreakCard | null {
   const first = dayKey(new Date(y, m - 1, d - days + (walked ? 1 : 0)));
   return makeStreakCard({ day, days, walked, rewards: unseen, over: !!last && (days === 0 || last.day < first) });
 }
-
-/** Whether the card may open now: never over the Wood popup or the goal card, or while they may still come. */
-export function streakCardDue(s: CardState & { showHaul: boolean; cloud: string }): boolean {
-  if (s.showHaul || s.cloud === 'connecting' || goalCelebrationDue(s, s.goalCelebratedDay)) return false;
-  return streakCard(s) !== null;
-}
-
-/** Whether a walking popup is over the screen: the Wood popup, the goal card or the streak card. */
-export const rewardUp = (s: Parameters<typeof streakCardDue>[0]): boolean =>
-  s.showHaul || goalCelebrationDue(s, s.goalCelebratedDay) || streakCardDue(s);
 
 /** Where a day sits on the trail, 0..1. */
 export const trailAt = (c: Pick<StreakCard, 'start'>, day: number) => (day - c.start) / PAGE_DAYS;

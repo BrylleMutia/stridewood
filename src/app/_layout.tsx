@@ -14,10 +14,8 @@ import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 
-import { GoalReachedModal } from '../components/home/GoalReachedModal';
-import { StreakModal } from '../components/home/StreakModal';
+import { RewardPopups } from '../components/home/RewardPopups';
 import { Toaster } from '../components/ui/Toaster';
-import { WoodHaulModal } from '../components/wood/WoodHaulModal';
 import { useGameStore } from '../state/useGameStore';
 import { useCloudSync } from '../state/useCloudSync';
 import { useReminders } from '../state/useReminders';
@@ -134,12 +132,8 @@ export default function RootLayout() {
         {/* Returning players: from the intro slides, a taken email, or Profile. */}
         <Stack.Screen name="account/sign-in" options={{ contentStyle: { backgroundColor: colors.card } }} />
       </Stack>
-      {/* "Your walk paid off": raised by an app open (useCloudSync → connect). */}
-      {onboarded && <WoodHaulModal />}
-      {/* "Daily goal reached!": once per day, after the Wood popup if both are due. */}
-      {onboarded && <GoalReachedModal />}
-      {/* The streak and its Wood rewards: after the goal card, or once a reward was paid. */}
-      {onboarded && <StreakModal />}
+      {/* What a walk earned: "Your walk paid off!", "Daily goal reached!", then the streak card. */}
+      {onboarded && <RewardPopups />}
       {/* Global toasts, above every screen of the stack. */}
       <Toaster />
     </GestureHandlerRootView>
