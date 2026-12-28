@@ -16,7 +16,6 @@ import { packPity, pityOf } from '../logic/pity';
 import { pushPending, pushStep, type PushSent } from '../logic/push';
 import { DEFAULT_NOTIFY, type NotifySettings } from '../logic/reminders';
 import { nextPopup, popupSeen, skipPopups, woodDueOnOpen, type RewardPopup } from '../logic/rewardPopups';
-import { adoptStreak, toStreakInfo } from '../logic/streakRewards';
 import * as api from './backend';
 import { BackendError, type BackendReason } from './backend';
 import { CACHE_VERSION, migrateCache, sanitizeCache, toCache } from './cache';
@@ -292,13 +291,11 @@ interface GameStore extends G.GameData, Settings {
   markNotificationRead: (id: string) => void;
 }
 
-const STEP_SYNC_DELAY = 1200;
-let stepSyncTimer: ReturnType<typeof setTimeout> | null = null;
 let connecting: Promise<void> | null = null;
 
 /** Live sync (changes from the player's other devices). */
 let stopLive: (() => void) | null = null;
-/** Steps and city changes the server may not have yet; `sync.ts` keeps them on top of its answers. */
+/** City changes the server may not have yet; `sync.ts` keeps them on top of its answers. */
 const unsent = nothingUnsent();
 /** The city changes in `unsent.sentCity` as promises, for what must wait until the server has them (recycling). */
 const cityCalls = new Set<Promise<void>>();
@@ -449,21 +446,12 @@ export const useGameStore = create<GameStore>()(
           sync.ignoreEarlier();
           settle();
           // A lowered goal can complete a streak, and the server only pays on a step sync.
-          if (get().stepsToday >= goal) scheduleStepSync();
+          if (get().stepsToday >= goal) sync.sendStepsSoon();
         } catch (e) {
           if (e instanceof BackendError && e.reason === 'offline') set({ cloud: 'offline' });
           // Refused for another reason: stop retrying, the server's profile wins.
           else if (gen === accountGen) settle();
         }
-      };
-
-      /** Batches rapid step updates into one server call. */
-      const scheduleStepSync = () => {
-        if (stepSyncTimer) clearTimeout(stepSyncTimer);
-        stepSyncTimer = setTimeout(() => {
-          stepSyncTimer = null;
-          void flushSteps();
-        }, STEP_SYNC_DELAY);
       };
 
       const startLive = async (userId: string) => {
@@ -510,14 +498,6 @@ export const useGameStore = create<GameStore>()(
       const ensureOnline = async () => {
         if (get().cloud !== 'online') await get().connect();
         return get().cloud === 'online';
-      };
-
-      /** Sends today's latest steps first: their Wood may be what makes a purchase affordable. */
-      const flushPendingSteps = async () => {
-        if (!stepSyncTimer && unsentDays().length === 0) return;
-        if (stepSyncTimer) clearTimeout(stepSyncTimer);
-        stepSyncTimer = null;
-        await flushSteps();
       };
 
       const failure = (e: unknown): BuyResult => {
@@ -641,66 +621,6 @@ export const useGameStore = create<GameStore>()(
         await sendingCity;
       };
 
-      /** Days with steps the server hasn't confirmed, oldest first. */
-      const unsentDays = () => [...unsent.stepDays].filter(([, confirmed]) => confirmed === null).map(([day]) => day).sort();
-
-      const stepsOn = (day: string) => {
-        const s = get();
-        return day === s.dateKey ? s.stepsToday : (s.history[day] ?? 0);
-      };
-
-      /**
-       * One day's total to the server; whatever it credits joins the haul. A day the server
-       * refuses is skipped, not a failure: behind UTC, the oldest one is too old for it every
-       * evening (#364).
-       */
-      const syncDayTotal = async (day: string, steps: number) => {
-        const account = accountGen;
-        // The server has this number now, or never will. From here on its own counts, also when it's
-        // lower (its daily limit). More steps counted meanwhile keep the day unsent.
-        const settle = () => {
-          if (account === accountGen && stepsOn(day) <= steps) unsent.stepDays.set(day, sync.now());
-        };
-        let res: Awaited<ReturnType<typeof api.syncSteps>>;
-        try {
-          res = await api.syncSteps(day, steps);
-        } catch (e) {
-          if (!(e instanceof BackendError && e.reason === 'day_out_of_range')) throw e;
-          // Today is only refused while the phone's date is wrong: its steps stay, unsent.
-          if (day < get().dateKey) settle();
-          else if (account === accountGen) unsent.stepDays.set(day, null);
-          return;
-        }
-        // Signed in or out meanwhile: this is the old account's Wood.
-        if (account !== accountGen) return;
-        settle();
-        sync.balanceConfirmed();
-        set((cur) => ({
-          balance: res.balance,
-          haul: G.addToHaul(cur.haul, res.credited, res.wood),
-          ...adoptStreak(cur, toStreakInfo(res.streak)),
-        }));
-      };
-
-      /** Sends these days, oldest first; what fails stays unsent. */
-      const sendDays = async (days: readonly string[]) => {
-        for (const day of days) {
-          try {
-            await syncDayTotal(day, stepsOn(day));
-          } catch (e) {
-            if (!(e instanceof BackendError && e.reason === 'offline')) continue;
-            set({ cloud: 'offline' });
-            return;
-          }
-        }
-      };
-
-      /** Today always goes along: a lowered goal can complete a streak without a new step. */
-      const flushSteps = async () => {
-        const { cloud, dateKey } = get();
-        if (cloud === 'online') await sendDays([...unsentDays().filter((day) => day !== dateKey), dateKey]);
-      };
-
       /**
        * Stops everything that talks to the server for the current account, before
        * its session is swapped (sign-in) or dropped (sign-out): otherwise a step
@@ -712,8 +632,7 @@ export const useGameStore = create<GameStore>()(
         await savingProfile;
         await citySettled();
         get().pauseLive();
-        if (stepSyncTimer) clearTimeout(stepSyncTimer);
-        stepSyncTimer = null;
+        sync.quiet();
       };
 
       /**
@@ -790,8 +709,7 @@ export const useGameStore = create<GameStore>()(
           unsent.sentCity.some((c) => c.confirmed === null) ||
           s.profilePending ||
           s.notificationsReadPending.length > 0 ||
-          stepSyncTimer !== null ||
-          unsentDays().length > 0
+          sync.hasUnsent()
         );
       };
 
@@ -845,10 +763,8 @@ export const useGameStore = create<GameStore>()(
               // `online` below, which proves the server was reachable.
               void syncPush();
               set({ accountEmail: await api.getAccountEmail() });
-              // Credit steps walked while offline (the server keeps the max per day,
-              // so re-sending is harmless), then take the server's state as truth.
-              const days = G.recentDays(get(), new Date(), 8).filter((d) => d.steps > 0);
-              for (const d of days) await syncDayTotal(d.key, d.steps);
+              // Credit steps walked while offline, then take the server's state as truth.
+              await sync.sendRecentSteps();
               // One still on its way from before this connect: never sent twice.
               await sendingCity;
               // City changes made offline go up before we download, so the
@@ -865,7 +781,7 @@ export const useGameStore = create<GameStore>()(
               // popup. In the same update: from `online` on the goal card may open, which comes after it.
               set((cur) => ({ cloud: 'online', woodDue: woodDueOnOpen(cur) }));
               // Steps counted and city changes made while connecting.
-              void flushPendingSteps();
+              void sync.sendSteps();
               void sendCityQueue();
               // Name/goal picked while offline (or during the very first connect).
               if (get().profilePending) void pushProfile();
@@ -935,24 +851,20 @@ export const useGameStore = create<GameStore>()(
         addSteps: (n) => {
           const today = G.dayKey();
           set((s) => G.addSteps(s, n, today));
-          if (n > 0) unsent.stepDays.set(today, null);
-          scheduleStepSync();
+          if (n > 0) sync.changed({ kind: 'steps', days: [today] });
         },
         raiseStepsToday: (total) => {
           const today = G.dayKey();
           const before = G.rollDay(get(), today).stepsToday;
           set((s) => G.raiseStepsToday(s, total, today));
           if (get().stepsToday <= before) return;
-          unsent.stepDays.set(today, null);
-          scheduleStepSync();
+          sync.changed({ kind: 'steps', days: [today] });
         },
         raisePastDays: (days) => {
           const { next, raised } = G.raisePastDays(get(), days);
           if (raised.length === 0) return;
           set(next);
-          for (const d of raised) unsent.stepDays.set(d.key, null);
-          // Not online: connect() sends them.
-          if (get().cloud === 'online') void sendDays(raised.map((d) => d.key));
+          sync.changed({ kind: 'steps', days: raised.map((d) => d.key) });
         },
         stepSourceEmpty: false,
         setStepSourceEmpty: (stepSourceEmpty) => set({ stepSourceEmpty }),
@@ -1018,7 +930,7 @@ export const useGameStore = create<GameStore>()(
           // Connecting found the account or its login gone and started over: signed out already.
           if (account !== accountGen) return 'ok';
           if (get().profilePending) await pushProfile();
-          await flushPendingSteps();
+          await sync.sendSteps();
           await pushReads();
           await citySettled();
           if (hasUnsynced()) return 'unsynced';
@@ -1073,7 +985,7 @@ export const useGameStore = create<GameStore>()(
           const listing = getListing(setId);
           if (!listing?.set) return { ok: false, reason: 'set_not_available' };
           if (!(await ensureOnline())) return { ok: false, reason: 'offline' };
-          await flushPendingSteps();
+          await sync.sendSteps();
           return sync.purchase(async (check) => {
             // Noted first: an answer held back can bring the pack in before the failure gets here.
             const before = get().packsOpened;
@@ -1180,7 +1092,7 @@ export const useGameStore = create<GameStore>()(
 
         createCity: async (name) => {
           if (!(await ensureOnline())) return { ok: false, reason: 'offline' };
-          await flushPendingSteps();
+          await sync.sendSteps();
           const known = new Set(get().cities.map((c) => c.id));
           return sync.purchase(async (check) => {
             try {
@@ -1265,7 +1177,7 @@ export const useGameStore = create<GameStore>()(
 
         expandCity: async (side) => {
           if (!(await ensureOnline())) return { ok: false, reason: 'offline' };
-          await flushPendingSteps();
+          await sync.sendSteps();
           const id = G.activeCityOf(get());
           const expansions = () => get().cities.find((c) => c.id === id)?.expansions ?? 0;
           const before = expansions();
@@ -1294,7 +1206,7 @@ export const useGameStore = create<GameStore>()(
           // Changes made while that was connecting.
           await citySettled();
           if (get().cloud !== 'online') return { ok: false, reason: 'offline' };
-          await flushPendingSteps();
+          await sync.sendSteps();
           const count = (id: ItemId) => get().collection[id]?.count ?? 0;
           const items = picks.map(({ itemId, cards }) => ({ itemId, cards, have: count(itemId) }));
           return sync.purchase(async (check) => {
@@ -1399,9 +1311,8 @@ export const useGameStore = create<GameStore>()(
           if (get().accountEmail) return 'not_guest';
           try {
             await api.resetProgress();
-            sync.ignoreEarlier();
+            sync.forgetProgress();
             statsGen++;
-            unsent.stepDays = new Map();
             // The server keeps the name and avatar through a reset; so do we.
             set((cur) => ({
               ...G.initialData(),
