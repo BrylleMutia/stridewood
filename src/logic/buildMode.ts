@@ -3,12 +3,15 @@ import type { ItemId } from '../data/sets/types';
 import {
   activeCityOf,
   available,
+  boundsOf,
   moveItem,
   objectAt,
   placeItems,
   removeAt,
   spareCards,
   tileAt,
+  type Bounds,
+  type CitySide,
   type GameData,
 } from '../state/gameLogic';
 import {
@@ -25,8 +28,9 @@ import {
 } from './placePreview';
 
 /**
- * Build mode: what every tap and button for building in the City does. `next` only decides: it
- * returns the new mode and what to do, and the screen does it. `shown` is what a mode looks like.
+ * Build mode: what every tap and button for building in the City does, buying land and switching
+ * the view included. `next` only decides: it returns the new state and what to do, and the screen
+ * does it. `shown` is what a state looks like.
  */
 
 export type Mode =
@@ -39,9 +43,19 @@ export type Mode =
   /** The object anchored on this lot. */
   | { kind: 'selected'; x: number; y: number }
   /** "Move" was tapped for the object on this lot: the next lot tapped is where it goes (or swaps). */
-  | { kind: 'moving'; x: number; y: number };
+  | { kind: 'moving'; x: number; y: number }
+  /** Buying a strip of land: the side chosen so far, and the lawn it was opened on (see `current`). */
+  | { kind: 'expanding'; side: CitySide | null; lawn: Bounds };
 
 export const IDLE: Mode = { kind: 'idle' };
+
+export interface BuildState {
+  mode: Mode;
+  /** The lawn in 3D or from above. */
+  view: 'iso' | 'top';
+}
+
+export const START: BuildState = { mode: IDLE, view: 'iso' };
 
 /** A point on the screen, passed on to the camera. */
 interface Point {
@@ -67,6 +81,13 @@ export type BuildEvent =
   | { type: 'cancelMove' }
   | { type: 'putAway' }
   | { type: 'undo'; built: Built }
+  | { type: 'expand' }
+  /** A strip or its button. Null is a tap beside the strips. */
+  | { type: 'pickSide'; side: CitySide | null }
+  | { type: 'cancelExpand' }
+  /** The server sold the land. */
+  | { type: 'bought' }
+  | { type: 'switchView' }
   /** Another city is on screen. */
   | { type: 'city' }
   | { type: 'leave' }
@@ -78,7 +99,9 @@ export type Hint =
   | { about: 'ghost'; kind: 'path' | 'building'; plan: GhostPlan; line: boolean }
   /** A picked card without a ghost. */
   | { about: 'card'; itemId: ItemId }
-  | { about: 'moving' };
+  | { about: 'moving' }
+  /** Nothing going on in the top view. */
+  | { about: 'dragging' };
 
 export type BuildToast =
   | { about: 'noRoom'; itemId: ItemId }
@@ -90,9 +113,11 @@ export type Todo =
   | { do: 'move'; from: Lot; to: Lot }
   | { do: 'putAway'; lots: Lot[] }
   | { do: 'endFirstHint' }
-  | { do: 'vibrate'; kind: 'tick' | 'light' | 'medium' | 'warning' }
+  | { do: 'vibrate'; kind: 'tick' | 'light' | 'medium' | 'warning' | 'success' }
   | { do: 'playBuild' }
   | { do: 'playTiles'; count: number }
+  | { do: 'prepareExpand' }
+  | { do: 'playExpand' }
   | { do: 'say'; hint: Hint }
   | { do: 'toast'; toast: BuildToast }
   /** The "built" toast goes: its Undo no longer fits what's on screen. */
@@ -101,8 +126,14 @@ export type Todo =
   | { do: 'recenter' };
 
 export interface Decision {
-  mode: Mode;
+  state: BuildState;
   /** In this order. */
+  todo: Todo[];
+}
+
+/** A decision before the view is added. */
+interface Step {
+  mode: Mode;
   todo: Todo[];
 }
 
@@ -110,19 +141,42 @@ const kindOf = (itemId: ItemId) => (getItem(itemId)?.kind === 'path' ? 'path' : 
 
 const vibrate = (kind: Extract<Todo, { do: 'vibrate' }>['kind']): Todo => ({ do: 'vibrate', kind });
 
-/** What `event` does in `mode`. `town` must be the store's current state, not one from the last render. */
-export function next(mode: Mode, town: GameData, event: BuildEvent): Decision {
-  const stay: Decision = { mode, todo: [] };
+/** What `event` does in `state`. `town` must be the store's current state, not one from the last render. */
+export function next(state: BuildState, town: GameData, event: BuildEvent): Decision {
+  const { mode, todo } = decide(current(state.mode, town), town, event);
+  const view = viewAfter(state.view, event);
+  // The same object when nothing changed, so the screen isn't drawn again.
+  return { state: mode === state.mode && view === state.view ? state : { mode, view }, todo };
+}
+
+/** Expand mode is over once its lawn changes: bought here, on another phone, or found out in a refresh. */
+const current = (mode: Mode, town: Pick<Town, 'cities' | 'activeCityId'>): Mode =>
+  mode.kind === 'expanding' && mode.lawn !== boundsOf(town) ? IDLE : mode;
+
+function viewAfter(view: BuildState['view'], event: BuildEvent): BuildState['view'] {
+  // The strips for sale and their taps are drawn in the 3D view.
+  if (event.type === 'expand') return 'iso';
+  if (event.type === 'switchView') return view === 'iso' ? 'top' : 'iso';
+  return view;
+}
+
+function decide(mode: Mode, town: GameData, event: BuildEvent): Step {
+  const stay: Step = { mode, todo: [] };
   switch (event.type) {
     case 'tap':
+      // While land is for sale, only the strips can be tapped.
+      if (mode.kind === 'expanding') return stay;
       return event.lot ? tapLot(mode, town, event.lot, event.at) : { mode: IDLE, todo: [] };
     case 'drop':
       return mode.kind === 'picked' ? showGhost(town, mode.itemId, { at: event.lot }) : stay;
     case 'confirm':
       return mode.kind === 'picked' && mode.at ? build(mode, town, mode.at) : stay;
     case 'removeGhost':
-    case 'leave':
       return { mode: withoutGhost(mode), todo: [] };
+    case 'leave':
+      return { mode: withoutExpand(withoutGhost(mode)), todo: [] };
+    case 'switchView':
+      return { mode: withoutExpand(withoutGhost(mode)), todo: [vibrate('medium')] };
     case 'drag': {
       const { from, to } = event;
       const follows = mode.kind === 'selected' && mode.x === from.x && mode.y === from.y;
@@ -144,6 +198,14 @@ export function next(mode: Mode, town: GameData, event: BuildEvent): Decision {
       const lots = undoLots(town, event.built);
       return lots.length > 0 ? { mode, todo: [{ do: 'putAway', lots }, vibrate('light')] } : stay;
     }
+    case 'expand':
+      return { mode: { kind: 'expanding', side: null, lawn: boundsOf(town) }, todo: [{ do: 'recenter' }, { do: 'prepareExpand' }] };
+    case 'pickSide':
+      return mode.kind === 'expanding' && event.side ? { mode: { ...mode, side: event.side }, todo: [vibrate('tick')] } : stay;
+    case 'cancelExpand':
+      return { mode: withoutExpand(mode), todo: [] };
+    case 'bought':
+      return { mode: withoutExpand(mode), todo: [vibrate('success'), { do: 'playExpand' }, { do: 'recenter' }] };
     case 'city':
       return { mode: IDLE, todo: [{ do: 'closeUndo' }, { do: 'recenter' }] };
     case 'return':
@@ -155,7 +217,7 @@ export function next(mode: Mode, town: GameData, event: BuildEvent): Decision {
 }
 
 /** The order of these checks matters: each one is there because it wins over those below it. */
-function tapLot(mode: Mode, town: GameData, lot: Lot, at: Point): Decision {
+function tapLot(mode: Mode, town: GameData, lot: Lot, at: Point): Step {
   if (mode.kind === 'moving') {
     if (lot.x === mode.x && lot.y === mode.y) return { mode: { ...mode, kind: 'selected' }, todo: [] };
     // The tapped lot is where the moving object's anchor (its back corner) goes.
@@ -183,11 +245,13 @@ function tapLot(mode: Mode, town: GameData, lot: Lot, at: Point): Decision {
 /** Takes the ghost off the lawn; the card stays picked. */
 const withoutGhost = (mode: Mode): Mode => (mode.kind === 'picked' && mode.at ? { kind: 'picked', itemId: mode.itemId } : mode);
 
+const withoutExpand = (mode: Mode): Mode => (mode.kind === 'expanding' ? IDLE : mode);
+
 const planOf = (town: Town, itemId: ItemId, at: Lot, end?: Lot): GhostPlan =>
   kindOf(itemId) === 'path' ? planLine(town, itemId, { start: at, end }) : planBuilding(town, itemId, at);
 
 /** Puts the ghost somewhere, and says whether it can be built there. */
-function showGhost(town: GameData, itemId: ItemId, { at, end }: { at: Lot; end?: Lot }): Decision {
+function showGhost(town: GameData, itemId: ItemId, { at, end }: { at: Lot; end?: Lot }): Step {
   const plan = planOf(town, itemId, at, end);
   return {
     mode: { kind: 'picked', itemId, at, end },
@@ -199,7 +263,7 @@ function showGhost(town: GameData, itemId: ItemId, { at, end }: { at: Lot; end?:
 }
 
 /** Builds what the ghost at `at` shows: a building, a path's line, or its start lot alone. */
-function build(mode: Extract<Mode, { kind: 'picked' }>, town: GameData, at: Lot): Decision {
+function build(mode: Extract<Mode, { kind: 'picked' }>, town: GameData, at: Lot): Step {
   const { itemId, end } = mode;
   const path = kindOf(itemId) === 'path';
   const plan = path ? planOf(town, itemId, at, end) : null;
@@ -224,7 +288,7 @@ function build(mode: Extract<Mode, { kind: 'picked' }>, town: GameData, at: Lot)
 }
 
 /** Moves the object on `from` to `to` (or swaps the two) and goes on as `landed`; if it can't, says why. */
-function moveTo(mode: Mode, town: GameData, from: Lot, to: Lot, landed: Mode): Decision {
+function moveTo(mode: Mode, town: GameData, from: Lot, to: Lot, landed: Mode): Step {
   if (moveItem(town, from.x, from.y, to.x, to.y)) {
     return { mode: landed, todo: [{ do: 'move', from, to }, vibrate('medium'), { do: 'closeUndo' }] };
   }
@@ -247,25 +311,32 @@ export interface Shown {
   lot: Lot | null;
   /** The detail card. `left`: copies still to place, for a picked card only. */
   card: { itemId: ItemId; left?: number; buttons: CardButton[] } | null;
+  /** Expand mode, with the side picked so far. */
+  expand: { side: CitySide | null } | null;
+  /** Nothing going on in the 3D view: the first-visit hint may show. */
+  firstHint: boolean;
 }
 
-export function shown(mode: Mode, town: Town): Shown {
-  if (mode.kind === 'idle') return { ghost: null, hint: null, lot: null, card: null };
+export function shown({ mode: last, view }: BuildState, town: Town): Shown {
+  const mode = current(last, town);
+  const nothing: Shown = { ghost: null, hint: null, lot: null, card: null, expand: null, firstHint: false };
+  if (mode.kind === 'idle') return view === 'top' ? { ...nothing, hint: { about: 'dragging' } } : { ...nothing, firstHint: true };
+  if (mode.kind === 'expanding') return { ...nothing, expand: { side: mode.side } };
   if (mode.kind === 'picked') {
     const { itemId, at, end } = mode;
     const kind = kindOf(itemId);
     const plan = at && planOf(town, itemId, at, end);
     return {
+      ...nothing,
       ghost: at && plan ? { ...plan, itemId, at, confirmLabel: confirmLabel(getItem(itemId)!.name, kind, plan) } : null,
       hint: plan ? { about: 'ghost', kind, plan, line: !!end } : { about: 'card', itemId },
-      lot: null,
       card: { itemId, left: available(town, itemId), buttons: spareCards(town, itemId) > 0 ? ['recycle'] : [] },
     };
   }
   const object = tileAt(town, mode.x, mode.y);
   const moving = mode.kind === 'moving';
   return {
-    ghost: null,
+    ...nothing,
     hint: moving ? { about: 'moving' } : null,
     lot: { x: mode.x, y: mode.y },
     card: object ? { itemId: object.itemId, buttons: moving ? ['cancelMove'] : ['move', 'putAway'] } : null,
@@ -279,6 +350,8 @@ export function hintText(hint: Hint): string {
       return ghostHint(hint.kind, hint.plan, hint.line);
     case 'moving':
       return 'Tap where it should go';
+    case 'dragging':
+      return 'Hold and drag to move · same-size buildings swap';
     case 'card': {
       if (kindOf(hint.itemId) === 'path') return 'Tap the lawn to build a path: its start, then its end';
       const size = footprintLabel(hint.itemId);

@@ -24,14 +24,13 @@ import { haptic } from '../../lib/haptics';
 import { sound } from '../../lib/sound';
 import {
   hintText,
-  IDLE,
   next,
   shown,
+  START,
   toastText,
   type BuildEvent,
   type BuildToast,
   type CardButton,
-  type Mode,
   type Shown,
   type Todo,
 } from '../../logic/buildMode';
@@ -94,6 +93,10 @@ function carryOut(todo: Todo, map: CityMapHandle | null, undo: (built: Built) =>
       return sound.build();
     case 'playTiles':
       return sound.tiles(todo.count);
+    case 'prepareExpand':
+      return sound.prepareExpand();
+    case 'playExpand':
+      return sound.expand();
     case 'say':
       return AccessibilityInfo.announceForAccessibility(hintText(todo.hint));
     case 'toast':
@@ -121,37 +124,30 @@ export default function CityScreen() {
   const bounds = useScreenStore(boundsOf);
   const hintSeen = useScreenStore((s) => s.cityHintSeen);
   const markCityHintSeen = useScreenStore((s) => s.markCityHintSeen);
-  const [mode, setMode] = useState<Mode>(IDLE);
-  /** The mode as of the last event: two can come before the screen has drawn the first. */
-  const modeNow = useRef(mode);
+  const [build, setBuild] = useState(START);
+  const { mode, view } = build;
+  /** Build mode as of the last event: two can come before the screen has drawn the first. */
+  const buildNow = useRef(build);
   useLayoutEffect(() => {
-    modeNow.current = mode;
-  }, [mode]);
+    buildNow.current = build;
+  }, [build]);
   /** Everything about building goes through here: build mode decides, from the store as it is now. */
   const act = useCallback(function act(event: BuildEvent) {
-    const decision = next(modeNow.current, useGameStore.getState(), event);
-    modeNow.current = decision.mode;
-    setMode(decision.mode);
+    const decision = next(buildNow.current, useGameStore.getState(), event);
+    buildNow.current = decision.state;
+    setBuild(decision.state);
     for (const todo of decision.todo) carryOut(todo, map.current, (built) => act({ type: 'undo', built }));
   }, []);
-  const [view, setView] = useState<'iso' | 'top'>('iso');
-  // Read live: another phone may build there, or tiles may arrive, while the
-  // ghost is up. As a string, so the selector's result compares by value.
-  const shownKey = useScreenStore((s) => JSON.stringify(shown(mode, s)));
-  const { ghost, hint, lot: selectedLot, card } = useMemo(() => JSON.parse(shownKey) as Shown, [shownKey]);
+  // Read live: another phone may build there, tiles may arrive or the lawn may grow, and the
+  // same render must show it. As a string, so the selector's result compares by value.
+  const shownKey = useScreenStore((s) => JSON.stringify(shown(build, s)));
+  const { ghost, hint, lot: selectedLot, card, expand, firstHint } = useMemo(() => JSON.parse(shownKey) as Shown, [shownKey]);
   // Its own key: the map must not see a new ghost when only the card's count changes.
   const ghostKey = JSON.stringify(ghost);
   const placing = useMemo(() => JSON.parse(ghostKey) as Shown['ghost'], [ghostKey]);
   /** The detail card's height: the ghost's buttons stay above it. */
   const [cardHeight, setCardHeight] = useState(0);
   const [mapHeight, setMapHeight] = useState(0);
-  /**
-   * Expand mode: buying a strip of land (`picked`: the side chosen so far). It
-   * belongs to the lawn it was opened on: once that lawn changes (bought here,
-   * on another phone, or a refresh after `max_size`), it's over.
-   */
-  const [expandOn, setExpand] = useState<{ picked: CitySide | null; lawn: typeof bounds } | null>(null);
-  const expand = expandOn && expandOn.lawn === bounds ? expandOn : null;
   const [buyingLand, setBuyingLand] = useState(false);
   const { width, fontScale } = useWindowDimensions();
   const [woodShown, setWoodShown] = useState(false);
@@ -194,7 +190,7 @@ export default function CityScreen() {
   if (focus !== handledFocus) {
     setHandledFocus(focus);
     // Not in an effect: the first-visit hint would show for a moment and fade out.
-    if (focusIndex >= 0) setMode(next(mode, useGameStore.getState(), { type: 'arrive', itemId: inventory[focusIndex].item.id }).mode);
+    if (focusIndex >= 0) setBuild(next(build, useGameStore.getState(), { type: 'arrive', itemId: inventory[focusIndex].item.id }).state);
   }
   useEffect(() => {
     if (!focus) return;
@@ -224,7 +220,6 @@ export default function CityScreen() {
   useEffect(() => {
     if (shownCity.current === activeCity) return;
     shownCity.current = activeCity;
-    setExpand(null);
     act({ type: 'city' });
   }, [activeCity, act]);
 
@@ -233,10 +228,7 @@ export default function CityScreen() {
   useFocusEffect(
     useCallback(() => {
       act({ type: 'return' });
-      return () => {
-        setExpand(null);
-        act({ type: 'leave' });
-      };
+      return () => act({ type: 'leave' });
     }, [act]),
   );
   useEffect(() => {
@@ -255,43 +247,17 @@ export default function CityScreen() {
     [act],
   );
 
-  const toggleView = () => {
-    haptic.medium();
-    setExpand(null);
-    act({ type: 'removeGhost' });
-    setView((v) => (v === 'iso' ? 'top' : 'iso'));
-  };
-
-  const startExpand = () => {
-    act({ type: 'putDown' });
-    // The ghost strips and their taps are drawn in the 3D view.
-    setView('iso');
-    map.current?.recenter();
-    sound.prepareExpand();
-    setExpand({ picked: null, lawn: bounds });
-  };
-
-  const pickSide = useCallback(
-    (side: CitySide | null) => {
-      if (!side) return;
-      haptic.tick();
-      setExpand({ picked: side, lawn: bounds });
-    },
-    [bounds],
-  );
+  const pickSide = useCallback((side: CitySide | null) => act({ type: 'pickSide', side }), [act]);
 
   const buyLand = async () => {
-    const side = expand?.picked;
+    const side = expand?.side;
     if (!side || buyingLand) return;
     setBuyingLand(true);
     const res = await useGameStore.getState().expandCity(side);
     setBuyingLand(false);
     if (res.ok) {
-      haptic.success();
-      sound.expand();
       setWoodShown(true);
-      setExpand(null);
-      map.current?.recenter();
+      act({ type: 'bought' });
       // Same id: it replaces the warning an earlier try may have left up.
       if (res.late) {
         toast.success('Land bought', { id: 'city-expand', description: 'The connection dropped, but your new lots are here.' });
@@ -377,7 +343,7 @@ export default function CityScreen() {
           coverBottom={cardHeight + 12}
           cityId={activeCity}
           ghosts={expand ? sides : undefined}
-          picked={expand?.picked ?? null}
+          picked={expand?.side ?? null}
           onGhostTap={pickSide}
           insetBottom={expandCardHeight(width, fontScale, sides.length) + 12}
         />
@@ -388,7 +354,7 @@ export default function CityScreen() {
           style={cardShadow}
         >
           <Tap
-            onPress={toggleView}
+            onPress={() => act({ type: 'switchView' })}
             testID="city-view-toggle"
             accessibilityLabel={view === 'iso' ? 'Top-down view' : '3D view'}
             className="w-12 h-12 items-center justify-center"
@@ -437,7 +403,7 @@ export default function CityScreen() {
         {/* Expand: buy a strip of land, while any side can still grow. On a short map the detail card lies over it. */}
         {sides.length > 0 && !expand && !(shortMap && focusItem) && (
           <Tap
-            onPress={startExpand}
+            onPress={() => act({ type: 'expand' })}
             testID="city-expand"
             accessibilityLabel="Expand the city"
             haptics="medium"
@@ -450,7 +416,7 @@ export default function CityScreen() {
         )}
 
         {/* First visit with something to build: how placing works, until the first placement or "Got it". */}
-        {!hintSeen && mode.kind === 'idle' && !expand && view === 'iso' && inventory.length > 0 && (
+        {!hintSeen && firstHint && inventory.length > 0 && (
           <Animated.View
             entering={riseIn()}
             exiting={FadeOutDown.duration(150)}
@@ -484,7 +450,7 @@ export default function CityScreen() {
         )}
 
         {/* "You" style hint bubble */}
-        {!expand && (hint || (view === 'top' && mode.kind === 'idle')) && (
+        {hint && (
           <Animated.View
             entering={riseIn()}
             exiting={FadeOutDown.duration(150)}
@@ -492,7 +458,7 @@ export default function CityScreen() {
             style={[cardShadow, { maxWidth: '78%' }]}
           >
             <AppText weight="semi" className="text-xs">
-              {hint ? hintText(hint) : 'Hold and drag to move · same-size buildings swap'}
+              {hintText(hint)}
             </AppText>
           </Animated.View>
         )}
@@ -507,12 +473,12 @@ export default function CityScreen() {
             <ExpandConfirm
               city={{ bounds, expansions }}
               sides={sides}
-              picked={expand.picked}
+              picked={expand.side}
               balance={balance}
               busy={buyingLand}
               onPick={pickSide}
               onBuy={() => void buyLand()}
-              onCancel={() => setExpand(null)}
+              onCancel={() => act({ type: 'cancelExpand' })}
             />
           ) : card && focusItem ? (
             <Animated.View
@@ -564,10 +530,7 @@ export default function CityScreen() {
                 haptics="tick"
                 disabled={free <= 0}
                 selected={active}
-                onPress={() => {
-                  setExpand(null);
-                  act({ type: 'card', itemId: item.id });
-                }}
+                onPress={() => act({ type: 'card', itemId: item.id })}
                 className={`rounded-tile bg-card p-1 border-2 ${active ? 'border-primary' : 'border-card'}`}
                 surfaceStyle={[cardShadow, { opacity: free > 0 ? 1 : 0.45 }]}
               >
