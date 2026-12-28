@@ -9,7 +9,14 @@ jest.mock('../items/ItemArt', () => ({ ItemArt: () => null }));
 jest.mock('../ui/Tap', () => ({ Tap: () => null }));
 jest.mock('../ui/kit', () => ({ Card: () => null }));
 
-type Props = { children?: ReactNode; testID?: string; accessibilityLabel?: string; pointerEvents?: string };
+type Props = {
+  children?: ReactNode;
+  testID?: string;
+  accessibilityLabel?: string;
+  pointerEvents?: string;
+  collapsable?: boolean;
+  style?: { marginTop?: number; marginLeft?: number };
+};
 type El = ReactElement<Props>;
 
 const childrenOf = (el: El) => Children.toArray(el.props.children).filter((c): c is El => isValidElement(c));
@@ -41,5 +48,13 @@ it('has no count for an item that stands on the map', () => {
 
 it('leaves the map beside the count and the actions touchable', () => {
   const root = card('bakery', 2);
-  expect([root, childrenOf(root)[0]].map((e) => e.props.pointerEvents)).toEqual(['box-none', 'box-none']);
+  expect([root, ...childrenOf(root)].map((e) => e.props.pointerEvents)).toEqual(['box-none', 'box-none', 'box-none']);
+});
+
+it('has the name read before the count and the actions above it', () => {
+  const [row, frame] = childrenOf(card('bakery', 2));
+  // React Native drops views that only do layout, and Android sorts the ones that are left.
+  expect([row.props.collapsable, frame.props.collapsable]).toEqual([false, false]);
+  expect(frame.props.style?.marginTop).toBeLessThan(0);
+  expect(frame.props.style?.marginLeft).toBeLessThan(0);
 });
