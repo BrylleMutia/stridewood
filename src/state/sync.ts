@@ -1,15 +1,17 @@
+import { adoptStreak, toStreakInfo } from '../logic/streakRewards';
 import { BackendError } from './backend';
 import * as G from './gameLogic';
 import { mergeServerNotices, type Notice } from './notifications';
 import { applyServerState, type ServerState } from './serverState';
 import type { CloudStatus } from './useGameStore';
 
-/** How a download ended. `failed`: any other error, such as a gateway's error page. */
+/** How a download ended. `failed`: any other error, such as a gateway's error page. Sending only reports `offline`. */
 export type SyncResult = 'online' | 'offline' | 'account_gone' | 'failed';
 
 /** The part of the store that server answers go into. */
 export interface SyncState extends G.GameData {
   cloud: CloudStatus;
+  haul: G.Haul;
   pendingCity: G.CityOp[];
   profilePending: boolean;
   cityTiles: Record<string, G.Placed[]>;
@@ -20,20 +22,21 @@ export interface SyncState extends G.GameData {
 /** When a change was confirmed (see `clock`); null while the server hasn't. */
 type Confirmed = number | null;
 
+/** Something the player did that the server doesn't have yet; it's in the store already. */
+export type Change = { kind: 'steps'; days: readonly string[] };
+
 /**
- * Changes an answer may not have yet. The store fills it, and answers taken over empty it.
+ * City changes an answer may not have yet. The store fills it, and answers taken over empty it.
  * #361 moves it into this module.
  */
 export interface Unsent {
-  /** Days whose steps were raised on this phone, until an answer surely includes them. */
-  stepDays: Map<string, Confirmed>;
   /** City changes sent to the server, until an answer surely includes them. */
   sentCity: { op: G.CityOp; confirmed: Confirmed }[];
   /** The order city changes were made in; ones queued before this start aren't in it (they're the oldest). */
   cityOrder: WeakMap<G.CityOp, number>;
 }
 
-export const nothingUnsent = (): Unsent => ({ stepDays: new Map(), sentCity: [], cityOrder: new WeakMap() });
+export const nothingUnsent = (): Unsent => ({ sentCity: [], cityOrder: new WeakMap() });
 
 /** City changes in the order they were made. */
 export const inOrder = (ops: readonly G.CityOp[], { cityOrder }: Unsent): G.CityOp[] => {
@@ -41,14 +44,28 @@ export const inOrder = (ops: readonly G.CityOp[], { cityOrder }: Unsent): G.City
   return [...ops].sort((a, b) => madeAt(a) - madeAt(b));
 };
 
+/** What the server says about one day's steps. */
+export interface StepAnswer {
+  credited: number;
+  wood: number;
+  balance: number;
+  streak?: unknown;
+}
+
 interface Deps {
   store: {
     get: () => SyncState;
     set: (update: (cur: SyncState) => Partial<SyncState>) => void;
   };
-  server: { fetchState: (cityId: string | null) => Promise<ServerState> };
+  server: {
+    fetchState: (cityId: string | null) => Promise<ServerState>;
+    syncSteps: (day: string, steps: number) => Promise<StepAnswer>;
+  };
   unsent: Unsent;
-  /** Hears how the downloads ended that nobody waits for: live updates and a purchase's own check. */
+  /**
+   * Hears how the downloads ended that nobody waits for (live updates, a purchase's own check),
+   * and when steps couldn't be sent because the phone is offline.
+   */
   onResult: (result: SyncResult) => void;
 }
 
@@ -60,6 +77,9 @@ interface Answer {
 }
 
 const REFRESH_DELAY = 400;
+const STEP_SEND_DELAY = 1200;
+/** Today and the week before it: the server takes no older ones. */
+const RECENT_DAYS = 8;
 const MAX_REFETCHES = 2;
 
 /** Is a change missing from (or not surely in) the answer to a request made at `asked`? */
@@ -71,8 +91,9 @@ const keepLocalProfile = (cur: SyncState, next: SyncState): SyncState =>
 
 /**
  * Decides when an answer with the server's state is taken over (#360): the only way one
- * gets into the store. It reports how a download ended; what the player sees of that is
- * up to the store.
+ * gets into the store. Also keeps track of the steps the server doesn't have yet, and
+ * sends them (#381). It reports how that went; what the player sees of it is up to the
+ * store.
  */
 export function createSync({ store, server, unsent, onResult }: Deps) {
   /**
@@ -94,6 +115,11 @@ export function createSync({ store, server, unsent, onResult }: Deps) {
   /** Bumped by every local change a request made earlier wouldn't include. */
   let localGen = 0;
   let timer: ReturnType<typeof setTimeout> | null = null;
+  /** Days whose steps were raised on this phone, until an answer surely includes them. */
+  let stepDays = new Map<string, Confirmed>();
+  let stepTimer: ReturnType<typeof setTimeout> | null = null;
+  /** Bumped when the phone's account changes, so a late answer about steps can't reach the new one. */
+  let account = 0;
 
   /**
    * False when the answer didn't get into the store: it's out of date (fetched again), or a
@@ -116,7 +142,7 @@ export function createSync({ store, server, unsent, onResult }: Deps) {
     held = null;
     // Every later answer has these. The rest stays on top of this one.
     unsent.sentCity = unsent.sentCity.filter((c) => maybeMissing(c.confirmed, asked));
-    unsent.stepDays = new Map([...unsent.stepDays].filter(([, confirmed]) => maybeMissing(confirmed, asked)));
+    stepDays = new Map([...stepDays].filter(([, confirmed]) => maybeMissing(confirmed, asked)));
     store.set((cur) => adopt(cur, answer));
     return true;
   };
@@ -133,7 +159,6 @@ export function createSync({ store, server, unsent, onResult }: Deps) {
 
   /** The server's state with this phone's own steps and city changes that it may not have yet on top. */
   const adopt = (cur: SyncState, { server, asked }: Answer): Partial<SyncState> => {
-    const { stepDays, sentCity } = unsent;
     const today = G.dayKey();
     const local = G.rollDay(cur, today);
     let next = keepLocalProfile(cur, applyServerState(local, server, today, stepDays.has(today)));
@@ -164,7 +189,7 @@ export function createSync({ store, server, unsent, onResult }: Deps) {
     const notifications = server.notifications
       ? mergeServerNotices(server.notifications, cur.notificationsReadPending, new Date().toISOString())
       : cur.notifications;
-    const ops = inOrder([...cur.pendingCity, ...sentCity.map((c) => c.op)], unsent);
+    const ops = inOrder([...cur.pendingCity, ...unsent.sentCity.map((c) => c.op)], unsent);
     return { ...G.reapplyCityOps(next, ops, cur.city), cityTiles, notifications };
   };
 
@@ -241,11 +266,126 @@ export function createSync({ store, server, unsent, onResult }: Deps) {
     localGen++;
   };
 
-  /** The phone's account changed: no answer for the old one gets in any more. */
-  const forget = () => {
+  /** Days with steps the server hasn't confirmed, oldest first. */
+  const unsentDays = () => [...stepDays].filter(([, confirmed]) => confirmed === null).map(([day]) => day).sort();
+
+  const stepsOn = (day: string) => {
+    const s = store.get();
+    return day === s.dateKey ? s.stepsToday : (s.history[day] ?? 0);
+  };
+
+  /**
+   * One day's total to the server; whatever it credits joins the haul. A day the server
+   * refuses is skipped, not a failure: behind UTC, the oldest one is too old for it every
+   * evening (#364).
+   */
+  const sendDay = async (day: string, steps: number) => {
+    const sentBy = account;
+    // The server has this number now, or never will. From here on its own counts, also when it's
+    // lower (its daily limit). More steps counted meanwhile keep the day unsent.
+    const settle = () => {
+      if (sentBy === account && stepsOn(day) <= steps) stepDays.set(day, ++clock);
+    };
+    let res: StepAnswer;
+    try {
+      res = await server.syncSteps(day, steps);
+    } catch (e) {
+      if (!(e instanceof BackendError && e.reason === 'day_out_of_range')) throw e;
+      // Today is only refused while the phone's date is wrong: its steps stay, unsent.
+      if (day < store.get().dateKey) settle();
+      else if (sentBy === account) stepDays.set(day, null);
+      return;
+    }
+    // Signed in or out meanwhile: this is the old account's Wood.
+    if (sentBy !== account) return;
+    settle();
+    // An answer with the state that was asked for earlier can't replace this balance.
+    balanceAt = clock;
+    store.set((cur) => ({
+      balance: res.balance,
+      haul: G.addToHaul(cur.haul, res.credited, res.wood),
+      ...adoptStreak(cur, toStreakInfo(res.streak)),
+    }));
+  };
+
+  /** Sends these days, oldest first; what fails stays unsent. */
+  const sendDays = async (days: readonly string[]) => {
+    for (const day of days) {
+      try {
+        await sendDay(day, stepsOn(day));
+      } catch (e) {
+        if (!(e instanceof BackendError && e.reason === 'offline')) continue;
+        onResult('offline');
+        return;
+      }
+    }
+  };
+
+  const cancelStepTimer = () => {
+    if (stepTimer) clearTimeout(stepTimer);
+    stepTimer = null;
+  };
+
+  /** Today always goes along: a lowered goal can complete a streak without a new step. */
+  const sendStepsNow = async () => {
+    const { cloud, dateKey } = store.get();
+    if (cloud === 'online') await sendDays([...unsentDays().filter((day) => day !== dateKey), dateKey]);
+  };
+
+  /** Batches steps that come in quickly into one server call. */
+  const sendStepsSoon = () => {
+    cancelStepTimer();
+    stepTimer = setTimeout(() => {
+      stepTimer = null;
+      void sendStepsNow();
+    }, STEP_SEND_DELAY);
+  };
+
+  /** Sends what is unsent without waiting for the timer: a purchase may need the Wood of the latest steps. */
+  const sendSteps = async () => {
+    if (!stepTimer && unsentDays().length === 0) return;
+    cancelStepTimer();
+    await sendStepsNow();
+  };
+
+  /**
+   * While connecting: every recent day with steps, also those from before this start. The server
+   * keeps the highest total of a day, so sending one again is harmless. Throws when one fails.
+   */
+  const sendRecentSteps = async () => {
+    const days = G.recentDays(store.get(), new Date(), RECENT_DAYS).filter((d) => d.steps > 0);
+    for (const d of days) await sendDay(d.key, d.steps);
+  };
+
+  /** Keeps a change until the server has it, and sends it. Offline, the next connect does. */
+  const changed = ({ days }: Change) => {
+    for (const day of days) stepDays.set(day, null);
+    const { cloud, dateKey } = store.get();
+    if (days.includes(dateKey)) sendStepsSoon();
+    else if (cloud === 'online') void sendDays(days);
+  };
+
+  /** Is there anything the server doesn't have yet? City changes and the profile: see the store (#361). */
+  const hasUnsent = () => stepTimer !== null || unsentDays().length > 0;
+
+  /** The account's progress was reset: no earlier answer and no earlier steps count any more. */
+  const forgetProgress = () => {
     ignoreEarlier();
+    stepDays = new Map();
+  };
+
+  /** The phone's account changed: nothing of the old one gets in or out any more. */
+  const forget = () => {
+    forgetProgress();
+    account++;
     held = null;
     refetches = 0;
+  };
+
+  /** Before the account changes: cancels what is planned, a download or sending steps. */
+  const quiet = () => {
+    pause();
+    cancelStepTimer();
   };
 
   return {
@@ -255,11 +395,14 @@ export function createSync({ store, server, unsent, onResult }: Deps) {
     purchase,
     ignoreEarlier,
     forget,
+    forgetProgress,
+    quiet,
+    changed,
+    hasUnsent,
+    sendSteps,
+    sendStepsSoon,
+    sendRecentSteps,
     /** A number for a change made or confirmed now, in order with the answers (see `clock`). */
     now: () => ++clock,
-    /** A step sync just brought the balance: an answer asked for earlier can't replace it. */
-    balanceConfirmed: () => {
-      balanceAt = clock;
-    },
   };
 }

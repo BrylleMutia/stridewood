@@ -2601,6 +2601,34 @@ describe('server answers that are out of date (#359)', () => {
     });
   });
 
+  it('sends a total read from the phone', async () => {
+    state().raiseStepsToday(1700);
+    await tick(1200);
+    expect(server.steps[dayKey()]).toBe(1700);
+  });
+
+  it('refuses to sign out while steps can’t be sent', async () => {
+    const failed = new (api.BackendError as unknown as new (r: string) => Error)('unknown');
+    useGameStore.setState({ accountEmail: 'bry@example.com' });
+    state().addSteps(50);
+    mocked.syncSteps.mockRejectedValueOnce(failed);
+    await expect(state().signOut()).resolves.toBe('unsynced');
+    expect(mocked.signOutDevice).not.toHaveBeenCalled();
+    expect(state().stepsToday).toBe(1050);
+    useGameStore.setState({ accountEmail: null });
+  });
+
+  it('keeps an answer from before a reset out', async () => {
+    const old = holdState();
+    await ask.refresh();
+    const fresh = holdState();
+    void state().reset();
+    await tick();
+    await old.answer();
+    expect(state().packsOpened).toBe(0);
+    await fresh.answer();
+  });
+
   it('sends a day again after a failure, but not one the server refuses', async () => {
     const failed = (reason: string) => new (api.BackendError as unknown as new (r: string) => Error)(reason);
     const sentDays = () => mocked.syncSteps.mock.calls.map(([day]) => day);

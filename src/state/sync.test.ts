@@ -1,8 +1,9 @@
-// The rules for taking over the server's state, each on a fresh module with a fake store and server.
+// The rules for taking over the server's state and for sending steps, each on a fresh module
+// with a fake store and server.
 import { BackendError, type BackendReason } from './backend';
 import { dayKey, initialData, START_GRID, type CityOp, type CitySummary } from './gameLogic';
 import type { ServerState } from './serverState';
-import { createSync, inOrder, nothingUnsent, type SyncState } from './sync';
+import { createSync, inOrder, nothingUnsent, type StepAnswer, type SyncState } from './sync';
 
 jest.mock('../lib/supabase', () => ({ backendConfigured: true, supabase: {} }));
 
@@ -10,11 +11,14 @@ const HOME = 'home';
 const SECOND = 'second';
 const TODAY = dayKey();
 const now = new Date();
-const YESTERDAY = dayKey(new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1));
+const daysAgo = (n: number) => dayKey(new Date(now.getFullYear(), now.getMonth(), now.getDate() - n));
+const YESTERDAY = daysAgo(1);
 
 const tick = (ms = 0) => jest.advanceTimersByTimeAsync(ms);
 /** Past the wait of `getLatestSoon`. */
 const soon = () => tick(400);
+/** Past the wait before today's steps are sent. */
+const walked = () => tick(1200);
 
 const profile = {
   display_name: 'Walker',
@@ -53,6 +57,7 @@ function setup(start: Partial<SyncState> = {}) {
     cities: [summary(HOME)],
     activeCityId: HOME,
     cloud: 'online',
+    haul: { steps: 0, wood: 0 },
     pendingCity: [],
     profilePending: false,
     cityTiles: {},
@@ -62,6 +67,13 @@ function setup(start: Partial<SyncState> = {}) {
   };
   /** Every download so far, in the order they were asked for. */
   const asked: { cityId: string | null; answer: (s: ServerState) => Promise<void>; fail: (r: BackendReason) => Promise<void> }[] = [];
+  /** Every day's steps so far, in the order they were sent. */
+  const sent: {
+    day: string;
+    steps: number;
+    answer: (a?: Partial<StepAnswer>) => Promise<void>;
+    fail: (r: BackendReason) => Promise<void>;
+  }[] = [];
   const unsent = nothingUnsent();
   const onResult = jest.fn();
   const sync = createSync({
@@ -72,6 +84,15 @@ function setup(start: Partial<SyncState> = {}) {
           asked.push({
             cityId,
             answer: (s) => (resolve(s), tick()),
+            fail: (reason) => (reject(new BackendError(reason)), tick()),
+          });
+        }),
+      syncSteps: (day, steps) =>
+        new Promise((resolve, reject) => {
+          sent.push({
+            day,
+            steps,
+            answer: (a) => (resolve({ credited: 0, wood: 0, balance: 0, ...a }), tick()),
             fail: (reason) => (reject(new BackendError(reason)), tick()),
           });
         }),
@@ -97,9 +118,23 @@ function setup(start: Partial<SyncState> = {}) {
       },
     };
   };
+  /** Raises today's steps, like a walk. */
+  const walk = (stepsToday: number) => {
+    state = { ...state, stepsToday };
+    sync.changed({ kind: 'steps', days: [TODAY] });
+  };
+  /** The same for finished days. */
+  const walkedOn = (days: Record<string, number>) => {
+    state = { ...state, history: { ...state.history, ...days } };
+    sync.changed({ kind: 'steps', days: Object.keys(days) });
+  };
   return {
     sync,
     asked,
+    sent,
+    walk,
+    walkedOn,
+    sentDays: () => sent.map((s) => s.day),
     unsent,
     onResult,
     buy,
@@ -142,28 +177,28 @@ describe('the result', () => {
 
 describe('what stays on top of an answer', () => {
   it('is today’s steps, unless they were confirmed before it was asked for', async () => {
-    const t = setup({ stepsToday: 900 });
-    t.unsent.stepDays.set(TODAY, null);
+    const t = setup();
+    t.walk(900);
+    await walked();
     void t.sync.getLatest();
     // Confirmed only now, so the answer may not have them.
-    t.unsent.stepDays.set(TODAY, t.sync.now());
+    await t.sent[0].answer();
     await t.asked[0].answer(answer(1, { steps: { [TODAY]: 400 } }));
     expect(t.state().stepsToday).toBe(900);
 
     void t.sync.getLatest();
     await t.asked[1].answer(answer(2, { steps: { [TODAY]: 400 } }));
     expect(t.state().stepsToday).toBe(400);
-    expect(t.unsent.stepDays.size).toBe(0);
   });
 
   it('is a past day’s steps, by the same rule', async () => {
-    const t = setup({ history: { [YESTERDAY]: 900 } });
-    t.unsent.stepDays.set(YESTERDAY, null);
+    const t = setup();
+    t.walkedOn({ [YESTERDAY]: 900 });
     void t.sync.getLatest();
     await t.asked[0].answer(answer(1, { steps: { [YESTERDAY]: 400 } }));
     expect(t.state().history[YESTERDAY]).toBe(900);
 
-    t.unsent.stepDays.set(YESTERDAY, t.sync.now());
+    await t.sent[0].answer();
     void t.sync.getLatest();
     await t.asked[1].answer(answer(2, { steps: { [YESTERDAY]: 400 } }));
     expect(t.state().history[YESTERDAY]).toBe(400);
@@ -202,10 +237,11 @@ describe('what stays on top of an answer', () => {
   });
 
   it('is the balance of a step sync that ended after the answer was asked for', async () => {
-    const t = setup({ balance: 80 });
+    const t = setup();
+    t.walk(900);
+    await walked();
     void t.sync.getLatest();
-    t.sync.now();
-    t.sync.balanceConfirmed();
+    await t.sent[0].answer({ balance: 80 });
     await t.asked[0].answer(answer(10));
     expect(t.state().balance).toBe(80);
 
@@ -485,5 +521,214 @@ describe('a live update', () => {
     t.sync.pause();
     await soon();
     expect(t.asked).toHaveLength(0);
+  });
+});
+
+describe('sending steps', () => {
+  it('waits a moment and sends today’s newest total once', async () => {
+    const t = setup();
+    t.walk(100);
+    await tick(1000);
+    t.walk(250);
+    await tick(1000);
+    expect(t.sent).toHaveLength(0);
+    expect(t.sync.hasUnsent()).toBe(true);
+    await tick(200);
+    expect(t.sent).toMatchObject([{ day: TODAY, steps: 250 }]);
+    expect(t.sync.hasUnsent()).toBe(true);
+    await t.sent[0].answer();
+    expect(t.sync.hasUnsent()).toBe(false);
+  });
+
+  it('puts what the server credited in the store', async () => {
+    const t = setup({ haul: { steps: 100, wood: 9 } });
+    t.walk(900);
+    await walked();
+    await t.sent[0].answer({ credited: 900, wood: 88, balance: 388, streak: { days: 3, last_day: TODAY, rewards: [] } });
+    expect(t.state()).toMatchObject({ balance: 388, haul: { steps: 1000, wood: 97 }, streakInfo: { days: 3 } });
+  });
+
+  it('sends past days at once, the oldest first and one at a time', async () => {
+    const t = setup();
+    t.walkedOn({ [daysAgo(2)]: 4000, [YESTERDAY]: 3000 });
+    expect(t.sentDays()).toEqual([daysAgo(2)]);
+    await t.sent[0].answer();
+    expect(t.sent[1]).toMatchObject({ day: YESTERDAY, steps: 3000 });
+  });
+
+  it('sends nothing while the app isn’t online, and keeps it unsent', async () => {
+    const t = setup({ cloud: 'offline' });
+    t.walkedOn({ [YESTERDAY]: 3000 });
+    t.walk(500);
+    await walked();
+    expect(t.sent).toHaveLength(0);
+    expect(t.sync.hasUnsent()).toBe(true);
+  });
+
+  it('keeps a day unsent when more steps were counted while it was on its way', async () => {
+    const t = setup();
+    t.walk(500);
+    await walked();
+    t.change({ stepsToday: 700 });
+    await t.sent[0].answer();
+    expect(t.sync.hasUnsent()).toBe(true);
+    void t.sync.sendSteps();
+    expect(t.sent[1]).toMatchObject({ day: TODAY, steps: 700 });
+  });
+
+  it('sends today along without new steps: a lowered goal can complete a streak', async () => {
+    const t = setup({ stepsToday: 5000 });
+    t.sync.sendStepsSoon();
+    expect(t.sync.hasUnsent()).toBe(true);
+    await walked();
+    expect(t.sent).toMatchObject([{ day: TODAY, steps: 5000 }]);
+  });
+
+  it('sends days that failed again, the oldest first and before today', async () => {
+    const t = setup();
+    t.walkedOn({ [daysAgo(2)]: 4000 });
+    t.walkedOn({ [daysAgo(4)]: 1000, [daysAgo(3)]: 2000 });
+    await t.sent[0].fail('unknown');
+    await t.sent[1].fail('unknown');
+    // One failure doesn't hold up the next day.
+    await t.sent[2].fail('unknown');
+    expect(t.onResult).not.toHaveBeenCalled();
+    t.walk(100);
+    await walked();
+    for (let i = 3; i < 7; i++) await t.sent[i].answer();
+    expect(t.sentDays().slice(3)).toEqual([daysAgo(4), daysAgo(3), daysAgo(2), TODAY]);
+    expect(t.sync.hasUnsent()).toBe(false);
+  });
+
+  it('stops when the phone is offline, and says so', async () => {
+    const t = setup();
+    t.walkedOn({ [daysAgo(2)]: 4000, [YESTERDAY]: 3000 });
+    await t.sent[0].fail('offline');
+    expect(t.onResult.mock.calls).toEqual([['offline']]);
+    expect(t.sent).toHaveLength(1);
+    expect(t.sync.hasUnsent()).toBe(true);
+  });
+
+  describe('a day the server refuses', () => {
+    it('is given up when it’s in the past', async () => {
+      const t = setup();
+      t.walkedOn({ [daysAgo(7)]: 4000 });
+      await t.sent[0].fail('day_out_of_range');
+      expect(t.sync.hasUnsent()).toBe(false);
+      void t.sync.getLatest();
+      await t.asked[0].answer(answer(1, { steps: { [daysAgo(7)]: 50 } }));
+      expect(t.state().history[daysAgo(7)]).toBe(50);
+    });
+
+    it('stays unsent when it’s today, also when nothing was counted since the start', async () => {
+      const t = setup({ stepsToday: 800 });
+      const sending = t.sync.sendRecentSteps();
+      await t.sent[0].fail('day_out_of_range');
+      await sending;
+      expect(t.sync.hasUnsent()).toBe(true);
+      void t.sync.getLatest();
+      await t.asked[0].answer(answer(1));
+      expect(t.state().stepsToday).toBe(800);
+    });
+  });
+
+  describe('without the timer', () => {
+    it('sends what is unsent once', async () => {
+      const t = setup();
+      t.walk(500);
+      const sending = t.sync.sendSteps();
+      expect(t.sent).toMatchObject([{ day: TODAY, steps: 500 }]);
+      await t.sent[0].answer();
+      await sending;
+      await walked();
+      expect(t.sent).toHaveLength(1);
+    });
+
+    it('asks nothing when everything is sent', async () => {
+      const t = setup({ stepsToday: 500 });
+      await t.sync.sendSteps();
+      expect(t.sent).toHaveLength(0);
+    });
+  });
+
+  describe('while connecting', () => {
+    it('sends every day of the last 8 that has steps, whatever the status', async () => {
+      const history = { [daysAgo(8)]: 1, [daysAgo(7)]: 7000, [YESTERDAY]: 3000, [daysAgo(2)]: 0 };
+      const t = setup({ cloud: 'connecting', history, stepsToday: 200 });
+      const sending = t.sync.sendRecentSteps();
+      for (let i = 0; i < 3; i++) await t.sent[i].answer();
+      await sending;
+      expect(t.sent.map(({ day, steps }) => [day, steps])).toEqual([
+        [daysAgo(7), 7000],
+        [YESTERDAY, 3000],
+        [TODAY, 200],
+      ]);
+    });
+
+    it('skips a refused day, and passes any other error on', async () => {
+      const t = setup({ cloud: 'connecting', history: { [daysAgo(7)]: 7000, [YESTERDAY]: 3000 }, stepsToday: 200 });
+      const failed = expect(t.sync.sendRecentSteps()).rejects.toMatchObject({ reason: 'unknown' });
+      await t.sent[0].fail('day_out_of_range');
+      await t.sent[1].fail('unknown');
+      await failed;
+      expect(t.sent).toHaveLength(2);
+    });
+  });
+});
+
+describe('unsent steps', () => {
+  it('of another account are forgotten, and their Wood never arrives', async () => {
+    const t = setup();
+    t.walk(500);
+    await walked();
+    t.sync.forget();
+    expect(t.sync.hasUnsent()).toBe(false);
+    const fresh = t.change({ stepsToday: 0, balance: 300 });
+    await t.sent[0].answer({ credited: 500, wood: 50, balance: 9999 });
+    expect(t.state()).toBe(fresh);
+  });
+
+  it.each(['answer', 'refuse'] as const)('of the new account aren’t settled by an old request (%s)', async (how) => {
+    const t = setup();
+    t.walkedOn({ [YESTERDAY]: 500 });
+    t.sync.forget();
+    t.change({ cloud: 'connecting' });
+    t.walkedOn({ [YESTERDAY]: 400 });
+    if (how === 'answer') await t.sent[0].answer();
+    else await t.sent[0].fail('day_out_of_range');
+    expect(t.sync.hasUnsent()).toBe(true);
+  });
+
+  it('of today aren’t made by a refusal for the old account', async () => {
+    const t = setup();
+    t.walk(500);
+    await walked();
+    t.sync.forget();
+    await t.sent[0].fail('day_out_of_range');
+    expect(t.sync.hasUnsent()).toBe(false);
+  });
+
+  it('are forgotten with the progress, as are answers from before', async () => {
+    const t = setup({ cloud: 'connecting' });
+    t.walkedOn({ [YESTERDAY]: 500 });
+    void t.sync.getLatest();
+    t.sync.forgetProgress();
+    t.change({ history: {}, cloud: 'online' });
+    expect(t.sync.hasUnsent()).toBe(false);
+    await t.asked[0].answer(answer(9999));
+    expect(t.state().balance).toBe(0);
+    await soon();
+    expect(t.asked).toHaveLength(2);
+  });
+
+  it('aren’t sent any more, nor is anything downloaded, once it’s quiet', async () => {
+    const t = setup();
+    t.walk(500);
+    t.sync.getLatestSoon();
+    t.sync.quiet();
+    await walked();
+    expect(t.sent).toHaveLength(0);
+    expect(t.asked).toHaveLength(0);
+    expect(t.sync.hasUnsent()).toBe(true);
   });
 });
