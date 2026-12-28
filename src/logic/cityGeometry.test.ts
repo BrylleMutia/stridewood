@@ -1,5 +1,23 @@
-import { START_BOUNDS } from '../state/gameLogic';
-import { cityView, COS30, isoToPlan, keyX, keyY, lotKey } from './cityGeometry';
+import { SAMPLE_DAYS } from '../components/share/sampleDays';
+import { getItemArt } from '../components/items/itemShapes';
+import { sizeOf } from '../data/items';
+import { START_BOUNDS, type Bounds, type Placed } from '../state/gameLogic';
+import {
+  cityView,
+  COS30,
+  fitLawn,
+  isoToPlan,
+  K,
+  keyX,
+  keyY,
+  lotKey,
+  openingCamera,
+  panForView,
+  TILE,
+  WHOLE_LAWN,
+  type Camera,
+  type Size,
+} from './cityGeometry';
 
 describe('isoToPlan', () => {
   it('undoes the isometric projection on the ground', () => {
@@ -49,6 +67,131 @@ describe('cityView', () => {
     expect(cityView({ x: -5, y: -5, w: 26, h: 26 }).maxZoom).toBeCloseTo(3.5 * 52 / 32, 10);
     expect(cityView(START_BOUNDS).buildZoom).toBe(1.8);
     expect(cityView({ x: -5, y: -5, w: 26, h: 26 }).buildZoom).toBeCloseTo(1.8 * 52 / 32, 10);
+  });
+});
+
+/** The map view on the Pixel 10 Pro and on a 360 × 640 dp phone. */
+const SCREENS: [string, Size][] = [
+  ['a tall phone', { w: 387, h: 560 }],
+  ['a small phone', { w: 336, h: 330 }],
+];
+const GROWN: Bounds = { x: -5, y: -5, w: 26, h: 26 };
+
+/** Where a point of the drawing ends up in the map view. */
+function onScreen(bounds: Bounds, size: Size, cam: Camera, x: number, y: number) {
+  const fit = fitLawn(cityView(bounds), size);
+  return {
+    x: (fit.ox + fit.unit * x - size.w / 2) * cam.zoom + size.w / 2 + cam.tx,
+    y: (fit.oy + fit.unit * y - size.h / 2) * cam.zoom + size.h / 2 + cam.ty,
+  };
+}
+
+/** The box around what is built, roofs included, in the map view. */
+function townOnScreen(placed: readonly Placed[], bounds: Bounds, size: Size, cam: Camera) {
+  const corners = placed.flatMap(({ itemId, x, y }) => {
+    const [w, d] = sizeOf(itemId);
+    const point = (X: number, Y: number, up = 0) => onScreen(bounds, size, cam, (X - Y) * TILE * COS30, ((X + Y) * TILE) / 2 - up);
+    return [point(x, y, getItemArt(itemId).height), point(x + w, y), point(x, y + d), point(x + w, y + d)];
+  });
+  const [xs, ys] = [corners.map((c) => c.x), corners.map((c) => c.y)];
+  return { left: Math.min(...xs), top: Math.min(...ys), right: Math.max(...xs), bottom: Math.max(...ys) };
+}
+
+const at = (itemId: Placed['itemId'], x: number, y: number): Placed => ({ itemId, x, y });
+
+describe.each(SCREENS)('openingCamera on %s', (_, size) => {
+  const open = (placed: Placed[], bounds = START_BOUNDS) => openingCamera(cityView(bounds), placed, size);
+
+  function expectAllInView(placed: Placed[], bounds: Bounds, cam: Camera) {
+    const town = townOnScreen(placed, bounds, size, cam);
+    expect(town.left).toBeGreaterThanOrEqual(0);
+    expect(town.top).toBeGreaterThanOrEqual(0);
+    expect(town.right).toBeLessThanOrEqual(size.w);
+    expect(town.bottom).toBeLessThanOrEqual(size.h);
+    // Where the player could have panned to, so the first drag doesn't jump.
+    expect(Math.abs(cam.tx)).toBeLessThanOrEqual((size.w / 2) * cam.zoom);
+    expect(Math.abs(cam.ty)).toBeLessThanOrEqual((size.h / 2) * cam.zoom);
+  }
+
+  it('shows the whole lawn of an empty town, and of a town all over its lawn', () => {
+    expect(open([])).toEqual(WHOLE_LAWN);
+    expect(open([], GROWN)).toEqual(WHOLE_LAWN);
+    expect(open([...SAMPLE_DAYS.full.placed])).toEqual(WHOLE_LAWN);
+    expect(open([...SAMPLE_DAYS.wide.placed], GROWN)).toEqual(WHOLE_LAWN);
+    // Two opposite corners are enough.
+    expect(open([at('lamp-post', 0, 15), at('lamp-post', 15, 0)])).toEqual(WHOLE_LAWN);
+  });
+
+  it('opens on a single building at building zoom, in the middle', () => {
+    const placed = [at('bakery', 3, 9)];
+    const cam = open(placed);
+    expect(cam.zoom).toBe(1.8);
+    const town = townOnScreen(placed, START_BOUNDS, size, cam);
+    expect((town.left + town.right) / 2).toBeCloseTo(size.w / 2, 6);
+    expect(Math.abs((town.top + town.bottom) / 2 - size.h / 2)).toBeLessThan(size.h * 0.05);
+    expectAllInView(placed, START_BOUNDS, cam);
+  });
+
+  it.each([
+    [0, 0],
+    [15, 0],
+    [0, 15],
+    [15, 15],
+  ])('keeps a town in the corner at %i,%i in view', (x, y) => {
+    // The tallest building.
+    const placed = [at('clock-tower', x, y)];
+    const cam = open(placed);
+    expect(cam.zoom).toBe(1.8);
+    expectAllInView(placed, START_BOUNDS, cam);
+  });
+
+  it('zooms out as far as a bigger town needs, never past the whole lawn', () => {
+    const town = (n: number) => [at('clock-tower', 1, 1), at('clock-tower', 1 + n, 1 + n), at('clock-tower', 1 + n, 1), at('clock-tower', 1, 1 + n)];
+    const zooms = Array.from({ length: 14 }, (_, n) => {
+      const cam = open(town(n));
+      expectAllInView(town(n), START_BOUNDS, cam);
+      return cam.zoom;
+    });
+    expect(zooms).toEqual([...zooms].sort((a, b) => b - a));
+    expect(zooms[0]).toBe(1.8);
+    expect(zooms[6]).toBeGreaterThan(1);
+    expect(zooms[13]).toBe(1);
+  });
+
+  it('opens a few buildings on a grown lawn with lots as large as on a new one', () => {
+    const placed = [at('bakery', -4, -4)];
+    const cam = open(placed, GROWN);
+    expect(cam.zoom).toBe(cityView(GROWN).buildZoom);
+    expectAllInView(placed, GROWN, cam);
+    // The same town, seen from as close as possible, whether or not land was bought.
+    const lot = (bounds: Bounds, c: Camera) => fitLawn(cityView(bounds), size).unit * c.zoom;
+    expect(lot(GROWN, cam) / lot(START_BOUNDS, open([at('bakery', 3, 9)]))).toBeCloseTo(1, 0);
+  });
+});
+
+describe('panForView', () => {
+  const LONG: Bounds = { x: -5, y: 0, w: 26, h: 16 };
+
+  it('leaves the whole lawn where it is', () => {
+    expect(panForView(cityView(START_BOUNDS), 0, 0, 'top')).toEqual([0, 0]);
+    expect(panForView(cityView(START_BOUNDS), 0, 0, 'iso')).toEqual([0, 0]);
+  });
+
+  it.each([START_BOUNDS, LONG])('keeps a lot in the middle of the screen in the other view', (bounds) => {
+    const g = cityView(bounds);
+    const [size, zoom] = [{ w: 387, h: 560 }, 1.8];
+    const { unit } = fitLawn(g, size);
+    for (const [x, y] of [[2.5, 1], [13, 4], [8, 8]]) {
+      const [X, Y] = [x * TILE - g.Xc, y * TILE - g.Yc];
+      const iso = [-(X - Y) * COS30, -(X + Y) / 2].map((v) => v * unit * zoom);
+      const top = [-X, -Y].map((v) => v * K * g.topFit * unit * zoom);
+      const there = panForView(g, iso[0], iso[1], 'top');
+      expect(there[0]).toBeCloseTo(top[0], 6);
+      expect(there[1]).toBeCloseTo(top[1], 6);
+      const back = panForView(g, ...there, 'iso');
+      expect(back[0]).toBeCloseTo(iso[0], 6);
+      expect(back[1]).toBeCloseTo(iso[1], 6);
+    }
   });
 });
 
