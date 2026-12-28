@@ -104,9 +104,9 @@ const keepLocalProfile = (cur: SyncState, next: SyncState): SyncState =>
  */
 export function createSync({ store, server, onResult, onCityNews }: Deps) {
   /**
-   * Counts up with every state request, every change the server confirms and every step sync
-   * it answers, so they can be put in order: what came after the request may be
-   * missing from its answer (#359).
+   * Counts up with every state request, every change the server confirms, every purchase that
+   * ends and every step sync that is sent or answered, so they can be put in order: what came
+   * after the request may be missing from its answer (#359).
    */
   let clock = 0;
   /** `asked` of the answer in the store: an older one that comes in later is dropped. */
@@ -121,12 +121,16 @@ export function createSync({ store, server, onResult, onCityNews }: Deps) {
   let streakAt = 0;
   /** Purchases in progress: an answer taken over then could count what they bought twice. */
   let buying = 0;
+  /** When a purchase last ended. */
+  let boughtAt = 0;
   /** Bumped by every local change a request made earlier wouldn't include. */
   let localGen = 0;
   let timer: ReturnType<typeof setTimeout> | null = null;
   /** Days whose steps were raised on this phone, until an answer surely includes them. */
   let stepDays = new Map<string, Confirmed>();
   let stepTimer: ReturnType<typeof setTimeout> | null = null;
+  /** The step sync on its way (one at a time, see sendDay); it never fails. */
+  let sendingDay: Promise<void> | null = null;
   /** City changes sent to the server, until an answer surely includes them. */
   let sentCity: { op: G.CityOp; confirmed: Confirmed }[] = [];
   /** The order city changes were made in; ones queued before this start aren't in it (they're the oldest). */
@@ -285,6 +289,7 @@ export function createSync({ store, server, onResult, onCityNews }: Deps) {
 
   const purchaseEnded = () => {
     buying--;
+    boughtAt = ++clock;
     const answer = held;
     if (buying > 0 || !answer) return;
     held = null;
@@ -306,12 +311,31 @@ export function createSync({ store, server, onResult, onCityNews }: Deps) {
   };
 
   /**
-   * One day's total to the server; whatever it credits joins the haul. A day the server
-   * refuses is skipped, not a failure: behind UTC, the oldest one is too old for it every
-   * evening (#364).
+   * One day's newest total to the server. One request at a time: with two on their way, the
+   * older answer could come last and put its Wood back (#390).
    */
-  const sendDay = async (day: string, steps: number) => {
+  const sendDay = async (day: string) => {
     const sentBy = account;
+    while (sendingDay) await sendingDay;
+    if (sentBy !== account) return;
+    const sent = postDay(day, stepsOn(day));
+    const ended = sent.catch(() => {});
+    sendingDay = ended;
+    try {
+      await sent;
+    } finally {
+      // Another account doesn't wait for this one, and may have its own on the way.
+      if (sendingDay === ended) sendingDay = null;
+    }
+  };
+
+  /**
+   * Whatever the server credits joins the haul. A day it refuses is skipped, not a failure:
+   * behind UTC, the oldest one is too old for it every evening (#364).
+   */
+  const postDay = async (day: string, steps: number) => {
+    const sentBy = account;
+    const sentAt = ++clock;
     // The server has this number now, or never will. From here on its own counts, also when it's
     // lower (its daily limit). More steps counted meanwhile keep the day unsent.
     const settle = () => {
@@ -330,6 +354,14 @@ export function createSync({ store, server, onResult, onCityNews }: Deps) {
     // Signed in or out meanwhile: this is the old account's Wood.
     if (sentBy !== account) return;
     settle();
+    const haul = (cur: SyncState) => G.addToHaul(cur.haul, res.credited, res.wood);
+    // The server may have handled a purchase before or after this: only a new answer says how
+    // much Wood there is now (#390). The streak waits for it too, so a reward comes with its Wood.
+    if (buying > 0 || boughtAt > sentAt) {
+      store.set((cur) => ({ haul: haul(cur) }));
+      getLatestSoon();
+      return;
+    }
     const streak = toStreakInfo(res.streak);
     // An answer with the state that was asked for earlier can't replace this balance and streak,
     // also when the day stays unsent (#386, #391).
@@ -337,7 +369,7 @@ export function createSync({ store, server, onResult, onCityNews }: Deps) {
     if (streak) streakAt = clock;
     store.set((cur) => ({
       balance: res.balance,
-      haul: G.addToHaul(cur.haul, res.credited, res.wood),
+      haul: haul(cur),
       ...adoptStreak(cur, streak),
     }));
   };
@@ -346,7 +378,7 @@ export function createSync({ store, server, onResult, onCityNews }: Deps) {
   const sendDays = async (days: readonly string[]) => {
     for (const day of days) {
       try {
-        await sendDay(day, stepsOn(day));
+        await sendDay(day);
       } catch (e) {
         if (!isOffline(e)) continue;
         onResult('offline');
@@ -366,17 +398,22 @@ export function createSync({ store, server, onResult, onCityNews }: Deps) {
     if (cloud === 'online') await sendDays([...unsentDays().filter((day) => day !== dateKey), dateKey]);
   };
 
-  /** Batches steps that come in quickly into one server call. */
+  /** Batches steps that come in quickly into one server call, after the one on its way. */
   const sendStepsSoon = () => {
     cancelStepTimer();
     stepTimer = setTimeout(() => {
       stepTimer = null;
-      void sendStepsNow();
+      if (sendingDay) sendStepsSoon();
+      else void sendStepsNow();
     }, STEP_SEND_DELAY);
   };
 
-  /** Sends what is unsent without waiting for the timer: a purchase may need the Wood of the latest steps. */
+  /**
+   * Waits for the step sync on its way, then sends what is still unsent without waiting for the
+   * timer: a purchase may need the Wood of the latest steps.
+   */
   const sendSteps = async () => {
+    while (sendingDay) await sendingDay;
     if (!stepTimer && unsentDays().length === 0) return;
     cancelStepTimer();
     await sendStepsNow();
@@ -388,7 +425,7 @@ export function createSync({ store, server, onResult, onCityNews }: Deps) {
    */
   const sendRecentSteps = async () => {
     const days = G.recentDays(store.get(), new Date(), RECENT_DAYS).filter((d) => d.steps > 0);
-    for (const d of days) await sendDay(d.key, d.steps);
+    for (const d of days) await sendDay(d.key);
   };
 
   /** City changes in the order they were made. */
@@ -671,6 +708,7 @@ export function createSync({ store, server, onResult, onCityNews }: Deps) {
     forgetProgress();
     account++;
     buying = 0;
+    sendingDay = null;
     held = null;
     refetches = 0;
     sentCity = [];

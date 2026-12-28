@@ -740,6 +740,157 @@ describe('sending steps', () => {
     expect(t.sync.hasUnsent()).toBe(true);
   });
 
+  describe('while another is on its way', () => {
+    /** Today at 100 steps, sent but not answered; then on to 200. */
+    const walkOn = async () => {
+      const t = setup({ balance: 70 });
+      t.walk(100);
+      await walked();
+      t.walk(200);
+      return t;
+    };
+
+    it('waits for its answer, so the Wood can’t go back to an older number', async () => {
+      const t = await walkOn();
+      await tick(5000);
+      expect(t.sent).toHaveLength(1);
+      expect(t.sync.hasUnsent()).toBe(true);
+      await t.sent[0].answer({ credited: 100, wood: 10, balance: 80 });
+      // Counted while waiting: only the newest total goes up.
+      t.walk(250);
+      await walked();
+      expect(t.sent.slice(1)).toMatchObject([{ day: TODAY, steps: 250 }]);
+      await t.sent[1].answer({ credited: 150, wood: 15, balance: 95 });
+      expect(t.state()).toMatchObject({ balance: 95, haul: { steps: 250, wood: 25 } });
+      expect(t.sync.hasUnsent()).toBe(false);
+    });
+
+    it('loses no steps when that one fails', async () => {
+      const t = await walkOn();
+      await t.sent[0].fail('unknown');
+      await walked();
+      expect(t.sent[1]).toMatchObject({ day: TODAY, steps: 200 });
+    });
+
+    it('goes out right after it for a purchase, which waits for both', async () => {
+      const t = await walkOn();
+      const ready = jest.fn();
+      void t.sync.sendSteps().then(ready);
+      await tick();
+      expect(t.sent).toHaveLength(1);
+      await t.sent[0].answer({ balance: 80 });
+      expect(t.sent[1]).toMatchObject({ day: TODAY, steps: 200 });
+      expect(ready).not.toHaveBeenCalled();
+      await t.sent[1].answer({ balance: 90 });
+      expect(ready).toHaveBeenCalled();
+      expect(t.state().balance).toBe(90);
+      await walked();
+      expect(t.sent).toHaveLength(2);
+    });
+
+    it('isn’t needed for a purchase when that one had every step', async () => {
+      const t = setup();
+      t.walk(100);
+      await walked();
+      const ready = jest.fn();
+      void t.sync.sendSteps().then(ready);
+      await tick();
+      expect(ready).not.toHaveBeenCalled();
+      await t.sent[0].answer({ balance: 80 });
+      expect(ready).toHaveBeenCalled();
+      expect(t.sent).toHaveLength(1);
+    });
+
+    it('waits while connecting too, and then has the newest total', async () => {
+      const t = await walkOn();
+      t.change({ cloud: 'connecting' });
+      const sending = t.sync.sendBeforeDownload();
+      await tick();
+      expect(t.sent).toHaveLength(1);
+      t.change({ stepsToday: 300 });
+      await t.sent[0].answer({ balance: 80 });
+      expect(t.sent[1]).toMatchObject({ day: TODAY, steps: 300 });
+      await t.sent[1].answer({ balance: 100 });
+      await sending;
+    });
+
+    it('doesn’t wait for one of another account, and is dropped when it was that account’s', async () => {
+      const t = await walkOn();
+      void t.sync.sendBeforeDownload();
+      t.sync.forget();
+      t.change({ stepsToday: 0, balance: 300 });
+      t.walk(40);
+      await walked();
+      expect(t.sent.slice(1)).toMatchObject([{ day: TODAY, steps: 40 }]);
+      await t.sent[0].answer({ balance: 80 });
+      expect(t.state().balance).toBe(300);
+      await t.sent[1].answer({ balance: 304 });
+      await tick(5000);
+      expect(t.sent).toHaveLength(2);
+      expect(t.state().balance).toBe(304);
+    });
+  });
+
+  // The server may have handled either one first, so neither answer says how much Wood there is now.
+  describe('that overlap a purchase', () => {
+    const reward = { days: 5, day: TODAY, wood: 50 };
+    const fiveDays = { days: 5, last_day: TODAY, rewards: [reward] };
+    /** A purchase on its way, and then steps. */
+    const buyAndWalk = async () => {
+      const t = setup({ balance: 1000 });
+      const purchase = t.buy();
+      t.walk(100);
+      await walked();
+      const bought = async (balance: number) => {
+        t.sync.ignoreEarlier();
+        t.change({ balance });
+        await purchase.end();
+      };
+      return { t, purchase, bought };
+    };
+
+    it('don’t put back the Wood from before it, and a download brings the right number', async () => {
+      const { t, bought } = await buyAndWalk();
+      await bought(700);
+      await t.sent[0].answer({ credited: 100, wood: 10, balance: 1010, streak: fiveDays });
+      // The streak comes with its Wood: alone, its reward would be taken off the Wood shown.
+      expect(t.state()).toMatchObject({ balance: 700, haul: { steps: 100, wood: 10 }, streakInfo: null });
+      expect(t.sync.hasUnsent()).toBe(false);
+      await soon();
+      await t.asked[0].answer(answer(760, { steps: { [TODAY]: 100 }, streak: fiveDays }));
+      expect(t.state()).toMatchObject({ balance: 760, stepsToday: 100, streakInfo: { days: 5 } });
+    });
+
+    it('don’t lose their Wood when they were answered before it', async () => {
+      const { t, bought } = await buyAndWalk();
+      await t.sent[0].answer({ credited: 100, wood: 10, balance: 710 });
+      await bought(700);
+      expect(t.state()).toMatchObject({ balance: 700, haul: { steps: 100, wood: 10 } });
+      await soon();
+      await t.asked[0].answer(answer(710));
+      expect(t.state().balance).toBe(710);
+    });
+
+    it('don’t count over its own check', async () => {
+      const { t, purchase } = await buyAndWalk();
+      void purchase.check();
+      await t.sent[0].answer({ balance: 1010 });
+      await t.asked[0].answer(answer(710));
+      expect(t.state().balance).toBe(710);
+      await purchase.end();
+    });
+
+    it('bring their Wood again once they’re sent after it', async () => {
+      const { t, bought } = await buyAndWalk();
+      await bought(700);
+      await t.sent[0].answer({ balance: 1010 });
+      t.walk(200);
+      await walked();
+      await t.sent[1].answer({ balance: 720 });
+      expect(t.state().balance).toBe(720);
+    });
+  });
+
   describe('a day the server refuses', () => {
     it('is given up when it’s in the past', async () => {
       const t = setup();
