@@ -1347,7 +1347,7 @@ describe('reward popups', () => {
   };
   /** The popup that is open now, after `RewardPopups` had its turn. */
   const open = () => {
-    store().openNextPopup();
+    store().openNextPopup(true);
     return store().popup;
   };
   const GOAL = { kind: 'goal', day: '2026-12-01', steps: 6000 } as const;
