@@ -58,7 +58,7 @@ export default function ProfileScreen() {
       forceLegendary: st.forceLegendary,
       forceFoil: st.forceFoil,
       addSteps: st.addSteps,
-      setGoal: st.setGoal,
+      changeGoal: st.changeGoal,
       setSetting: st.setSetting,
       reset: st.reset,
       replayOnboarding: st.replayOnboarding,
@@ -246,8 +246,8 @@ export default function ProfileScreen() {
         <Row icon="target" label="Daily goal">
           <Stepper
             value={formatNumber(s.goal)}
-            onMinus={() => s.setGoal(s.goal - GOAL_STEP)}
-            onPlus={() => s.setGoal(s.goal + GOAL_STEP)}
+            onMinus={() => s.changeGoal(-GOAL_STEP)}
+            onPlus={() => s.changeGoal(GOAL_STEP)}
           />
         </Row>
         <Row icon="smartphone" label="Haptic feedback">

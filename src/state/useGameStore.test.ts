@@ -442,6 +442,39 @@ describe('quick profile changes (#333)', () => {
     expect(useGameStore.getState().goal).toBe(3000);
   });
 
+  it('counts every step of the goal, however fast they come (#345)', async () => {
+    // Nothing is drawn in between, as when taps come faster than the screen updates.
+    const { changeGoal } = useGameStore.getState();
+    for (let i = 0; i < 10; i++) changeGoal(-500);
+    expect(useGameStore.getState().goal).toBe(3000);
+    await arriveNewestFirst();
+
+    expect(server.goal).toBe(3000);
+    expect(useGameStore.getState()).toMatchObject({ goal: 3000, profilePending: false });
+  });
+
+  it('adds up quick steps in both directions', async () => {
+    const { changeGoal } = useGameStore.getState();
+    for (const by of [500, 500, -500, 500]) changeGoal(by);
+    await arriveNewestFirst();
+
+    expect(server.goal).toBe(9000);
+    expect(useGameStore.getState().goal).toBe(9000);
+  });
+
+  it.each([
+    ['lowest', 2000, -500, 1000],
+    ['highest', 29000, 500, 30000],
+  ])('stops quick steps at the %s goal', async (_, start, by, end) => {
+    useGameStore.setState({ goal: start });
+    const { changeGoal } = useGameStore.getState();
+    for (let i = 0; i < 5; i++) changeGoal(by);
+    await arriveNewestFirst();
+
+    expect(server.goal).toBe(end);
+    expect(useGameStore.getState().goal).toBe(end);
+  });
+
   it('ends on the last name and portrait', async () => {
     useGameStore.getState().setDisplayName('Bry');
     useGameStore.getState().setAvatar('curly');
