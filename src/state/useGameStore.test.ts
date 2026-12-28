@@ -102,8 +102,8 @@ beforeEach(() => {
     cloud: 'offline',
     onboarded: true,
     haul: { steps: 0, wood: 0 },
-    showHaul: false,
-    streakUp: false,
+    woodDue: false,
+    popup: null,
     cityTiles: {},
     notifications: [],
     notificationsReadPending: [],
@@ -1318,17 +1318,6 @@ describe('streak rewards', () => {
     expect(useGameStore.getState()).toMatchObject({ streakInfo: { days: 5 }, streakSeen: [`${today}:5`] });
   });
 
-  it('remembers what the card showed, and the day only when it was today’s card', () => {
-    const { markStreakShown } = useGameStore.getState();
-    markStreakShown({ day: today, walked: false, keys: ['a'] });
-    expect(useGameStore.getState()).toMatchObject({ streakSeen: ['a'], streakShownDay: null });
-    markStreakShown({ day: today, walked: true, keys: ['b'] });
-    expect(useGameStore.getState()).toMatchObject({ streakSeen: ['a', 'b'], streakShownDay: today });
-    // The Wood leaving and the card closing both report it.
-    markStreakShown({ day: today, walked: true, keys: ['b'] });
-    expect(useGameStore.getState().streakSeen).toEqual(['a', 'b']);
-  });
-
   it('sends today’s steps again after a lowered goal, which may complete a streak', async () => {
     await useGameStore.getState().connect();
     mocked.syncSteps.mockClear();
@@ -1350,51 +1339,98 @@ describe('streak rewards', () => {
   });
 });
 
-describe('wood haul popup', () => {
+describe('reward popups', () => {
+  const store = () => useGameStore.getState();
   const walked = (steps: number, wood: number, balance: number) => {
     useGameStore.setState({ stepsToday: steps });
     mocked.syncSteps.mockResolvedValue({ day: '', steps, credited: steps, wood, balance });
   };
+  /** The popup that is open now, after `RewardPopups` had its turn. */
+  const open = () => {
+    store().openNextPopup();
+    return store().popup;
+  };
+  const GOAL = { kind: 'goal', day: '2026-12-01', steps: 6000 } as const;
 
-  it('opens on connect once 500+ steps were credited, with what the server rolled', async () => {
+  it('makes Wood due on connect once 500+ steps were credited, with what the server rolled', async () => {
     walked(620, 58, 458);
-    await useGameStore.getState().connect();
-    expect(useGameStore.getState()).toMatchObject({ showHaul: true, haul: { steps: 620, wood: 58 }, balance: 458 });
+    await store().connect();
+    expect(store().balance).toBe(458);
+    expect(open()).toEqual({ kind: 'wood', haul: { steps: 620, wood: 58 } });
+  });
+
+  it('knows Wood is due in the very update that ends connecting', async () => {
+    walked(620, 58, 458);
+    const seen: boolean[] = [];
+    const stop = useGameStore.subscribe((s, before) => {
+      if (s.cloud === 'online' && before.cloud !== 'online') seen.push(s.woodDue);
+    });
+    await store().connect();
+    stop();
+    expect(seen).toEqual([true]);
   });
 
   it('keeps adding up below 500 and stays closed', async () => {
     walked(300, 31, 431);
-    await useGameStore.getState().connect();
-    expect(useGameStore.getState()).toMatchObject({ showHaul: false, haul: { steps: 300, wood: 31 } });
-    walked(560, 25, 456);
+    await store().connect();
+    expect(open()).toBeNull();
+    expect(store().haul).toEqual({ steps: 300, wood: 31 });
+    useGameStore.setState({ stepsToday: 560 });
     mocked.syncSteps.mockResolvedValue({ day: '', steps: 560, credited: 260, wood: 25, balance: 456 });
-    await useGameStore.getState().connect();
-    expect(useGameStore.getState()).toMatchObject({ showHaul: true, haul: { steps: 560, wood: 56 } });
-  });
-
-  it('starts a new haul when dismissed', async () => {
-    walked(900, 90, 490);
-    await useGameStore.getState().connect();
-    useGameStore.getState().dismissHaul();
-    expect(useGameStore.getState()).toMatchObject({ showHaul: false, haul: { steps: 0, wood: 0 } });
-  });
-
-  it('leaves the streak card alone, and opens on the next app open', async () => {
-    useGameStore.getState().setStreakUp(true);
-    walked(900, 90, 490);
-    await useGameStore.getState().connect();
-    expect(useGameStore.getState()).toMatchObject({ showHaul: false, haul: { steps: 900, wood: 90 } });
-    useGameStore.getState().setStreakUp(false);
-    mocked.syncSteps.mockResolvedValue({ day: '', steps: 900, credited: 0, wood: 0, balance: 490 });
-    await useGameStore.getState().connect();
-    expect(useGameStore.getState()).toMatchObject({ showHaul: true, haul: { steps: 900, wood: 90 } });
+    await store().connect();
+    expect(open()).toEqual({ kind: 'wood', haul: { steps: 560, wood: 56 } });
   });
 
   it('waits for the first open after onboarding', async () => {
     useGameStore.setState({ onboarded: false });
     walked(900, 90, 490);
-    await useGameStore.getState().connect();
-    expect(useGameStore.getState()).toMatchObject({ showHaul: false, haul: { steps: 900, wood: 90 } });
+    await store().connect();
+    expect(open()).toBeNull();
+    expect(store().haul).toEqual({ steps: 900, wood: 90 });
+  });
+
+  it('closes only the popup that is named, so a second close can’t reach the next one', () => {
+    useGameStore.setState({ popup: GOAL, stepsToday: initialData().goal });
+    store().closePopup(GOAL);
+    expect(store()).toMatchObject({ popup: null, goalCelebratedDay: '2026-12-01' });
+    const next = open();
+    expect(next).toMatchObject({ kind: 'goal', day: dayKey() });
+    store().closePopup(GOAL);
+    store().markPopupSeen(GOAL);
+    expect(store().popup).toBe(next);
+  });
+
+  it('counts the streak card as shown once its Wood is flying, while it stays open', () => {
+    const rewards = [{ days: 5, day: '2026-12-01', wood: 50 }];
+    useGameStore.setState({ streakInfo: { days: 5, lastDay: '2026-12-01', rewards }, streakSeen: [] });
+    const popup = open()!;
+    expect(popup.kind).toBe('streak');
+    store().markPopupSeen(popup);
+    expect(store()).toMatchObject({ popup, streakSeen: ['2026-12-01:5'] });
+    store().closePopup(popup);
+    expect(store()).toMatchObject({ popup: null, streakSeen: ['2026-12-01:5'] });
+  });
+
+  it('never saves an open popup on the phone', () => {
+    useGameStore.setState({ popup: GOAL, woodDue: true });
+    const saved = useGameStore.persist.getOptions().partialize!(store());
+    expect(saved).not.toHaveProperty('popup');
+    expect(saved).not.toHaveProperty('woodDue');
+  });
+
+  it.each<[string, () => Promise<unknown>]>([
+    ['signing in', () => (mocked.verifySignInCode.mockResolvedValue(SIGNED_IN), store().signIn('bry@example.com', '123456'))],
+    ['signing out', () => (useGameStore.setState({ accountEmail: 'bry@example.com' }), store().signOut())],
+    ['deleting the account', () => (mocked.deleteAccount.mockResolvedValue(undefined as never), store().deleteAccount())],
+    ['a login that ended', () => (useGameStore.setState({ accountId: 'user-0' }), store().connect())],
+    ['a reset', () => (mocked.resetProgress.mockResolvedValue(undefined as never), store().reset())],
+  ])('is cleared by %s', async (_, leave) => {
+    useGameStore.setState({ popup: GOAL, woodDue: true, cloud: 'online', haul: { steps: 700, wood: 70 } });
+    await leave();
+    await flush();
+    expect(store()).toMatchObject({ popup: null, woodDue: false, haul: { steps: 0, wood: 0 } });
+    store().pauseLive();
+    useGameStore.setState({ accountEmail: null });
   });
 });
 

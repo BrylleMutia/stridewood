@@ -13,13 +13,10 @@ import Animated, {
   type SharedValue,
 } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
-import { useShallow } from 'zustand/react/shallow';
 
 import { pickCheer } from '../../data/cheers';
 import { haptic } from '../../lib/haptics';
 import { sound } from '../../lib/sound';
-import { goalCelebrationDue } from '../../state/gameLogic';
-import { useGameStore } from '../../state/useGameStore';
 import { SPRING } from '../../theme/motion';
 import { colors } from '../../theme/tokens';
 import { ChipBurst, type ChipPiece } from '../effects/ChipBurst';
@@ -59,28 +56,18 @@ const PIECES: readonly ChipPiece[] = [
 
 /**
  * "Daily goal reached!": plays once per day, the first time today's steps
- * reach the goal while the app is open (or on the first open after). Waits
- * for the Wood popup, so two celebrations never stack; the streak card follows.
+ * reach the goal while the app is open (or on the first open after). `steps` is
+ * what the day had when it opened; null is closed.
  */
-export function GoalReachedModal() {
-  const { due, haulUp, markGoalCelebrated } = useGameStore(
-    useShallow((s) => ({
-      due: goalCelebrationDue(s, s.goalCelebratedDay),
-      haulUp: s.showHaul,
-      markGoalCelebrated: s.markGoalCelebrated,
-    })),
-  );
-  const visible = due && !haulUp;
+export function GoalReachedModal({ steps, onClose }: { steps: number | null; onClose: () => void }) {
   return (
-    <Modal visible={visible} transparent animationType="fade" statusBarTranslucent onRequestClose={markGoalCelebrated}>
-      {visible && <GoalCard onClose={markGoalCelebrated} />}
+    <Modal visible={steps !== null} transparent animationType="fade" statusBarTranslucent onRequestClose={onClose}>
+      {steps !== null && <GoalCard steps={steps} onClose={onClose} />}
     </Modal>
   );
 }
 
-function GoalCard({ onClose }: { onClose: () => void }) {
-  // Frozen when it opens, like the Wood popup: the numbers don't tick under the player's eyes.
-  const [steps] = React.useState(() => useGameStore.getState().stepsToday);
+function GoalCard({ steps, onClose }: { steps: number; onClose: () => void }) {
   const [cheer] = React.useState(() => pickCheer());
   const reduceMotion = useReducedMotion();
   const closing = useRef(false);

@@ -10,11 +10,11 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
-import { useShallow } from 'zustand/react/shallow';
 
 import { pickCheer } from '../../data/cheers';
 import { haptic } from '../../lib/haptics';
 import { ChipBurst } from '../effects/ChipBurst';
+import type { Haul } from '../../state/gameLogic';
 import { useGameStore } from '../../state/useGameStore';
 import { REDUCE_MOTION, SPRING } from '../../theme/motion';
 import { colors } from '../../theme/tokens';
@@ -32,28 +32,24 @@ const CHIP_COLORS = [colors.wood.DEFAULT, colors.wood.light, colors.wood.grain, 
  * "Your walk paid off": shown on an app open once the steps credited since it
  * last showed reach HAUL_MIN_STEPS. Wood is already in the wallet (the server
  * rolled it when the steps synced); this celebrates it, and closing it starts
- * a new haul.
+ * a new haul. `shown` null is closed.
  */
-export function WoodHaulModal() {
-  const { visible, dismissHaul } = useGameStore(useShallow((s) => ({ visible: s.showHaul, dismissHaul: s.dismissHaul })));
+export function WoodHaulModal({ shown, onClose }: { shown: Haul | null; onClose: () => void }) {
   return (
-    <Modal visible={visible} transparent animationType="fade" statusBarTranslucent onRequestClose={dismissHaul}>
+    <Modal visible={!!shown} transparent animationType="fade" statusBarTranslucent onRequestClose={onClose}>
       <View
         className="flex-1 items-center justify-center"
         style={{ paddingHorizontal: REWARD_CARD.screenPad, backgroundColor: colors.scrim }}
       >
         {/* Mounted per opening, so every popup starts its animation from scratch. */}
-        {visible && <HaulCard onClose={dismissHaul} />}
+        {shown && <HaulCard shown={shown} onClose={onClose} />}
       </View>
     </Modal>
   );
 }
 
-function HaulCard({ onClose }: { onClose: () => void }) {
+function HaulCard({ shown, onClose }: { shown: Haul; onClose: () => void }) {
   const balance = useGameStore((s) => s.balance);
-  // Frozen when it opens: steps synced while it's up join the next haul, so the
-  // numbers don't change under the player's eyes.
-  const [shown] = useState(() => useGameStore.getState().haul);
   // A new cheer each time the popup opens, fixed while it's up.
   const [cheer] = useState(() => pickCheer());
   const [counted, setCounted] = useState(0);

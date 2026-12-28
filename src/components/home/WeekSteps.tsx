@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { View } from 'react-native';
 import Animated, { useAnimatedRef, useSharedValue } from 'react-native-reanimated';
 
-import { rewardUp } from '../../logic/streakRewards';
+import { rewardUp } from '../../logic/rewardPopups';
 import { weekSummary, type DayStat } from '../../state/gameLogic';
 import { useGameStore } from '../../state/useGameStore';
 import { REDUCE_MOTION } from '../../theme/motion';

@@ -15,7 +15,8 @@ import type { PackCard } from '../logic/openPack';
 import { packPity, pityOf } from '../logic/pity';
 import { pushPending, pushStep, type PushSent } from '../logic/push';
 import { DEFAULT_NOTIFY, type NotifySettings } from '../logic/reminders';
-import { adoptStreak, toStreakInfo, type StreakCard } from '../logic/streakRewards';
+import { nextPopup, popupSeen, skipPopups, woodDueOnOpen, type RewardPopup } from '../logic/rewardPopups';
+import { adoptStreak, toStreakInfo } from '../logic/streakRewards';
 import * as api from './backend';
 import { BackendError, type BackendReason } from './backend';
 import { CACHE_VERSION, migrateCache, sanitizeCache, toCache } from './cache';
@@ -112,13 +113,10 @@ interface GameStore extends G.GameData, Settings {
   stepTrackingRequested: boolean;
   /** Persisted: steps and Wood credited since the "your walk paid off" popup last showed. */
   haul: G.Haul;
-  /** Not persisted: the popup is up (set by an app open once the haul is big enough). */
-  showHaul: boolean;
-  /**
-   * Not persisted: the streak card is on screen. Closing the phone's share menu counts as an
-   * app open, and the Wood popup would take the card's place: it waits for the next one.
-   */
-  streakUp: boolean;
+  /** Not persisted: this app open earned the Wood popup, which hasn't been shown yet. */
+  woodDue: boolean;
+  /** Not persisted: the reward popup on screen. Only the player closes it (`logic/rewardPopups.ts`). */
+  popup: RewardPopup | null;
   /** Persisted: last known tiles of the cities that aren't active (see cache.ts). */
   cityTiles: Record<string, G.Placed[]>;
   /** Persisted: the newest notifications (the bell on Home), newest first. */
@@ -263,13 +261,17 @@ interface GameStore extends G.GameData, Settings {
   reset: () => Promise<ResetResult>;
   /** Stops live updates while the app is in the background (connect() resumes them). */
   pauseLive: () => void;
-  /** Closes the popup and starts a new haul. */
-  dismissHaul: () => void;
-  /** The "daily goal reached" moment played today. */
-  markGoalCelebrated: () => void;
-  /** The streak card was seen, with the rewards on it. */
-  markStreakShown: (card: Pick<StreakCard, 'day' | 'walked' | 'keys'>) => void;
-  setStreakUp: (up: boolean) => void;
+  /** Opens the next reward popup, if one is due and may open now. */
+  openNextPopup: () => void;
+  /**
+   * The player closed this popup. It's named because a tap and Android's back button can both
+   * close it: the second one must not close the popup that follows.
+   */
+  closePopup: (popup: RewardPopup) => void;
+  /** This popup counts as seen, but stays open (the streak card once its Wood is flying). */
+  markPopupSeen: (popup: RewardPopup) => void;
+  /** Counts every reward popup as seen without showing it (the e2e setup). */
+  skipPopups: () => void;
   /** The first-visit City hint was acted on or closed. */
   markCityHintSeen: () => void;
   /** Changes reminder settings and plans the reminders again. */
@@ -900,7 +902,8 @@ export const useGameStore = create<GameStore>()(
           pendingCity: [],
           profilePending: false,
           haul: G.EMPTY_HAUL,
-          showHaul: false,
+          woodDue: false,
+          popup: null,
           cityTiles: {},
           notifications: [],
           notificationsReadPending: [],
@@ -969,7 +972,6 @@ export const useGameStore = create<GameStore>()(
         hydrated: false,
         sensor: 'checking',
         cloud: 'connecting',
-        streakUp: false,
         pendingPack: null,
         pendingCity: [],
         onboarded: false,
@@ -977,7 +979,8 @@ export const useGameStore = create<GameStore>()(
         accountEmail: null,
         stepTrackingRequested: false,
         haul: G.EMPTY_HAUL,
-        showHaul: false,
+        woodDue: false,
+        popup: null,
         cityTiles: {},
         notifications: [],
         notificationsReadPending: [],
@@ -1025,14 +1028,12 @@ export const useGameStore = create<GameStore>()(
               await savingProfile;
               takeOver(await askState());
               // Also when the answer was held back: a purchase must not keep the app connecting.
-              set({ cloud: 'online' });
+              // Every open (launch or back from the background) ends here, and may earn the Wood
+              // popup. In the same update: from `online` on the goal card may open, which comes after it.
+              set((cur) => ({ cloud: 'online', woodDue: woodDueOnOpen(cur) }));
               // Steps counted and city changes made while connecting.
               void flushPendingSteps();
               void sendCityQueue();
-              // Every open (launch or back from the background) ends here: show
-              // what the walk earned once it's worth a popup.
-              // (Not during onboarding: the haul waits for the first open after it.)
-              if (get().onboarded && !get().streakUp && G.haulReady(get().haul)) set({ showHaul: true });
               // Name/goal picked while offline (or during the very first connect).
               if (get().profilePending) void pushProfile();
               // Notifications read while offline.
@@ -1511,15 +1512,17 @@ export const useGameStore = create<GameStore>()(
           liveRefreshTimer = null;
         },
 
-        dismissHaul: () => set({ haul: G.EMPTY_HAUL, showHaul: false }),
-        markGoalCelebrated: () => set((cur) => ({ goalCelebratedDay: cur.dateKey })),
-        markStreakShown: (card) =>
-          set((cur) => ({
-            // Called when the Wood leaves and again when the card closes.
-            streakSeen: [...new Set([...cur.streakSeen, ...card.keys])],
-            streakShownDay: card.walked ? card.day : cur.streakShownDay,
-          })),
-        setStreakUp: (streakUp) => set({ streakUp }),
+        openNextPopup: () => {
+          const popup = nextPopup(get());
+          if (popup) set({ popup });
+        },
+        closePopup: (popup) => {
+          if (get().popup === popup) set((cur) => ({ ...popupSeen(cur, popup), popup: null }));
+        },
+        markPopupSeen: (popup) => {
+          if (get().popup === popup) set((cur) => popupSeen(cur, popup));
+        },
+        skipPopups: () => set((cur) => skipPopups(cur)),
         markCityHintSeen: () => set({ cityHintSeen: true }),
 
         setNotify: (patch) => {
@@ -1576,7 +1579,8 @@ export const useGameStore = create<GameStore>()(
               pendingCity: [],
               profilePending: false,
               haul: G.EMPTY_HAUL,
-              showHaul: false,
+              woodDue: false,
+              popup: null,
               cityTiles: {},
               // The server re-arms the welcome; a queued read must not mark it again.
               notificationsReadPending: [],
