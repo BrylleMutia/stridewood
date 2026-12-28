@@ -215,7 +215,7 @@ function decide(mode: Mode, town: GameData, event: BuildEvent): Step {
     case 'bought':
       return { mode: withoutExpand(mode), todo: [vibrate('success'), { do: 'playExpand' }, { do: 'recenter' }] };
     case 'city':
-      return { mode: IDLE, todo: [{ do: 'closeUndo' }, { do: 'recenter' }] };
+      return { mode: IDLE, todo: [{ do: 'closeUndo' }] };
     case 'townChanged':
       // `current` has already ended what no longer fits.
       return stay;

@@ -122,6 +122,8 @@ export default function CityScreen() {
   const activeCity = useScreenStore(activeCityOf);
   // The same object until the lawn changes (it lives on the city summary).
   const bounds = useScreenStore(boundsOf);
+  /** This phone hasn't got the city's buildings yet, but the server said it has some. */
+  const townComing = useScreenStore((s) => s.city.length === 0 && s.cities.some((c) => c.id === activeCityOf(s) && c.lots > 0));
   const hintSeen = useScreenStore((s) => s.cityHintSeen);
   const markCityHintSeen = useScreenStore((s) => s.markCityHintSeen);
   const [build, setBuild] = useState(START);
@@ -213,9 +215,8 @@ export default function CityScreen() {
   // Big buildings cover several lots each.
   const lotsBuilt = useMemo(() => lotsCovered(state.city), [state.city]);
 
-  // A new city: drop any selection from the old one and show the whole lawn.
-  // (The map stays mounted and only its objects change, so switching is one
-  // re-render, not a new Skia canvas.)
+  // A new city: drop any selection from the old one. (The map stays mounted and only its
+  // objects and camera change, so switching is one re-render, not a new Skia canvas.)
   const shownCity = useRef(activeCity);
   useEffect(() => {
     if (shownCity.current === activeCity) return;
@@ -348,6 +349,7 @@ export default function CityScreen() {
           onPlaceCarry={onPlaceCarry}
           coverBottom={cardHeight + 12}
           cityId={activeCity}
+          townComing={townComing}
           ghosts={expand ? sides : undefined}
           picked={expand?.side ?? null}
           onGhostTap={pickSide}

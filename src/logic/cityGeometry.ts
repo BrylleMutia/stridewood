@@ -1,4 +1,5 @@
-import { LOT_MAX, LOT_MIN, START_GRID, type Bounds } from '../state/gameLogic';
+import { sizeOf } from '../data/items';
+import { LOT_MAX, LOT_MIN, START_GRID, type Bounds, type Placed } from '../state/gameLogic';
 
 /**
  * Where a city's lawn sits in the CityMap drawing, from its bounds. Plan
@@ -18,6 +19,21 @@ const HEADROOM = 10;
 const BASE_MAX_ZOOM = 3.5;
 /** Zoom for placing a building on a 16×16 lawn: one lot is ~36 dp wide instead of ~20. */
 const BASE_BUILD_ZOOM = 1.8;
+/** How far below the middle of the view the lawn's centre sits, in drawing units: tall buildings need room above. */
+const BELOW_MIDDLE = 4 - FRONT_ROOM / 2;
+
+/**
+ * Top-down view. The iso projection is the plan squashed to half height, so
+ * stretching it back by √3 and turning it −45° (around the lawn centre) lays the
+ * lawn flat as an axis-aligned grid, √2·cos30 per plan unit. Turning it makes
+ * it narrower, so it also zooms in by TOP_ZOOM (√2 would fill a square iso
+ * lawn's full width; a bit less keeps a margin clear of the map controls):
+ * plan point (X, Y) lands at centre + K·(X − Xc, Y − Yc), whatever the lawn's
+ * centre (Xc, Yc). A long lawn is scaled down further by `topFit` around the
+ * same centre (the whole drawing).
+ */
+export const TOP_ZOOM = 1.3;
+export const K = Math.SQRT2 * COS30 * TOP_ZOOM;
 
 export interface CityView {
   bounds: Bounds;
@@ -76,6 +92,77 @@ export function cityView(b: Bounds): CityView {
 export function isoToPlan(lx: number, ly: number): [number, number] {
   'worklet';
   return [ly + lx / COS30 / 2, ly - lx / COS30 / 2];
+}
+
+/** The smallest rectangle holding all of them. */
+export function union(rects: readonly Bounds[]): Bounds {
+  const x = Math.min(...rects.map((r) => r.x));
+  const y = Math.min(...rects.map((r) => r.y));
+  const w = Math.max(...rects.map((r) => r.x + r.w)) - x;
+  const h = Math.max(...rects.map((r) => r.y + r.h)) - y;
+  return { x, y, w, h };
+}
+
+/** The map view on screen, in dp. */
+export interface Size {
+  w: number;
+  h: number;
+}
+
+/** The zoom-1 placement of the drawing in the view: drawing point p lands at (ox, oy) + unit · p. */
+export interface Fit {
+  unit: number;
+  ox: number;
+  oy: number;
+}
+
+/** The whole lawn (plus room for tall buildings) in the view, centred. */
+export function fitLawn(g: CityView, size: Size): Fit {
+  const unit = Math.min((size.w * 0.94) / g.worldW, (size.h * 0.86) / g.worldH);
+  return { unit, ox: size.w / 2 - g.cx * unit, oy: size.h / 2 + (BELOW_MIDDLE - g.cy) * unit };
+}
+
+/** The player's camera: it zooms around the middle of the view, then pans (dp). */
+export interface Camera {
+  tx: number;
+  ty: number;
+  zoom: number;
+}
+
+export const WHOLE_LAWN: Camera = { tx: 0, ty: 0, zoom: 1 };
+
+/** Lawn kept in view around the town when a city opens, in lots. */
+const TOWN_MARGIN = 1;
+
+/**
+ * Where the camera is when a city opens in the 3D view: on what is built, framed as if that
+ * were the lawn, so a town that fills its lawn gets the whole lawn.
+ */
+export function openingCamera(g: CityView, placed: readonly Placed[], size: Size): Camera {
+  if (placed.length === 0) return WHOLE_LAWN;
+  const m = TOWN_MARGIN;
+  const town = cityView(
+    union(
+      placed.map((p) => {
+        const [w, h] = sizeOf(p.itemId);
+        return { x: p.x - m, y: p.y - m, w: w + 2 * m, h: h + 2 * m };
+      }),
+    ),
+  );
+  const { unit } = fitLawn(g, size);
+  const fits = fitLawn(town, size).unit / unit;
+  if (fits <= 1) return WHOLE_LAWN;
+  const zoom = Math.min(fits, g.buildZoom);
+  return { tx: (g.cx - town.cx) * unit * zoom, ty: (g.cy - town.cy) * unit * zoom, zoom };
+}
+
+/** The pan that keeps the same spot of the lawn in the middle when the map switches to `view`. */
+export function panForView(g: CityView, tx: number, ty: number, view: 'iso' | 'top'): [tx: number, ty: number] {
+  'worklet';
+  const k = K * g.topFit;
+  if (view === 'iso') return [((tx - ty) / k) * COS30, (tx + ty) / k / 2];
+  const [X, Y] = isoToPlan(tx, ty);
+  return [X * k, Y * k];
 }
 
 /**
