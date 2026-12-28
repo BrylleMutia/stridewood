@@ -2567,38 +2567,74 @@ describe('reset is for guests only (#132)', () => {
   });
 });
 
-describe('a pack purchase that fails without a reason', () => {
-  const unknown = () => new (api.BackendError as unknown as new (r: string) => Error)('unknown');
-  /** The server's state with this many packs opened. */
+describe('a pack purchase whose answer is lost', () => {
+  const failed = (r: string) => new (api.BackendError as unknown as new (r: string) => Error)(r);
+  const reschedule = jest.fn(async () => {});
+  /** The server's state with this many packs opened, one lamp post in each. */
   const serverHas = (packs_opened: number, balance: number) =>
     mocked.fetchState.mockResolvedValue({
       profile: { balance, packs_opened },
       steps: {},
-      inventory: {},
+      inventory: { 'lamp-post': { count: packs_opened, foil: 0 } },
       city: [],
     } as unknown as ServerState);
   const buy = () => useGameStore.getState().buyPack('cozy-downtown');
 
   beforeEach(() => {
-    useGameStore.setState({ cloud: 'online', balance: 300, packsOpened: 2 });
-    mocked.buyPack.mockRejectedValue(unknown());
-  });
-
-  it('is delivered late when the server did charge it', async () => {
-    serverHas(3, 0);
-    await expect(buy()).resolves.toEqual({ ok: false, reason: 'delivered_late' });
-    expect(useGameStore.getState().balance).toBe(0);
-  });
-
-  it('stays unknown (Wood not spent) when the server says nothing was bought', async () => {
+    setReminderSync(reschedule);
     serverHas(2, 300);
-    await expect(buy()).resolves.toEqual({ ok: false, reason: 'unknown' });
-    expect(useGameStore.getState()).toMatchObject({ balance: 300, cloud: 'online' });
+    useGameStore.setState({
+      cloud: 'online',
+      balance: 300,
+      packsOpened: 2,
+      collection: { 'lamp-post': { count: 2, foil: 0 } },
+      packReadyNotified: true,
+    });
+  });
+  afterEach(() => setReminderSync(null));
+
+  it.each(['offline', 'unknown'])('is delivered late when the server did charge it (%s)', async (reason) => {
+    mocked.buyPack.mockImplementationOnce(async () => {
+      serverHas(3, 0);
+      throw failed(reason);
+    });
+    await expect(buy()).resolves.toEqual({ ok: false, reason: 'delivered_late' });
+    expect(useGameStore.getState()).toMatchObject({
+      balance: 0,
+      packsOpened: 3,
+      collection: { 'lamp-post': { count: 3 } },
+      packReadyNotified: false,
+      cloud: 'online',
+    });
+    expect(reschedule).toHaveBeenCalled();
   });
 
-  it('is unconfirmed when the server cannot be asked', async () => {
-    mocked.fetchState.mockRejectedValue(unknown());
+  it.each(['offline', 'unknown'])('is unknown (Wood not spent) when the server says nothing was bought (%s)', async (reason) => {
+    mocked.buyPack.mockRejectedValueOnce(failed(reason));
+    await expect(buy()).resolves.toEqual({ ok: false, reason: 'unknown' });
+    expect(useGameStore.getState()).toMatchObject({ balance: 300, packsOpened: 2, packReadyNotified: true, cloud: 'online' });
+  });
+
+  it.each(['offline', 'unknown'])('is unconfirmed when the server cannot be asked (%s)', async (reason) => {
+    mocked.buyPack.mockRejectedValueOnce(failed(reason));
+    mocked.fetchState.mockRejectedValue(failed(reason));
     await expect(buy()).resolves.toEqual({ ok: false, reason: 'unconfirmed' });
+    expect(useGameStore.getState().cloud).toBe(reason === 'offline' ? 'offline' : 'online');
+  });
+
+  it('stays offline when there was no connection to begin with', async () => {
+    useGameStore.setState({ cloud: 'offline' });
+    mocked.ensureSession.mockRejectedValue(offline());
+    await expect(buy()).resolves.toEqual({ ok: false, reason: 'offline' });
+    expect(mocked.buyPack).not.toHaveBeenCalled();
+  });
+
+  it.each(['insufficient_wood', 'set_not_available'])('passes a clear refusal on and refreshes (%s)', async (reason) => {
+    serverHas(2, 120);
+    mocked.buyPack.mockRejectedValueOnce(failed(reason));
+    await expect(buy()).resolves.toEqual({ ok: false, reason });
+    await flush();
+    expect(useGameStore.getState()).toMatchObject({ balance: 120, cloud: 'online' });
   });
 });
 

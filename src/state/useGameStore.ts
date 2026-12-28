@@ -446,9 +446,9 @@ export const useGameStore = create<GameStore>()(
       };
 
       /**
-       * A failed purchase of land or a city, or a failed recycle. Without a
+       * A failed purchase of a pack, land or a city, or a failed recycle. Without a
        * clear refusal the server may have gone through with it and only the
-       * answer got lost, so ask before saying
+       * answer got lost (or came back as a gateway's error page), so ask before saying
        * anything about the Wood. `unknown` then means the server says it didn't.
        * `wentThrough` must compare with what was noted before the request: a live
        * refresh can bring the purchase in before the failure gets here.
@@ -831,24 +831,12 @@ export const useGameStore = create<GameStore>()(
                 requestReschedule();
                 return { ok: true };
               } catch (e) {
+                const result = await purchaseFailure(here, e, check, () => get().packsOpened > before);
                 here();
-                const reason = e instanceof BackendError ? e.reason : 'unknown';
-                if (reason === 'offline' || reason === 'unknown') {
-                  // The request may have reached the server and only the answer got
-                  // lost (or came back as a gateway's error page): ask the server, so
-                  // Wood and cards match what it charged.
-                  const checked = await check();
-                  here();
-                  if (get().packsOpened > before) {
-                    set({ packReadyNotified: false });
-                    requestReschedule();
-                    return { ok: false, reason: 'delivered_late' };
-                  }
-                  if (reason === 'unknown') return { ok: false, reason: checked ? 'unknown' : 'unconfirmed' };
-                  set({ cloud: 'offline' });
-                }
-                if (reason === 'insufficient_wood') void refresh();
-                return { ok: false, reason };
+                if (!result.ok) return result;
+                set({ packReadyNotified: false });
+                requestReschedule();
+                return { ok: false, reason: 'delivered_late' };
               }
             });
           }),
