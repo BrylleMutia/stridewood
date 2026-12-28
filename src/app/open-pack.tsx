@@ -103,6 +103,8 @@ export default function OpenPackScreen() {
       return;
     }
     const result = await buyPack(listingId);
+    // Signed in or out meanwhile: it's not this player's purchase.
+    if (!result.ok && result.reason === 'account_changed') return;
     if (!result.ok && result.reason === 'delivered_late') {
       toast.success('Pack bought', { id: 'buy-error', description: buyErrorMessage(result.reason) });
     } else if (!result.ok) {

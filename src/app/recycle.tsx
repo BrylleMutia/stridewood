@@ -107,6 +107,8 @@ export default function RecycleScreen() {
     const res = await recycleCards(confirming);
     setBusy(false);
     setConfirming(null);
+    // Signed in or out meanwhile: it's not this player's purchase.
+    if (!res.ok && res.reason === 'account_changed') return;
     if (!res.ok) {
       haptic.warning();
       // No title of its own: after a lost answer nobody knows yet whether it failed.

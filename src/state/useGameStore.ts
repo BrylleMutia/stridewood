@@ -424,6 +424,28 @@ export const useGameStore = create<GameStore>()(
       };
 
       /**
+       * Runs a purchase for the account that is on the phone now (#387). `here` throws once
+       * another account took its place: call it after every wait, before sending the purchase
+       * (the new account would pay) and before changing the store. The server may still
+       * complete the old account's purchase; this phone no longer shows it.
+       */
+      const forThisAccount = async <R>(
+        buy: (here: () => void) => Promise<R>,
+      ): Promise<R | { ok: false; reason: 'account_changed' }> => {
+        const account = accountGen;
+        const changed = { ok: false, reason: 'account_changed' } as const;
+        try {
+          const result = await buy(() => {
+            if (account !== accountGen) throw new BackendError('account_changed');
+          });
+          return account === accountGen ? result : changed;
+        } catch (e) {
+          if (account === accountGen) throw e;
+          return changed;
+        }
+      };
+
+      /**
        * A failed purchase of land or a city, or a failed recycle. Without a
        * clear refusal the server may have gone through with it and only the
        * answer got lost, so ask before saying
@@ -432,13 +454,16 @@ export const useGameStore = create<GameStore>()(
        * refresh can bring the purchase in before the failure gets here.
        */
       const purchaseFailure = async (
+        here: () => void,
         e: unknown,
         check: () => Promise<boolean>,
         wentThrough: () => boolean,
       ): Promise<PurchaseResult> => {
         const reason = e instanceof BackendError ? e.reason : 'unknown';
+        here();
         if (reason !== 'offline' && reason !== 'unknown') return failure(e);
         const checked = await check();
+        here();
         if (wentThrough()) return { ok: true, late: true };
         if (checked) return { ok: false, reason: 'unknown' };
         if (reason === 'offline') set({ cloud: 'offline' });
@@ -760,68 +785,73 @@ export const useGameStore = create<GameStore>()(
         completeOnboarding: () => set({ onboarded: true }),
         replayOnboarding: () => set({ onboarded: false, stepTrackingRequested: false, sensor: 'checking' }),
 
-        buyPack: async (setId) => {
-          const listing = getListing(setId);
-          if (!listing?.set) return { ok: false, reason: 'set_not_available' };
-          if (!(await ensureOnline())) return { ok: false, reason: 'offline' };
-          await sync.sendSteps();
-          return sync.purchase(async (check) => {
-            // Noted first: an answer held back can bring the pack in before the failure gets here.
-            const before = get().packsOpened;
-            try {
-              const s = get();
-              const res = await api.buyPack(setId, s.forceLegendary, s.forceFoil);
-              sync.ignoreEarlier();
-              const cards = toPackCards(res.cards);
-              set((cur) => {
-                const pity = packPity(pityOf(cur.pity, setId), cards.map((c) => c.rarity), toBuyPity(res.pity));
-                const payout = toBuyFoil(res.foil);
-                const news = G.packNews(cur.collection, cards, listing.set!, pity, payout);
-                // Mirror what the server granted, so the city updates without a reload.
-                const collection = { ...cur.collection };
-                for (const c of cards) {
-                  const prev = collection[c.item.id] ?? { count: 0, foil: 0 };
-                  collection[c.item.id] = {
-                    count: prev.count + tilesPerCard(c.item.id),
-                    foil: prev.foil + (c.foil ? 1 : 0),
+        buyPack: (setId) =>
+          forThisAccount(async (here) => {
+            const listing = getListing(setId);
+            if (!listing?.set) return { ok: false, reason: 'set_not_available' };
+            if (!(await ensureOnline())) return { ok: false, reason: 'offline' };
+            await sync.sendSteps();
+            here();
+            return sync.purchase(async (check) => {
+              // Noted first: an answer held back can bring the pack in before the failure gets here.
+              const before = get().packsOpened;
+              try {
+                const s = get();
+                const res = await api.buyPack(setId, s.forceLegendary, s.forceFoil);
+                here();
+                sync.ignoreEarlier();
+                const cards = toPackCards(res.cards);
+                set((cur) => {
+                  const pity = packPity(pityOf(cur.pity, setId), cards.map((c) => c.rarity), toBuyPity(res.pity));
+                  const payout = toBuyFoil(res.foil);
+                  const news = G.packNews(cur.collection, cards, listing.set!, pity, payout);
+                  // Mirror what the server granted, so the city updates without a reload.
+                  const collection = { ...cur.collection };
+                  for (const c of cards) {
+                    const prev = collection[c.item.id] ?? { count: 0, foil: 0 };
+                    collection[c.item.id] = {
+                      count: prev.count + tilesPerCard(c.item.id),
+                      foil: prev.foil + (c.foil ? 1 : 0),
+                    };
+                  }
+                  // The foil set's building comes once per set, so it's set, not added up.
+                  if (payout.reward) {
+                    collection[payout.reward.itemId] = { count: tilesPerCard(payout.reward.itemId), foil: 0 };
+                  }
+                  return {
+                    balance: res.balance,
+                    collection,
+                    packsOpened: cur.packsOpened + 1,
+                    pity: { ...cur.pity, [setId]: pity.after },
+                    pendingPack: { setId, cards, nonce: (cur.pendingPack?.nonce ?? 0) + 1, news },
+                    // A purchase ends the pack-ready stretch: the next affordable pack gets its own reminder.
+                    packReadyNotified: false,
                   };
+                });
+                requestReschedule();
+                return { ok: true };
+              } catch (e) {
+                here();
+                const reason = e instanceof BackendError ? e.reason : 'unknown';
+                if (reason === 'offline' || reason === 'unknown') {
+                  // The request may have reached the server and only the answer got
+                  // lost (or came back as a gateway's error page): ask the server, so
+                  // Wood and cards match what it charged.
+                  const checked = await check();
+                  here();
+                  if (get().packsOpened > before) {
+                    set({ packReadyNotified: false });
+                    requestReschedule();
+                    return { ok: false, reason: 'delivered_late' };
+                  }
+                  if (reason === 'unknown') return { ok: false, reason: checked ? 'unknown' : 'unconfirmed' };
+                  set({ cloud: 'offline' });
                 }
-                // The foil set's building comes once per set, so it's set, not added up.
-                if (payout.reward) {
-                  collection[payout.reward.itemId] = { count: tilesPerCard(payout.reward.itemId), foil: 0 };
-                }
-                return {
-                  balance: res.balance,
-                  collection,
-                  packsOpened: cur.packsOpened + 1,
-                  pity: { ...cur.pity, [setId]: pity.after },
-                  pendingPack: { setId, cards, nonce: (cur.pendingPack?.nonce ?? 0) + 1, news },
-                  // A purchase ends the pack-ready stretch: the next affordable pack gets its own reminder.
-                  packReadyNotified: false,
-                };
-              });
-              requestReschedule();
-              return { ok: true };
-            } catch (e) {
-              const reason = e instanceof BackendError ? e.reason : 'unknown';
-              if (reason === 'offline' || reason === 'unknown') {
-                // The request may have reached the server and only the answer got
-                // lost (or came back as a gateway's error page): ask the server, so
-                // Wood and cards match what it charged.
-                const checked = await check();
-                if (get().packsOpened > before) {
-                  set({ packReadyNotified: false });
-                  requestReschedule();
-                  return { ok: false, reason: 'delivered_late' };
-                }
-                if (reason === 'unknown') return { ok: false, reason: checked ? 'unknown' : 'unconfirmed' };
-                set({ cloud: 'offline' });
+                if (reason === 'insufficient_wood') void refresh();
+                return { ok: false, reason };
               }
-              if (reason === 'insufficient_wood') void refresh();
-              return { ok: false, reason };
-            }
-          });
-        },
+            });
+          }),
 
         placeItem: (itemId, x, y) => {
           const next = G.placeItem(get(), itemId, x, y);
@@ -869,27 +899,30 @@ export const useGameStore = create<GameStore>()(
           if (cur.cloud === 'online') void refresh();
         },
 
-        createCity: async (name) => {
-          if (!(await ensureOnline())) return { ok: false, reason: 'offline' };
-          await sync.sendSteps();
-          const known = new Set(get().cities.map((c) => c.id));
-          return sync.purchase(async (check) => {
-            try {
-              const res = await api.createCity(name);
-              sync.ignoreEarlier();
-              const city: G.CitySummary = { ...toCitySummary(res.city), lots: 0 };
-              set((cur) => ({ balance: res.balance, cities: [...cur.cities.filter((c) => c.id !== city.id), city] }));
-              get().switchCity(city.id);
-              return { ok: true };
-            } catch (e) {
-              const bought = () => get().cities.find((c) => !known.has(c.id));
-              const result = await purchaseFailure(e, check, () => !!bought());
-              const city = bought();
-              if (result.ok && city) get().switchCity(city.id);
-              return result;
-            }
-          });
-        },
+        createCity: (name) =>
+          forThisAccount(async (here) => {
+            if (!(await ensureOnline())) return { ok: false, reason: 'offline' };
+            await sync.sendSteps();
+            here();
+            const known = new Set(get().cities.map((c) => c.id));
+            return sync.purchase(async (check) => {
+              try {
+                const res = await api.createCity(name);
+                here();
+                sync.ignoreEarlier();
+                const city: G.CitySummary = { ...toCitySummary(res.city), lots: 0 };
+                set((cur) => ({ balance: res.balance, cities: [...cur.cities.filter((c) => c.id !== city.id), city] }));
+                get().switchCity(city.id);
+                return { ok: true };
+              } catch (e) {
+                const bought = () => get().cities.find((c) => !known.has(c.id));
+                const result = await purchaseFailure(here, e, check, () => !!bought());
+                const city = bought();
+                if (result.ok && city) get().switchCity(city.id);
+                return result;
+              }
+            });
+          }),
 
         renameCity: async (id, raw) => {
           const name = raw.trim() === '' ? null : G.cleanCityName(raw);
@@ -945,61 +978,67 @@ export const useGameStore = create<GameStore>()(
           }
         },
 
-        expandCity: async (side) => {
-          if (!(await ensureOnline())) return { ok: false, reason: 'offline' };
-          await sync.sendSteps();
-          const id = G.activeCityOf(get());
-          const expansions = () => get().cities.find((c) => c.id === id)?.expansions ?? 0;
-          const before = expansions();
-          return sync.purchase(async (check) => {
-            try {
-              const res = await api.expandCity(id, side);
-              // A refresh already on its way predates the purchase.
-              sync.ignoreEarlier();
-              const bounds = G.boundsFrom(res.min_x, res.min_y, res.width, res.height);
-              set((cur) => ({
-                balance: res.balance,
-                cities: cur.cities.map((c) => (c.id === res.id ? { ...c, bounds, expansions: res.expansions } : c)),
-              }));
-              return { ok: true };
-            } catch (e) {
-              return await purchaseFailure(e, check, () => expansions() > before);
-            }
-          });
-        },
+        expandCity: (side) =>
+          forThisAccount(async (here) => {
+            if (!(await ensureOnline())) return { ok: false, reason: 'offline' };
+            await sync.sendSteps();
+            here();
+            const id = G.activeCityOf(get());
+            const expansions = () => get().cities.find((c) => c.id === id)?.expansions ?? 0;
+            const before = expansions();
+            return sync.purchase(async (check) => {
+              try {
+                const res = await api.expandCity(id, side);
+                here();
+                // A refresh already on its way predates the purchase.
+                sync.ignoreEarlier();
+                const bounds = G.boundsFrom(res.min_x, res.min_y, res.width, res.height);
+                set((cur) => ({
+                  balance: res.balance,
+                  cities: cur.cities.map((c) => (c.id === res.id ? { ...c, bounds, expansions: res.expansions } : c)),
+                }));
+                return { ok: true };
+              } catch (e) {
+                return await purchaseFailure(here, e, check, () => expansions() > before);
+              }
+            });
+          }),
 
-        recycleCards: async (picks) => {
-          // A building put away or placed a moment ago changes what the server counts as spare.
-          // Before the connection check: one that fails offline is queued, and connecting replays it.
-          await sync.settled();
-          if (!(await ensureOnline())) return { ok: false, reason: 'offline' };
-          // Changes made while that was connecting.
-          await sync.settled();
-          if (get().cloud !== 'online') return { ok: false, reason: 'offline' };
-          await sync.sendSteps();
-          const count = (id: ItemId) => get().collection[id]?.count ?? 0;
-          const items = picks.map(({ itemId, cards }) => ({ itemId, cards, have: count(itemId) }));
-          return sync.purchase(async (check) => {
-            try {
-              const res = await api.recycleCards(
-                items.map(({ itemId, cards, have }) => ({ item_id: itemId, cards, have })),
-              );
-              sync.ignoreEarlier();
-              set((cur) => {
-                const collection = { ...cur.collection };
-                for (const { itemId } of items) {
-                  const owned = collection[itemId];
-                  if (owned) collection[itemId] = { ...owned, count: res.inventory[itemId] ?? owned.count };
-                }
-                return { balance: res.balance, collection };
-              });
-              return { ok: true };
-            } catch (e) {
-              // Lower, not just different: a pack opened on another phone only adds cards.
-              return await purchaseFailure(e, check, () => items.some(({ itemId, have }) => count(itemId) < have));
-            }
-          });
-        },
+        recycleCards: (picks) =>
+          forThisAccount(async (here) => {
+            // A building put away or placed a moment ago changes what the server counts as spare.
+            // Before the connection check: one that fails offline is queued, and connecting replays it.
+            await sync.settled();
+            if (!(await ensureOnline())) return { ok: false, reason: 'offline' };
+            // Changes made while that was connecting.
+            await sync.settled();
+            if (get().cloud !== 'online') return { ok: false, reason: 'offline' };
+            await sync.sendSteps();
+            here();
+            const count = (id: ItemId) => get().collection[id]?.count ?? 0;
+            const items = picks.map(({ itemId, cards }) => ({ itemId, cards, have: count(itemId) }));
+            return sync.purchase(async (check) => {
+              try {
+                const res = await api.recycleCards(
+                  items.map(({ itemId, cards, have }) => ({ item_id: itemId, cards, have })),
+                );
+                here();
+                sync.ignoreEarlier();
+                set((cur) => {
+                  const collection = { ...cur.collection };
+                  for (const { itemId } of items) {
+                    const owned = collection[itemId];
+                    if (owned) collection[itemId] = { ...owned, count: res.inventory[itemId] ?? owned.count };
+                  }
+                  return { balance: res.balance, collection };
+                });
+                return { ok: true };
+              } catch (e) {
+                // Lower, not just different: a pack opened on another phone only adds cards.
+                return await purchaseFailure(here, e, check, () => items.some(({ itemId, have }) => count(itemId) < have));
+              }
+            });
+          }),
 
         loadCityTiles: async (id) => {
           if (get().cloud !== 'online' || id === G.activeCityOf(get())) return;

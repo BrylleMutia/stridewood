@@ -817,6 +817,192 @@ describe('sign in to an existing account', () => {
   });
 });
 
+describe('a purchase still running when the account changes (#387)', () => {
+  const store = () => useGameStore.getState();
+  const CITY = { id: 'city-1', name: null, position: 0, lots: 0 };
+  /** The server's state for one account; the guest has a bakery, the other one a lamp post. */
+  const stateOf = (balance: number, item: string, city: string) =>
+    mocked.fetchState.mockImplementation(
+      async () =>
+        ({
+          profile: { balance, packs_opened: 3, avatar_id: 'timber' },
+          steps: {},
+          inventory: { [item]: { count: 4, foil: 0 } },
+          city: [],
+          cities: [{ ...CITY, id: city }],
+          city_id: city,
+        }) as unknown as ServerState,
+    );
+  const cards = [{ position: 1, item_id: 'bakery', rarity: 'uncommon', foil: false, foil_wood: 0 }];
+  const PURCHASES = {
+    pack: {
+      call: mocked.buyPack,
+      run: () => store().buyPack('cozy-downtown'),
+      answer: { opening_id: 'o-1', set_id: 'cozy-downtown', balance: 1, cards },
+    },
+    land: {
+      call: mocked.expandCity,
+      run: () => store().expandCity('north'),
+      // The other account's city too, as if the ids were the same.
+      answer: { id: 'city-2', min_x: 0, min_y: -5, width: 16, height: 21, expansions: 1, price: 500, balance: 1 },
+    },
+    city: {
+      call: mocked.createCity,
+      run: () => store().createCity(null),
+      answer: { city: { ...CITY, id: 'city-9', position: 1 }, price: 1000, balance: 1 },
+    },
+    recycling: {
+      call: mocked.recycleCards,
+      run: () => store().recycleCards([{ itemId: 'bakery', cards: 1 }]),
+      answer: { wood: 5, balance: 1, inventory: { 'lamp-post': 1, bakery: 1 } },
+    },
+  };
+  const LEAVE = {
+    'signing in': () => store().signIn('bry@example.com', '123456'),
+    'signing out': async () => {
+      useGameStore.setState({ accountEmail: 'old@example.com' });
+      await expect(store().signOut()).resolves.toBe('ok');
+    },
+    'a login that ended': () => store().connect(),
+  };
+  const names = Object.keys(PURCHASES) as (keyof typeof PURCHASES)[];
+  const ways = Object.keys(LEAVE) as (keyof typeof LEAVE)[];
+
+  /** Changes the account, and waits until the new one is loaded. */
+  const leave = async (way: keyof typeof LEAVE) => {
+    mocked.ensureSession.mockResolvedValue('user-2');
+    stateOf(5000, 'lamp-post', 'city-2');
+    await LEAVE[way]();
+    await flush();
+    await flush();
+  };
+  /** Holds one server call back until it's answered. */
+  const hold = (call: unknown) => {
+    let end = { answer: (_: unknown) => {}, fail: (_: string) => {} };
+    (call as jest.Mock).mockImplementationOnce(
+      () =>
+        new Promise((resolve, reject) => {
+          end = {
+            answer: resolve,
+            fail: (reason) => reject(new (api.BackendError as unknown as new (r: string) => Error)(reason)),
+          };
+        }),
+    );
+    return { answer: (a: unknown) => end.answer(a), fail: (reason: string) => end.fail(reason) };
+  };
+  const OWN = { cloud: 'online', balance: 5000, packsOpened: 3, pendingPack: null, activeCityId: 'city-2' };
+  /** Only the new account's own data shows. */
+  const expectOwn = () => {
+    expect(store()).toMatchObject(OWN);
+    expect(store().collection).toEqual({ 'lamp-post': { count: 4, foil: 0 } });
+    expect(store().cities).toMatchObject([{ id: 'city-2', expansions: 0 }]);
+    expect(store().pity).toEqual({});
+  };
+
+  beforeEach(async () => {
+    mocked.verifySignInCode.mockResolvedValue(SIGNED_IN);
+    for (const { call } of Object.values(PURCHASES)) (call as jest.Mock).mockReset();
+    stateOf(3000, 'bakery', 'city-1');
+    useGameStore.setState({ pendingPack: null, accountEmail: null });
+    await store().connect();
+    useToastStore.setState({ toasts: [] });
+  });
+  afterEach(() => {
+    store().pauseLive();
+    useGameStore.setState({ accountEmail: null });
+  });
+
+  it.each(ways.flatMap((way) => names.map((name) => [name, way] as const)))(
+    'changes nothing (%s, %s)',
+    async (name, way) => {
+      const { call, run, answer } = PURCHASES[name];
+      const server = hold(call);
+      const bought = run();
+      await flush();
+      expect(call).toHaveBeenCalledTimes(1);
+      await leave(way);
+      // Shown at once, without waiting for the old purchase.
+      expectOwn();
+      const downloads = mocked.fetchState.mock.calls.length;
+      server.answer(answer);
+      await expect(bought).resolves.toEqual({ ok: false, reason: 'account_changed' });
+      expectOwn();
+      // Not downloaded again because of it.
+      await new Promise((r) => setTimeout(r, 450));
+      expect(mocked.fetchState).toHaveBeenCalledTimes(downloads);
+    },
+  );
+
+  it.each(names.flatMap((name) => ['offline', 'unknown', 'insufficient_wood'].map((reason) => [name, reason] as const)))(
+    'changes nothing when it fails (%s, %s)',
+    async (name, reason) => {
+      const { call, run } = PURCHASES[name];
+      const server = hold(call);
+      const bought = run();
+      await flush();
+      await leave('signing in');
+      const downloads = mocked.fetchState.mock.calls.length;
+      server.fail(reason);
+      await expect(bought).resolves.toEqual({ ok: false, reason: 'account_changed' });
+      expectOwn();
+      expect(mocked.fetchState).toHaveBeenCalledTimes(downloads);
+    },
+  );
+
+  it.each(names)('changes nothing when the account changes while a lost answer is checked (%s)', async (name) => {
+    const { call, run } = PURCHASES[name];
+    (call as jest.Mock).mockRejectedValueOnce(offline());
+    const check = hold(mocked.fetchState);
+    const bought = run();
+    await flush();
+    await leave('signing in');
+    check.fail('offline');
+    await expect(bought).resolves.toEqual({ ok: false, reason: 'account_changed' });
+    expectOwn();
+  });
+
+  it.each(names)('is never sent for the new account (%s)', async (name) => {
+    const { call, run } = PURCHASES[name];
+    // It waits for the latest steps, which may bring the Wood it needs.
+    const steps = hold(mocked.syncSteps);
+    store().addSteps(500);
+    const bought = run();
+    await flush();
+    await leave('signing in');
+    steps.answer({ day: '', steps: 500, credited: 500, wood: 50, balance: 3050 });
+    await expect(bought).resolves.toEqual({ ok: false, reason: 'account_changed' });
+    expect(call).not.toHaveBeenCalled();
+    expectOwn();
+  });
+
+  it.each(names)('doesn’t blame the connection when connecting finds the login gone (%s)', async (name) => {
+    useGameStore.setState({ cloud: 'offline' });
+    mocked.ensureSession.mockResolvedValue('user-2');
+    stateOf(5000, 'lamp-post', 'city-2');
+    await expect(PURCHASES[name].run()).resolves.toEqual({ ok: false, reason: 'account_changed' });
+    expect(PURCHASES[name].call).not.toHaveBeenCalled();
+  });
+
+  it('doesn’t get in the way of the new account’s own purchase', async () => {
+    const old = hold(mocked.buyPack);
+    const oldBought = store().buyPack('cozy-downtown');
+    await flush();
+    await leave('signing in');
+    const own = hold(mocked.buyPack);
+    const bought = store().buyPack('cozy-downtown');
+    await flush();
+    old.answer(PURCHASES.pack.answer);
+    await oldBought;
+    // An answer that may already have the new purchase still waits for it.
+    stateOf(4700, 'bakery', 'city-2');
+    await store().connect();
+    expect(store()).toMatchObject({ balance: 5000, packsOpened: 3 });
+    own.answer({ ...PURCHASES.pack.answer, balance: 4700 });
+    await expect(bought).resolves.toEqual({ ok: true });
+    expect(store()).toMatchObject({ balance: 4700, packsOpened: 4, pendingPack: { setId: 'cozy-downtown' } });
+  });
+});
+
 describe('sign out', () => {
   beforeEach(() => {
     // An email player, in sync, with progress and device settings on this phone.
