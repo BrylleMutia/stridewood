@@ -21,6 +21,10 @@ describe('toBackendError (game RPCs)', () => {
     // What PostgREST sends for `raise exception 'not_guest'`.
     expect(toBackendError({ code: 'P0001', message: 'not_guest', details: null, hint: null }).reason).toBe('not_guest');
   });
+
+  it("knows sync_steps' refusal of a day outside its week (#359)", () => {
+    expect(toBackendError({ code: 'P0001', message: 'day_out_of_range' }).reason).toBe('day_out_of_range');
+  });
 });
 
 describe('toBackendError (email sign-up)', () => {
