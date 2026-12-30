@@ -40,6 +40,9 @@ export interface Home {
   doors: Lot[];
 }
 
+/** A home keeps its id while it stands there. */
+export const homeId = ({ itemId, x, y }: Pick<Home, 'itemId' | 'x' | 'y'>) => `${itemId}:${x},${y}`;
+
 /** Every building beavers live in (those with a path at their side), and how many live in town. */
 export function residentsOf(s: Town, graph = walkGraph(s)): { homes: Home[]; total: number } {
   const homes: Home[] = [];
@@ -63,6 +66,24 @@ export function residentsOf(s: Town, graph = walkGraph(s)): { homes: Home[]; tot
 }
 
 /**
+ * The homes beavers moved into when the town changed from `before` to `after`. A home that was only
+ * moved keeps its beavers, so it isn't new.
+ */
+export function newHomes(before: Town, after: Town): Home[] {
+  const old = residentsOf(before).homes;
+  const now = residentsOf(after).homes;
+  const known = new Set(old.map(homeId));
+  const standing = new Set(now.map(homeId));
+  const gone = old.filter((home) => !standing.has(homeId(home))).map((home) => home.itemId);
+  return now.filter((home) => {
+    if (known.has(homeId(home))) return false;
+    const moved = gone.indexOf(home.itemId);
+    if (moved >= 0) gone.splice(moved, 1);
+    return moved < 0;
+  });
+}
+
+/**
  * A walk that ends where it began, one entry per lot crossed. Flat lists, because the map
  * copies them to the UI thread.
  */
@@ -80,13 +101,15 @@ export interface Route {
 }
 
 export interface Walker {
-  /** The same beaver keeps its id while its home stands. */
+  /** The home's id and the beaver's number, so the same beaver keeps it while its home stands. */
   id: string;
   home: Home;
   door: Lot;
   route: Route;
   /** Where on its route it is when the clock starts: `walkerAt(route, clock + offset)`. */
   offset: number;
+  /** From where it stands when it has stepped out (`steppedOut`) back to its home's wall, in lots. */
+  wall: Lot;
 }
 
 /** The walk graph with numbers for lots, so long routes are quick to work out. */
@@ -146,31 +169,56 @@ function routeFrom(streets: Streets, door: Lot, seed: number): Route {
   return route;
 }
 
+/** The time on its route at which a beaver stands in the middle of its door's lot. */
+export function steppedOut(route: Route): number {
+  'worklet';
+  return route.pace / 2;
+}
+
+/** The side of its home a door is on (index into DX/DY). East and south face the player, so they come first. */
+function sideOf(home: Home, door: Lot): number {
+  const lots = new Set(cellsOf(home.itemId).map(([cx, cy]) => tileKey(home.x + cx, home.y + cy)));
+  return [2, 1, 3, 0].find((side) => lots.has(tileKey(door.x - DX[side], door.y - DY[side])))!;
+}
+
 /**
  * The beavers out walking: one from every building before any sends a second. The order comes
  * from each building's own lot, so a new building only takes the places it needs and everyone
- * else walks on.
+ * else walks on. All beavers of the `newest` homes (ids) come before anyone else.
  */
-export function walkersOf(s: Town): Walker[] {
+export function walkersOf(s: Town, newest: readonly string[] = []): Walker[] {
   const graph = walkGraph(s);
   const streets = streetsOf(graph);
   const homes = residentsOf(s, graph)
-    .homes.map((home) => ({ home, order: lotHash(home.x, home.y, 5) }))
+    .homes.map((home) => {
+      const doors = home.doors.map((door) => ({ door, side: sideOf(home, door) }));
+      const facing = doors.filter(({ side }) => side === 1 || side === 2);
+      return { home, doors: facing.length > 0 ? facing : doors, order: lotHash(home.x, home.y, 5) };
+    })
     .sort((a, b) => a.order - b.order);
+  const isNew = ({ home }: { home: Home }) => newest.includes(homeId(home));
   const out: Walker[] = [];
-  for (let nth = 0; out.length < WALKERS_MAX && homes.some(({ home }) => home.beavers > nth); nth++) {
-    for (const { home } of homes) {
-      if (home.beavers <= nth || out.length >= WALKERS_MAX) continue;
-      const seed = Math.floor(lotHash(home.x, home.y, 10 + nth) * 1e9);
-      const door = home.doors[Math.floor(lotHash(home.x, home.y, seed) * home.doors.length)];
-      const route = routeFrom(streets, door, seed);
-      out.push({
-        id: `${home.itemId}:${home.x},${home.y}:${nth}`,
-        home,
-        door,
-        route,
-        offset: lotHash(home.y, home.x, seed) * route.total,
-      });
+  for (const group of [homes.filter(isNew), homes.filter((h) => !isNew(h))]) {
+    for (let nth = 0; out.length < WALKERS_MAX && group.some(({ home }) => home.beavers > nth); nth++) {
+      for (const { home, doors } of group) {
+        if (home.beavers <= nth || out.length >= WALKERS_MAX) continue;
+        const seed = Math.floor(lotHash(home.x, home.y, 10 + nth) * 1e9);
+        // The next door for the next beaver, so they don't all step out on the same spot.
+        const { door, side } = doors[(Math.floor(lotHash(home.x, home.y, 6) * doors.length) + nth) % doors.length];
+        const route = routeFrom(streets, door, seed);
+        const stands = walkerAt(route, steppedOut(route));
+        out.push({
+          id: `${homeId(home)}:${nth}`,
+          home,
+          door,
+          route,
+          offset: lotHash(home.y, home.x, seed) * route.total,
+          wall: {
+            x: DX[side] === 0 ? 0 : door.x + (DX[side] > 0 ? 0 : 1) - stands.x,
+            y: DY[side] === 0 ? 0 : door.y + (DY[side] > 0 ? 0 : 1) - stands.y,
+          },
+        });
+      }
     }
   }
   return out;
