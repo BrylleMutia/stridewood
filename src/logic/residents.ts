@@ -1,6 +1,7 @@
 import { cellsOf, getItem } from '../data/items';
 import type { ItemId } from '../data/sets/types';
 import { tileKey, walkGraph, type GameData } from '../state/gameLogic';
+import { lotKey } from './cityGeometry';
 import { lotHash } from './lotHash';
 
 /**
@@ -63,6 +64,17 @@ export function residentsOf(s: Town, graph = walkGraph(s)): { homes: Home[]; tot
     total += cells.length;
   }
   return { homes, total };
+}
+
+/**
+ * How many of a town's residents are out today: a quarter of all who can be with no steps, evenly
+ * more up to all of them at the goal, and never nobody. A goal of 0 counts as no steps.
+ */
+export function residentsOut(residents: number, steps: number, goal: number): number {
+  const most = Math.min(residents, WALKERS_MAX);
+  if (most <= 0) return 0;
+  const walked = goal > 0 ? Math.max(0, Math.min(1, steps / goal)) : 0;
+  return Math.max(1, Math.floor((most * (1 + 3 * walked)) / 4));
 }
 
 /**
@@ -181,47 +193,64 @@ function sideOf(home: Home, door: Lot): number {
   return [2, 1, 3, 0].find((side) => lots.has(tileKey(door.x - DX[side], door.y - DY[side])))!;
 }
 
+/** The doors of a home its beavers use: the ones the player can see, if it has any. */
+function doorsUsed(home: Home): { door: Lot; side: number }[] {
+  const doors = home.doors.map((door) => ({ door, side: sideOf(home, door) }));
+  const facing = doors.filter(({ side }) => side === 1 || side === 2);
+  return facing.length > 0 ? facing : doors;
+}
+
+/** Every lot from which a beaver can go inside (`lotKey`), and the side of the home it is on (index into DX/DY). */
+export function waysIn(s: Town): Record<number, number> {
+  const ways: Record<number, number> = {};
+  for (const home of residentsOf(s).homes) for (const { door, side } of doorsUsed(home)) ways[lotKey(door.x, door.y)] = side;
+  return ways;
+}
+
+/** From where someone `stands` on a door's lot to the wall of the home on whose `side` that lot is, in lots. */
+export function toWall(door: Lot, side: number, stands: Lot): Lot {
+  'worklet';
+  return {
+    x: DX[side] === 0 ? 0 : door.x + (DX[side] > 0 ? 0 : 1) - stands.x,
+    y: DY[side] === 0 ? 0 : door.y + (DY[side] > 0 ? 0 : 1) - stands.y,
+  };
+}
+
 /**
- * The beavers out walking: one from every building before any sends a second. The order comes
- * from each building's own lot, so a new building only takes the places it needs and everyone
- * else walks on. All beavers of the `newest` homes (ids) come before anyone else.
+ * The beavers that can be out, first the ones that are out with the fewest steps: one from every
+ * building before any sends a second. The order comes from each building's own lot, so a new
+ * building only takes the places it needs and everyone else walks on. All beavers of the `newest`
+ * homes (ids) come before anyone else. After the first `WALKERS_MAX` come only those of `before`
+ * (walker ids) who lost their place: they still have to walk home.
  */
-export function walkersOf(s: Town, newest: readonly string[] = []): Walker[] {
+export function walkersOf(s: Town, newest: readonly string[] = [], before: readonly string[] = []): Walker[] {
   const graph = walkGraph(s);
   const streets = streetsOf(graph);
   const homes = residentsOf(s, graph)
-    .homes.map((home) => {
-      const doors = home.doors.map((door) => ({ door, side: sideOf(home, door) }));
-      const facing = doors.filter(({ side }) => side === 1 || side === 2);
-      return { home, doors: facing.length > 0 ? facing : doors, order: lotHash(home.x, home.y, 5) };
-    })
+    .homes.map((home) => ({ home, doors: doorsUsed(home), order: lotHash(home.x, home.y, 5) }))
     .sort((a, b) => a.order - b.order);
   const isNew = ({ home }: { home: Home }) => newest.includes(homeId(home));
-  const out: Walker[] = [];
+  const line: { id: string; nth: number; home: Home; doors: ReturnType<typeof doorsUsed> }[] = [];
   for (const group of [homes.filter(isNew), homes.filter((h) => !isNew(h))]) {
-    for (let nth = 0; out.length < WALKERS_MAX && group.some(({ home }) => home.beavers > nth); nth++) {
-      for (const { home, doors } of group) {
-        if (home.beavers <= nth || out.length >= WALKERS_MAX) continue;
-        const seed = Math.floor(lotHash(home.x, home.y, 10 + nth) * 1e9);
-        // The next door for the next beaver, so they don't all step out on the same spot.
-        const { door, side } = doors[(Math.floor(lotHash(home.x, home.y, 6) * doors.length) + nth) % doors.length];
-        const route = routeFrom(streets, door, seed);
-        const stands = walkerAt(route, steppedOut(route));
-        out.push({
-          id: `${homeId(home)}:${nth}`,
-          home,
-          door,
-          route,
-          offset: lotHash(home.y, home.x, seed) * route.total,
-          wall: {
-            x: DX[side] === 0 ? 0 : door.x + (DX[side] > 0 ? 0 : 1) - stands.x,
-            y: DY[side] === 0 ? 0 : door.y + (DY[side] > 0 ? 0 : 1) - stands.y,
-          },
-        });
-      }
+    for (let nth = 0; group.some(({ home }) => home.beavers > nth); nth++) {
+      for (const { home, doors } of group) if (home.beavers > nth) line.push({ id: `${homeId(home)}:${nth}`, nth, home, doors });
     }
   }
-  return out;
+  const lostPlace = line.slice(WALKERS_MAX).filter(({ id }) => before.includes(id));
+  return [...line.slice(0, WALKERS_MAX), ...lostPlace].map(({ id, nth, home, doors }) => {
+    const seed = Math.floor(lotHash(home.x, home.y, 10 + nth) * 1e9);
+    // The next door for the next beaver, so they don't all step out on the same spot.
+    const { door, side } = doors[(Math.floor(lotHash(home.x, home.y, 6) * doors.length) + nth) % doors.length];
+    const route = routeFrom(streets, door, seed);
+    return {
+      id,
+      home,
+      door,
+      route,
+      offset: lotHash(home.y, home.x, seed) * route.total,
+      wall: toWall(door, side, walkerAt(route, steppedOut(route))),
+    };
+  });
 }
 
 /** A moment on a route: which lot, how far across it (0 to 1), and how long it has been resting there. */

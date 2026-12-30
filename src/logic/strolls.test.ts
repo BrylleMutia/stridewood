@@ -4,7 +4,7 @@ import type { ItemId } from '../data/sets/types';
 import type { Placed } from '../state/gameLogic';
 import { lotKey } from './cityGeometry';
 import { behind, type Rect } from './depthOrder';
-import { walkerAt, walkersOf, type Route } from './residents';
+import { homeId, residentsOf, walkerAt, walkersOf, waysIn, type Route } from './residents';
 import {
   HEART,
   heartsAt,
@@ -12,6 +12,7 @@ import {
   layerCounts,
   LOOK,
   moversAfter,
+  nextDoor,
   pictureOf,
   sameSpotOn,
   sameTown,
@@ -21,6 +22,7 @@ import {
   STANDING,
   strollsOf,
   takenLots,
+  type Crowd,
   type Mover,
   type Stroll,
 } from './strolls';
@@ -45,6 +47,9 @@ const TOWN: Placed[] = [
 ];
 
 const strolls = (city: Placed[], before: Stroll[] = []) => strollsOf(walkersOf({ city }), before);
+
+/** Everyone in `list` can be on the map, and the first `out` are. */
+const crowd = (list: Stroll[], out = list.length, city = TOWN): Crowd => ({ strolls: list, out, doors: waysIn({ city }), added: [] });
 
 /** What the map works out for a town. */
 function mapOf(city: Placed[], routes: Route[]) {
@@ -154,7 +159,7 @@ describe('the places of a town', () => {
     const list = strolls(TOWN);
     const { layers, layerOf } = mapOf(TOWN, list.map((s) => s.route));
     const counts = layerCounts(list.map((s) => s.route), layerOf, layers.length);
-    const movers = moversAfter([], list, 0, true);
+    const movers = moversAfter([], crowd(list), 0, true);
     for (let clock = 0; clock < 60; clock += 0.3) {
       stampsAt(movers, layerOf, layers.length, clock, 1, false).forEach((l, i) => expect(l.length).toBeLessThanOrEqual(counts[i]));
     }
@@ -200,7 +205,7 @@ describe('sameSpotOn', () => {
 });
 
 describe('a changed town', () => {
-  const steady = (list: Stroll[]) => moversAfter([], list, 0, true);
+  const steady = (list: Stroll[]) => moversAfter([], crowd(list), 0, true);
   const where = (m: Mover, clock: number) => walkerAt(m.route, m.fading === 'out' ? m.offset : clock + m.offset);
 
   it('keeps unchanged routes as the same objects', () => {
@@ -220,7 +225,7 @@ describe('a changed town', () => {
     let walkedOn = 0;
     for (const city of changes) {
       const next = strolls(city, before);
-      const movers = moversAfter(old, next, clock, false);
+      const movers = moversAfter(old, crowd(next, next.length, city), clock, false);
       for (const m of movers) {
         const was = old.find((o) => o.id === m.id)!;
         if (m.fading === 'in') continue;
@@ -238,16 +243,16 @@ describe('a changed town', () => {
 
   it('fades beavers in and out where they are, and forgets the ones that left', () => {
     const [one, ...others] = strolls(TOWN);
-    const moved = moversAfter(steady([one, ...others]), others, 5, false);
+    const moved = moversAfter(steady([one, ...others]), crowd(others), 5, false);
     expect(moved.filter((m) => m.fading === 'out').map((m) => m.id)).toEqual([one.id]);
-    const back = moversAfter(moved, [one, ...others], 6, false);
+    const back = moversAfter(moved, crowd([one, ...others]), 6, false);
     expect(back.filter((m) => m.fading === 'out')).toEqual([]);
     expect(back.filter((m) => m.fading === 'in').map((m) => m.id)).toEqual([one.id]);
   });
 
   it('shows another town at once', () => {
     const list = strolls(TOWN);
-    const movers = moversAfter(steady(strolls([...row(0, 0, 2), at('bakery', 0, 1)])), list, 9, true);
+    const movers = moversAfter(steady(strolls([...row(0, 0, 2), at('bakery', 0, 1)])), crowd(list), 9, true);
     expect(movers.map((m) => m.id)).toEqual(list.map((s) => s.id));
     expect(movers.every((m) => m.fading === null)).toBe(true);
   });
@@ -259,7 +264,7 @@ describe('moving in', () => {
   const after = strolls(TOWN, before);
   const { layers, layerOf } = mapOf(TOWN, after.map((s) => s.route));
   const start = 20;
-  const movers = moversAfter(moversAfter([], before, 0, true), after, start, false, [HOME]);
+  const movers = moversAfter(moversAfter([], crowd(before), 0, true), crowd(after), start, false, [HOME]);
   const comers = movers.filter((m) => m.arrives !== null);
   const only = (m: Mover, clock: number, fade = 1) => stampsAt([m], layerOf, layers.length, clock, fade, false).flat()[0];
 
@@ -267,8 +272,10 @@ describe('moving in', () => {
     expect(comers.map((m) => m.id)).toEqual(Array.from({ length: 6 }, (_, i) => `${HOME}:${i}`));
     comers.slice(1).forEach((m, i) => expect(m.arrives!).toBeGreaterThan(comers[i].arrives!));
     expect(movers.filter((m) => m.arrives === null).every((m) => m.fading === null)).toBe(true);
-    expect(moversAfter([], after, start, false).every((m) => m.fading === 'in' && m.arrives === null)).toBe(true);
-    expect(moversAfter([], after, start, true, [HOME]).every((m) => m.arrives === null)).toBe(true);
+    // Nobody said they would come: they're simply there.
+    const added = residentsOf({ city: TOWN }).homes.map(homeId);
+    expect(moversAfter([], { ...crowd(after), added }, start, false).every((m) => m.fading === 'in' && m.arrives === null)).toBe(true);
+    expect(moversAfter([], crowd(after), start, true, [HOME]).every((m) => m.arrives === null)).toBe(true);
   });
 
   it('hops from the wall to the door, looks at the player and walks on, without a jump', () => {
@@ -303,7 +310,7 @@ describe('moving in', () => {
     const more = strolls([...TOWN, at('flower-kiosk', 6, 4)], after);
     for (const at of [0.1, 0.6, 1.2, 2]) {
       const clock = start + at;
-      const next = moversAfter(movers, more, clock, false);
+      const next = moversAfter(movers, crowd(more), clock, false);
       for (const m of comers) {
         const same = next.find((o) => o.id === m.id)!;
         for (const later of [0, 0.3, 1.5]) {
@@ -318,16 +325,152 @@ describe('moving in', () => {
 
   it('is taken back by Undo: who is out fades, who isn’t never shows', () => {
     const clock = comers[1].arrives! + 0.3;
-    const undone = moversAfter(movers, before, clock, false).filter((m) => m.id.startsWith(HOME));
+    const undone = moversAfter(movers, crowd(before), clock, false).filter((m) => m.id.startsWith(HOME));
     expect(undone.map((m) => [m.id, m.fading])).toEqual([[`${HOME}:0`, 'out'], [`${HOME}:1`, 'out']]);
     expect(only(undone[1], clock, 0.5)).toMatchObject({ x: only(comers[1], clock).x, opacity: 0.5 });
+  });
+});
+
+describe('more or fewer beavers out', () => {
+  const all = strolls(TOWN);
+  const { layers, layerOf } = mapOf(TOWN, all.map((s) => s.route));
+  const only = (m: Mover, clock: number) => stampsAt([m], layerOf, layers.length, clock, 1, false).flat()[0];
+  const ids = (list: { id: string }[]) => list.map((m) => m.id);
+  const after = (movers: Mover[], out: number, clock: number, still = false) => moversAfter(movers, crowd(all, out), clock, false, [], still);
+  const seen = (movers: Mover[], clock: number) => stampsAt(movers, layerOf, layers.length, clock, 1, false).flat().length;
+  const quarter = moversAfter([], crowd(all, 3), 0, true);
+  /** By then everyone has passed a door. */
+  const LATER = 500;
+
+  it('shows the right number at once in a town that opens', () => {
+    expect(ids(quarter)).toEqual(ids(all.slice(0, 3)));
+    expect(quarter.every((m) => m.arrives === null && m.leaves === null)).toBe(true);
+  });
+
+  it('brings the next ones out of their doors, one by one and without hearts', () => {
+    const movers = after(quarter, 7, 10);
+    expect(ids(movers.slice(0, 3))).toEqual(ids(quarter));
+    movers.slice(0, 3).forEach((m, i) => {
+      expect(only(m, 12).x).toBeCloseTo(only(quarter[i], 12).x);
+      expect(only(m, 12).y).toBeCloseTo(only(quarter[i], 12).y);
+    });
+    const comers = movers.slice(3);
+    expect(ids(comers)).toEqual(ids(all.slice(3, 7)));
+    comers.slice(1).forEach((m, i) => expect(m.arrives!).toBeGreaterThan(comers[i].arrives!));
+    expect(seen(movers, 10)).toBe(3);
+    expect(seen(movers, 20)).toBe(7);
+    for (let clock = 10; clock < 20; clock += 0.1) expect(heartsAt(movers, clock, 1)).toEqual([]);
+  });
+
+  it('sends the last ones home through a door, while the others walk on', () => {
+    const full = moversAfter([], crowd(all), 0, true);
+    for (const clock of [0, 3.3, 47.1]) {
+      const movers = after(full, 3, clock);
+      expect(movers.filter((m) => m.leaves === null).map((m) => m.id)).toEqual(ids(quarter));
+      expect(movers).toHaveLength(all.length);
+      expect(seen(movers, clock)).toBe(all.length);
+      expect(seen(movers, clock + LATER)).toBe(3);
+      for (const m of movers) {
+        const old = full.find((o) => o.id === m.id)!;
+        const leaves = m.leaves?.at ?? clock + 5;
+        // Its walk goes on as before, until it hops.
+        for (const t of [clock, (clock + leaves) / 2, leaves]) {
+          const [a, b] = [only(old, t), only(m, t)];
+          expect(Math.hypot(a.x - b.x, a.y - b.y)).toBeLessThan(1e-6);
+        }
+      }
+    }
+  });
+
+  it('hops from the path to the wall, without a jump, and is gone', () => {
+    const boxes = residentsOf({ city: TOWN }).homes.flatMap((h) => cellsOf(h.itemId).map(([x, y]) => lotKey(h.x + x, h.y + y)));
+    for (const m of after(moversAfter([], crowd(all), 0, true), 1, 5).slice(1)) {
+      const { at, wall } = m.leaves!;
+      const pose = walkerAt(m.route, m.offset + at);
+      expect(wall.x * wall.y).toBeCloseTo(0);
+      // A step further is inside a home.
+      expect(boxes).toContain(lotKey(Math.floor(pose.x + wall.x * 1.1), Math.floor(pose.y + wall.y * 1.1)));
+      let last = only(m, at - 0.05);
+      for (let t = -0.04; t < HOP - 0.005; t += 0.01) {
+        const now = only(m, at + t);
+        expect(Math.hypot(now.x - last.x, now.y - last.y)).toBeLessThan(0.5);
+        last = now;
+      }
+      expect(only(m, at + HOP / 2).picture).not.toBe(STANDING);
+      expect(only(m, at + HOP + 0.01)).toBeUndefined();
+    }
+  });
+
+  it('takes the first door on the way, and never waits for more than one round', () => {
+    const doors = waysIn({ city: TOWN });
+    for (const s of all) {
+      for (let time = 0; time < s.route.total * 2; time += 0.7) {
+        const door = nextDoor(s, time, doors);
+        expect(door.time).toBeGreaterThanOrEqual(time);
+        expect(door.time - time).toBeLessThanOrEqual(s.route.total + 1e-6);
+        const own = nextDoor(s, time, {});
+        expect(door.time).toBeLessThanOrEqual(own.time + 1e-6);
+      }
+    }
+  });
+
+  it('changes its mind on the way home, and comes out again after it', () => {
+    const going = after(moversAfter([], crowd(all), 0, true), 3, 5);
+    const last = going.find((m) => m.id === all[6].id)!;
+    const stay = after(going, 7, 5 + 0.01).find((m) => m.id === last.id)!;
+    expect(stay.leaves).toBeNull();
+    expect(stay.arrives).toBeNull();
+    // Halfway through the door: it goes in, and is the one that comes out again.
+    const again = after(going, 7, last.leaves!.at + HOP / 2).filter((m) => m.id === last.id);
+    expect(again.map((m) => [m.leaves !== null, m.arrives !== null])).toEqual([[true, false], [false, true]]);
+    // It doesn't fade in again on the way.
+    expect(again[0].fading).toBeNull();
+    expect(after(again, 7, LATER).filter((m) => m.id === last.id)).toHaveLength(1);
+  });
+
+  it('forgets those who haven’t come out yet when they aren’t needed any more', () => {
+    const coming = after(quarter, 9, 10);
+    const second = coming[4].arrives!;
+    const movers = after(coming, 3, second + 0.05);
+    expect(ids(movers)).toEqual(ids(all.slice(0, 5)));
+    expect(movers.slice(3).every((m) => m.leaves !== null)).toBe(true);
+  });
+
+  it('comes and goes at once with reduced motion', () => {
+    const more = after(quarter, 8, 0, true);
+    expect(more).toHaveLength(8);
+    expect(more.every((m) => m.arrives === null && m.leaves === null)).toBe(true);
+    expect(ids(after(more, 3, 0, true))).toEqual(ids(quarter));
+  });
+
+  it('greets with everyone who moves in, and then has the right number again', () => {
+    const HOME = 'grand-theater:5,0';
+    const list = strollsOf(walkersOf({ city: TOWN }, [HOME]), all);
+    const old = moversAfter([], crowd(strolls(TOWN.filter((p) => p.itemId !== 'grand-theater')), 2), 0, true);
+    const movers = moversAfter(old, crowd(list, 3), 10, false, [HOME]);
+    const comers = movers.filter((m) => m.heart);
+    expect(comers).toHaveLength(6);
+    expect(comers.filter((m) => m.leaves !== null)).toHaveLength(3);
+    // The surplus goes back in through the door it came out of.
+    for (const m of comers) {
+      expect(heartsAt([m], m.arrives! + 0.8, 1)).toHaveLength(1);
+      if (m.leaves) expect(m.leaves).toEqual({ at: m.arrives! + HOP + LOOK, wall: m.wall });
+    }
+    expect(seen(movers, 10 + LATER)).toBe(3);
+  });
+
+  it('fades someone whose home or path is gone', () => {
+    const full = moversAfter([], crowd(all), 0, true);
+    const city = TOWN.filter((p) => p.itemId !== 'corner-cafe');
+    const movers = moversAfter(full, crowd(strolls(city, all), 2, city), 5, false);
+    expect(movers.filter((m) => m.fading === 'out').map((m) => m.id.split(':')[0])).toEqual(['corner-cafe', 'corner-cafe', 'corner-cafe']);
   });
 });
 
 describe('stampsAt', () => {
   const list = strolls(TOWN);
   const { layers, layerOf } = mapOf(TOWN, list.map((s) => s.route));
-  const movers = moversAfter([], list, 0, true);
+  const movers = moversAfter([], crowd(list), 0, true);
 
   it('draws everyone once, back to front in each layer', () => {
     for (let clock = 0; clock < 60; clock += 0.7) {

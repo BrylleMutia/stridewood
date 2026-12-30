@@ -12,7 +12,7 @@ import {
 } from 'react-native-reanimated';
 import { scheduleOnUI } from 'react-native-worklets';
 
-import { homeId, newHomes, walkersOf, WALKERS_MAX } from '../../logic/residents';
+import { homeId, newHomes, residentsOf, walkersOf, WALKERS_MAX, waysIn } from '../../logic/residents';
 import {
   heartsAt,
   layerCounts,
@@ -22,9 +22,9 @@ import {
   stampsAt,
   strollsOf,
   takenLots,
+  type Crowd,
   type Mover,
   type Stamp,
-  type Stroll,
 } from '../../logic/strolls';
 import type { Placed } from '../../state/gameLogic';
 import { REDUCE_MOTION } from '../../theme/motion';
@@ -33,8 +33,8 @@ import { townObjects, type TownObjects } from './townScene';
 
 /**
  * The beavers walking through the City tab's town. One clock on the UI thread moves them all;
- * React only takes part when the town changes. Who walks where is in logic/residents.ts, the
- * rest of the rules in logic/strolls.ts.
+ * React only takes part when the town or the number of them outside changes. Who walks where is in
+ * logic/residents.ts, the rest of the rules in logic/strolls.ts.
  */
 
 /**
@@ -48,20 +48,17 @@ const FADE = 260;
 const SAMPLING = { filter: FilterMode.Linear, mipmap: MipmapMode.Linear };
 
 /** What walks through a town, as the UI thread gets it. */
-interface Crowd {
-  strolls: Stroll[];
+interface TownCrowd extends Crowd {
+  cityId: string | null;
   /** The layer of each spot (`spotAt`). */
   layerOf: Record<number, number>;
   layers: number;
-  /** Not the town that was on the map before. */
-  fresh: boolean;
 }
 
 /** A town with the beavers' places worked out. */
 export interface PeopledTown extends TownObjects {
   placed: readonly Placed[];
-  cityId: string | null;
-  crowd: Crowd;
+  crowd: TownCrowd;
   /** Per layer: how many beavers can be in it at once. */
   counts: number[];
   /** How many hearts there can be at once. */
@@ -70,13 +67,17 @@ export interface PeopledTown extends TownObjects {
   newest: string[];
 }
 
-function peopled(placed: readonly Placed[], cityId: string | null, last: PeopledTown | null): PeopledTown {
-  const sameCity = last !== null && last.cityId === cityId;
-  if (sameCity && sameTown(last.placed, placed)) return { ...last, placed };
+function peopled(placed: readonly Placed[], cityId: string | null, out: number, last: PeopledTown | null): PeopledTown {
+  const sameCity = last !== null && last.crowd.cityId === cityId;
+  if (sameCity && sameTown(last.placed, placed)) {
+    // Only the steps: the routes and the drawing order are there for everyone who can be out.
+    return { ...last, placed, crowd: last.crowd.out === out ? last.crowd : { ...last.crowd, out, added: [] } };
+  }
   const before = sameCity ? last.crowd.strolls : [];
   const fresh = sameCity ? newHomes({ city: [...last.placed] }, { city: [...placed] }).map(homeId) : [];
   const newest = sameCity && fresh.length === 0 ? last.newest : fresh;
-  const walkers = walkersOf({ city: [...placed] }, newest);
+  const walkers = walkersOf({ city: [...placed] }, newest, before.slice(0, WALKERS_MAX).map((s) => s.id));
+  const stood = new Set(sameCity ? residentsOf({ city: [...last.placed] }).homes.map(homeId) : []);
   const strolls = strollsOf(walkers, before);
   const comers = walkers.filter((w) => fresh.includes(homeId(w.home))).length;
   const routes = strolls.map((s) => s.route);
@@ -92,8 +93,15 @@ function peopled(placed: readonly Placed[], cityId: string | null, last: Peopled
   return {
     ...scene,
     placed,
-    cityId,
-    crowd: { strolls, layerOf, layers, fresh: !sameCity },
+    crowd: {
+      cityId,
+      strolls,
+      out,
+      doors: waysIn({ city: [...placed] }),
+      added: [...new Set(walkers.map((w) => homeId(w.home)))].filter((id) => !stood.has(id)),
+      layerOf,
+      layers,
+    },
     counts: layerCounts([...routes, ...left], layerOf, layers),
     // Added up: hearts from the change before may still be rising.
     hearts: sameCity ? Math.min(WALKERS_MAX, last.hearts + comers) : 0,
@@ -102,10 +110,10 @@ function peopled(placed: readonly Placed[], cityId: string | null, last: Peopled
 }
 
 /** The town as it is drawn. The same objects until something in it really changes: every refresh brings a new list. */
-export function usePeopledTown(placed: readonly Placed[], cityId: string | null): PeopledTown {
-  const [town, setTown] = useState(() => peopled(placed, cityId, null));
-  if (town.placed === placed && town.cityId === cityId) return town;
-  const now = peopled(placed, cityId, town);
+export function usePeopledTown(placed: readonly Placed[], cityId: string | null, out: number): PeopledTown {
+  const [town, setTown] = useState(() => peopled(placed, cityId, out, null));
+  if (town.placed === placed && town.crowd.cityId === cityId && town.crowd.out === out) return town;
+  const now = peopled(placed, cityId, out, town);
   setTown(now);
   return now;
 }
@@ -124,8 +132,8 @@ export interface Walkers {
   stamps: SharedValue<Stamp[][]>;
   /** Beavers are about to move into these homes: they step out of the door when the town changes. */
   welcome: (homes: readonly string[]) => void;
-  /** The town changed. Call it when its drawing changes. */
-  enter: (crowd: Crowd) => void;
+  /** The town changed, or how many are out. Call it when its drawing changes. */
+  enter: (crowd: TownCrowd) => void;
 }
 
 /** `shown`: false while the map can't show beavers (the top view). They stand still then, and while the map is covered. */
@@ -136,7 +144,9 @@ export function useWalkers(town: PeopledTown, shown: boolean): Walkers {
   const fade = useSharedValue(1);
   const movers = useSharedValue<Mover[]>([]);
   const welcomed = useSharedValue<readonly string[]>([]);
-  const places = useSharedValue<Pick<Crowd, 'layerOf' | 'layers'>>({ layerOf: {}, layers: 0 });
+  const places = useSharedValue<Pick<TownCrowd, 'layerOf' | 'layers'>>({ layerOf: {}, layers: 0 });
+  /** The city they walk in; undefined before the first one. */
+  const city = useSharedValue<string | null | undefined>(undefined);
 
   const tick = useCallback(
     ({ timeSincePreviousFrame }: FrameInfo) => {
@@ -162,17 +172,19 @@ export function useWalkers(town: PeopledTown, shown: boolean): Walkers {
   }, [frames, walking]);
 
   const enter = useCallback(
-    (crowd: Crowd) =>
+    (crowd: TownCrowd) =>
       scheduleOnUI(() => {
         'worklet';
-        movers.set(moversAfter(movers.value, crowd.strolls, clock.value, crowd.fresh, welcomed.value));
+        const fresh = city.value !== crowd.cityId;
+        city.set(crowd.cityId);
+        movers.set(moversAfter(movers.value, crowd, clock.value, fresh, welcomed.value, REDUCE_MOTION));
         // A town that was still on its way when they were announced doesn't have them yet.
-        welcomed.set(crowd.fresh ? [] : welcomed.value.filter((home) => !crowd.strolls.some((s) => s.id.startsWith(`${home}:`))));
+        welcomed.set(fresh ? [] : welcomed.value.filter((home) => !crowd.strolls.some((s) => s.id.startsWith(`${home}:`))));
         places.set({ layerOf: crowd.layerOf, layers: crowd.layers });
         fade.set(0);
         fade.set(withTiming(1, { duration: FADE }));
       }),
-    [movers, welcomed, places, fade, clock],
+    [movers, welcomed, places, city, fade, clock],
   );
   const welcome = useCallback(
     (homes: readonly string[]) => {
@@ -199,7 +211,7 @@ export function useWalkers(town: PeopledTown, shown: boolean): Walkers {
  * its drawing does. The canvas commits some frames after the screen, so an effect of the map itself
  * would send them through the old town.
  */
-export function WalkersEnter({ crowd, enter }: { crowd: Crowd; enter: Walkers['enter'] }) {
+export function WalkersEnter({ crowd, enter }: { crowd: TownCrowd; enter: Walkers['enter'] }) {
   useInsertionEffect(() => enter(crowd), [crowd, enter]);
   return null;
 }

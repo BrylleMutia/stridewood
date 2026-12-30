@@ -323,6 +323,26 @@ describe('residents', () => {
     expect(count()).toBe('1 resident');
   });
 
+  it('come out as the steps get closer to the goal, while the count stays', async () => {
+    const town = [at('grand-theater', 2, 1), at('bakery', 5, 1), ...[2, 3, 4, 5].map((x) => at('cobblestone-street', x, 3)), at('cobblestone-street', 5, 2)];
+    await open({}, town, { stepsToday: 0, goal: 6000 });
+    const outside = async (steps: number, goal = 6000) => {
+      await elsewhere(() => useGameStore.setState({ stepsToday: steps, goal }));
+      return mockMap.residentsOut;
+    };
+    expect(mockMap.residentsOut).toBe(2);
+    expect(await outside(3000)).toBe(5);
+    expect(await outside(6000)).toBe(8);
+    expect(await outside(6000, 12000)).toBe(5);
+    expect(await outside(0)).toBe(2);
+    expect(count()).toBe('8 residents');
+    // While the tab is covered the map waits, and catches up on the return.
+    await leaveTab();
+    expect(await outside(6000)).toBe(2);
+    await returnToTab();
+    expect(mockMap.residentsOut).toBe(8);
+  });
+
   it('move in when a single tile reaches their building', async () => {
     await open({ 'cobblestone-street': 2 }, [at('bakery', 2, 3)]);
     await pick('cobblestone-street');
@@ -332,7 +352,7 @@ describe('residents', () => {
   });
 
   it('are explained on a tap, until the tab is left', async () => {
-    const rule = 'One beaver moves in for each lot of a building that touches a path.';
+    const rule = 'One beaver moves in for each lot of a building that touches a path. More come out as you get closer to today’s goal.';
     const explained = () => root.container.queryAll((node) => textOf(node) === rule).length > 0;
     await open({});
     expect(await press('city-residents')).toContain(`say ${rule}`);
