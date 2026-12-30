@@ -994,6 +994,7 @@ describe('a purchase still running when the account changes (#387)', () => {
     await flush();
     old.answer(PURCHASES.pack.answer);
     await oldBought;
+    await expect(store().buyPack('cozy-downtown')).resolves.toEqual({ ok: false, reason: 'already_buying' });
     // An answer that may already have the new purchase still waits for it.
     stateOf(4700, 'bakery', 'city-2');
     await store().connect();
@@ -2756,6 +2757,50 @@ describe('a pack purchase whose answer is lost', () => {
     await expect(buy()).resolves.toEqual({ ok: false, reason });
     await flush();
     expect(useGameStore.getState()).toMatchObject({ balance: 120, cloud: 'online' });
+  });
+});
+
+describe('quick taps on a buy button (#413)', () => {
+  const cards = [{ position: 1, item_id: 'bakery', rarity: 'uncommon', foil: false, foil_wood: 0 }];
+  const answer = { opening_id: 'o-1', set_id: 'cozy-downtown', balance: 700, cards };
+  const buy = () => useGameStore.getState().buyPack('cozy-downtown');
+  const failed = (reason: string) => new (api.BackendError as unknown as new (r: string) => Error)(reason);
+  const IGNORED = { ok: false, reason: 'already_buying' };
+
+  beforeEach(() => {
+    mocked.buyPack.mockReset();
+    mocked.buyPack.mockResolvedValue(answer);
+    mocked.fetchState.mockResolvedValue({
+      profile: { balance: 1000, packs_opened: 3, avatar_id: 'timber' },
+      steps: {},
+      inventory: {},
+      city: [],
+      cities: [],
+    } as unknown as ServerState);
+    useGameStore.setState({ cloud: 'online', balance: 1000, packsOpened: 3, collection: {}, pendingPack: null });
+  });
+  afterEach(() => useGameStore.getState().pauseLive());
+
+  it('buys one pack', async () => {
+    const taps = [buy(), buy(), buy()];
+    await expect(Promise.all(taps)).resolves.toEqual([{ ok: true }, IGNORED, IGNORED]);
+    expect(mocked.buyPack).toHaveBeenCalledTimes(1);
+    expect(useGameStore.getState()).toMatchObject({ balance: 700, packsOpened: 4 });
+  });
+
+  it('buys again once the first pack is there', async () => {
+    await buy();
+    await expect(buy()).resolves.toEqual({ ok: true });
+    expect(mocked.buyPack).toHaveBeenCalledTimes(2);
+  });
+
+  it.each(['insufficient_wood', 'offline', 'unknown'])('buys again after a purchase that failed (%s)', async (reason) => {
+    mocked.buyPack.mockRejectedValueOnce(failed(reason));
+    const [first, second] = await Promise.all([buy(), buy()]);
+    expect(first.ok).toBe(false);
+    expect(second).toEqual(IGNORED);
+    useGameStore.setState({ cloud: 'online' });
+    await expect(buy()).resolves.toEqual({ ok: true });
   });
 });
 

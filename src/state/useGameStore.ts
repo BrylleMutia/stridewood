@@ -74,8 +74,9 @@ export type PurchaseResult = { ok: true; late?: true } | { ok: false; reason: Pu
 /**
  * A pack purchase. `delivered_late`: the answer was lost, but the server did
  * charge it; the cards are already in the collection (no reveal to show).
+ * `already_buying`: a quick second tap, ignored; screens say nothing about it.
  */
-export type PackFailure = PurchaseFailure | 'delivered_late';
+export type PackFailure = PurchaseFailure | 'delivered_late' | 'already_buying';
 export type PackResult = { ok: true } | { ok: false; reason: PackFailure };
 /**
  * `guest`: no email to sign back in with, so nothing happened. `unsynced`:
@@ -300,6 +301,8 @@ let pushing: Promise<void> | null = null;
 let pushAgain = false;
 /** Bumped when the phone's account changes, so a late push answer can't be credited to the new one. */
 let accountGen = 0;
+/** The `accountGen` whose pack is being bought. Not a boolean: an old account's purchase mustn't block the new one's. */
+let packBuyer: number | null = null;
 /** The `accountGen` that began because the login was lost, not because the account was deleted. */
 let loginLostGen = -1;
 /** Bumped when the stats are wiped (account switch, reset), so an answer already on its way can't bring them back. */
@@ -442,6 +445,17 @@ export const useGameStore = create<GameStore>()(
         } catch (e) {
           if (account === accountGen) throw e;
           return changed;
+        }
+      };
+
+      /** One pack at a time: the server would sell a quick second tap another one (#413). */
+      const onePack = async (buy: () => Promise<PackResult>): Promise<PackResult> => {
+        if (packBuyer === accountGen) return { ok: false, reason: 'already_buying' };
+        const account = (packBuyer = accountGen);
+        try {
+          return await buy();
+        } finally {
+          if (packBuyer === account) packBuyer = null;
         }
       };
 
@@ -787,7 +801,7 @@ export const useGameStore = create<GameStore>()(
         replayOnboarding: () => set({ onboarded: false, stepTrackingRequested: false, sensor: 'checking' }),
 
         buyPack: (setId) =>
-          forThisAccount(async (here) => {
+          onePack(() => forThisAccount(async (here) => {
             const listing = getListing(setId);
             if (!listing?.set) return { ok: false, reason: 'set_not_available' };
             if (!(await ensureOnline())) return { ok: false, reason: 'offline' };
@@ -840,7 +854,7 @@ export const useGameStore = create<GameStore>()(
                 return { ok: false, reason: 'delivered_late' };
               }
             });
-          }),
+          })),
 
         placeItem: (itemId, x, y) => {
           const next = G.placeItem(get(), itemId, x, y);
