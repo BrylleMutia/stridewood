@@ -152,6 +152,12 @@ describe('waysIn', () => {
     }
     for (const w of walkersOf({ city: TOWN })) expect(waysIn({ city: TOWN })[lotKey(w.door.x, w.door.y)]).toBeDefined();
   });
+
+  it('leads in from behind too, but on a side in view where a lot has both', () => {
+    const between = [at('bakery', 1, 1), ...row(2, 0, 3), at('bakery', 1, 3)];
+    expect(waysIn({ city: between })).toEqual({ [lotKey(1, 2)]: 2, [lotKey(2, 2)]: 2 });
+    expect(waysIn({ city: [...row(2, 0, 3), at('bakery', 1, 3)] })).toEqual({ [lotKey(1, 2)]: 0, [lotKey(2, 2)]: 0 });
+  });
 });
 
 describe('newHomes', () => {

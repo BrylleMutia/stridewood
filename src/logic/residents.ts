@@ -193,17 +193,31 @@ function sideOf(home: Home, door: Lot): number {
   return [2, 1, 3, 0].find((side) => lots.has(tileKey(door.x - DX[side], door.y - DY[side])))!;
 }
 
-/** The doors of a home its beavers use: the ones the player can see, if it has any. */
+const doorsWithSides = (home: Home) => home.doors.map((door) => ({ door, side: sideOf(home, door) }));
+
+/** Whether the player can see that side of a building. */
+const inView = (side: number) => side === 1 || side === 2;
+
+/** The doors a home's beavers come out of: the ones the player can see, if it has any. */
 function doorsUsed(home: Home): { door: Lot; side: number }[] {
-  const doors = home.doors.map((door) => ({ door, side: sideOf(home, door) }));
-  const facing = doors.filter(({ side }) => side === 1 || side === 2);
+  const doors = doorsWithSides(home);
+  const facing = doors.filter(({ side }) => inView(side));
   return facing.length > 0 ? facing : doors;
 }
 
-/** Every lot from which a beaver can go inside (`lotKey`), and the side of the home it is on (index into DX/DY). */
+/**
+ * Every lot from which a beaver can go inside (`lotKey`), and the side of the home it is on (index
+ * into DX/DY). Unlike coming out, that may be behind a building: with only the doors in view, one
+ * could walk past its own home for a minute.
+ */
 export function waysIn(s: Town): Record<number, number> {
   const ways: Record<number, number> = {};
-  for (const home of residentsOf(s).homes) for (const { door, side } of doorsUsed(home)) ways[lotKey(door.x, door.y)] = side;
+  for (const home of residentsOf(s).homes) {
+    for (const { door, side } of doorsWithSides(home)) {
+      const key = lotKey(door.x, door.y);
+      if (ways[key] === undefined || inView(side)) ways[key] = side;
+    }
+  }
   return ways;
 }
 
