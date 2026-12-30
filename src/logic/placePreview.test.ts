@@ -2,6 +2,7 @@ import { cellsOf } from '../data/items';
 import { addCards, boundsOf, fits, initialData, placeItem, type GameData } from '../state/gameLogic';
 import { lotKey } from './cityGeometry';
 import {
+  buttonArea,
   buttonSpot,
   confirmLabel,
   ghostHint,
@@ -206,6 +207,40 @@ describe('buttonSpot', () => {
     expect(spot([150, -300], [150, -240]).y).toBe(56);
     // Zoomed in so far that neither side has room.
     expect(spot([150, 20], [150, 390]).y).toBe(56);
+  });
+});
+
+describe('buttonArea', () => {
+  const size = { w: 98, h: 44 };
+  const map = { w: 339, h: 328 };
+  /** The hint's bottom edge: 10.5 from the top, 7 of padding above and below, and lines of 16 dp at font size 1. */
+  const hint = (lines: number, fontScale: number) => Math.ceil(10.5 + 14 + lines * 16 * fontScale);
+  /** Where the buttons go for a ghost whose top and bottom edges are at these heights. */
+  const y = (hintBottom: number, above: number, below: number) =>
+    buttonSpot({ x: 150, y: above }, { x: 150, y: below }, size, buttonArea(map, hintBottom, 149)).y;
+
+  it('is the same under any hint with one line, also at font size 1.3', () => {
+    for (const bottom of [0, hint(1, 1), hint(1, 1.3)]) {
+      expect(buttonArea(map, bottom, 149)).toEqual({ left: 12, top: 56, right: 267, bottom: 171 });
+    }
+  });
+
+  it('keeps the buttons clear of a taller hint, for a ghost anywhere', () => {
+    for (const bottom of [hint(2, 1), hint(2, 1.3), hint(3, 1.3)]) {
+      for (let above = -200; above <= 400; above += 5) {
+        for (const height of [20, 60, 200]) expect(y(bottom, above, above + height)).toBeGreaterThanOrEqual(bottom + 8);
+      }
+    }
+  });
+
+  it('sends them below the ghost when a taller hint takes the room above it', () => {
+    expect(y(hint(1, 1.3), 110, 115)).toBe(58);
+    expect(y(hint(2, 1.3), 110, 115)).toBe(123);
+  });
+
+  it('has less room than a button when large text fills a short map', () => {
+    const { top, bottom } = buttonArea({ w: 339, h: 286 }, hint(2, 2), 194);
+    expect(bottom - top).toBeLessThan(size.h);
   });
 });
 

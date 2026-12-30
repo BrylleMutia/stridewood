@@ -436,6 +436,43 @@ describe('the ghost’s buttons and dragging it', () => {
   });
 });
 
+describe('the room for the ghost’s buttons', () => {
+  const layout = (node: TestInstance, size: { y?: number; height: number }) =>
+    act(async () => node.props.onLayout({ nativeEvent: { layout: size } }));
+  /** The hint and the card get these heights, on a map this tall. */
+  async function measure(map: number, hint: number, card: number) {
+    const measured = root.container.queryAll((node) => node.props.onLayout);
+    await layout(measured[0], { height: map });
+    await layout(measured.find((node) => textOf(node) === shown().hint)!, { y: 10.5, height: hint });
+    await layout(find('city-detail'), { height: card });
+  }
+  const covered = () => ({ top: mockMap.coverTop, bottom: mockMap.coverBottom });
+  const cardHidden = () => (StyleSheet.flatten(find('city-detail').props.style) as { opacity: number }).opacity === 0;
+
+  it('is what the hint and the card leave', async () => {
+    await open({ bakery: 1 });
+    await pick('bakery');
+    await tap(2, 3);
+    await measure(328, 55.6, 137);
+    expect(covered()).toEqual({ top: 67, bottom: 149 });
+    expect(cardHidden()).toBe(false);
+  });
+
+  it('takes the card’s place when there’s none between them, until the ghost is gone', async () => {
+    await open({ bakery: 1 });
+    await pick('bakery');
+    await measure(286, 78, 182);
+    expect(cardHidden()).toBe(false);
+    await tap(2, 3);
+    expect(cardHidden()).toBe(true);
+    expect(find('city-detail').props).toMatchObject({ pointerEvents: 'none', importantForAccessibility: 'no-hide-descendants' });
+    expect(covered()).toEqual({ top: 89, bottom: 0 });
+    await remove();
+    expect(cardHidden()).toBe(false);
+    expect(covered()).toEqual({ top: 89, bottom: 194 });
+  });
+});
+
 describe('paths', () => {
   it('build one tile when the start is tapped twice', async () => {
     await open({ 'cobblestone-street': 4 });

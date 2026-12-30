@@ -10,6 +10,7 @@ import { CityMap, type CityMapHandle, type MapPoint } from '../../components/cit
 import { DetailCard, type CardAction } from '../../components/city/DetailCard';
 import { ExpandConfirm } from '../../components/city/ExpandConfirm';
 import { FootprintShape } from '../../components/city/FootprintShape';
+import { PLACE_BUTTONS } from '../../components/city/PlaceButtons';
 import { ItemArt } from '../../components/items/ItemArt';
 import { AppText } from '../../components/ui/AppText';
 import { Feather, MaterialCommunityIcons } from '../../components/ui/icons';
@@ -36,7 +37,7 @@ import {
 } from '../../logic/buildMode';
 import { cardRowRestarts } from '../../logic/cardRow';
 import { expandCardHeight } from '../../logic/expandCard';
-import type { Built, Lot } from '../../logic/placePreview';
+import { buttonArea, type Built, type Lot } from '../../logic/placePreview';
 import {
   activeCityOf,
   available,
@@ -147,7 +148,8 @@ export default function CityScreen() {
   // Its own key: the map must not see a new ghost when only the card's count changes.
   const ghostKey = JSON.stringify(ghost);
   const placing = useMemo(() => JSON.parse(ghostKey) as Shown['ghost'], [ghostKey]);
-  /** The detail card's height: the ghost's buttons stay above it. */
+  /** The hint's bottom edge in the map view, and the detail card's height: the ghost's buttons stay between them. */
+  const [hintBottom, setHintBottom] = useState(0);
   const [cardHeight, setCardHeight] = useState(0);
   const [mapHeight, setMapHeight] = useState(0);
   const [buyingLand, setBuyingLand] = useState(false);
@@ -281,6 +283,11 @@ export default function CityScreen() {
   const controlsBottom = (sides.length > 0 ? EXPAND_TOP : RECENTER_TOP) + 48;
   const shortMap = mapHeight - 12 - DETAIL_HEIGHT * fontScale < controlsBottom;
 
+  // Large text on a small phone can leave no room between the hint and the card. The card is only hidden,
+  // not taken away: without its height there would seem to be room again.
+  const area = buttonArea({ w: width, h: mapHeight }, hintBottom, cardHeight + 12);
+  const hideCard = !!placing && area.bottom - area.top < PLACE_BUTTONS.h;
+
   const cardActions: Record<CardButton, CardAction> = {
     recycle: { icon: 'refresh-cw', label: 'Recycle', onPress: () => router.push(`/recycle?item=${card?.itemId}`), testID: 'city-recycle' },
     move: { icon: 'move', label: 'Move', onPress: () => act({ type: 'move' }), testID: 'move-building' },
@@ -347,7 +354,8 @@ export default function CityScreen() {
           onPlaceRemove={removeGhost}
           onPlaceConfirm={confirmGhost}
           onPlaceCarry={onPlaceCarry}
-          coverBottom={cardHeight + 12}
+          coverTop={hintBottom}
+          coverBottom={hideCard ? 0 : cardHeight + 12}
           cityId={activeCity}
           townComing={townComing}
           ghosts={expand ? sides : undefined}
@@ -464,6 +472,7 @@ export default function CityScreen() {
             exiting={FadeOutDown.duration(150)}
             className="absolute left-3 top-3 bg-card rounded-chip px-3 py-2"
             style={[cardShadow, { maxWidth: '78%' }]}
+            onLayout={(e) => setHintBottom(Math.ceil(e.nativeEvent.layout.y + e.nativeEvent.layout.height))}
           >
             <AppText weight="semi" className="text-xs">
               {hintText(hint)}
@@ -474,7 +483,11 @@ export default function CityScreen() {
         {/* floating detail card, like the "Eco Camping" card */}
         <View
           className="absolute left-3 right-3 bottom-3"
-          pointerEvents="box-none"
+          style={{ opacity: hideCard ? 0 : 1 }}
+          pointerEvents={hideCard ? 'none' : 'box-none'}
+          accessibilityElementsHidden={hideCard}
+          importantForAccessibility={hideCard ? 'no-hide-descendants' : 'auto'}
+          testID="city-detail"
           onLayout={(e) => setCardHeight(Math.round(e.nativeEvent.layout.height))}
         >
           {expand ? (
