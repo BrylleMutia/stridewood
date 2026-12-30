@@ -1,6 +1,6 @@
 import { Circle, Group, LinearGradient, Oval, Path, Rect, vec } from '@shopify/react-native-skia';
-import { router, useLocalSearchParams } from 'expo-router';
-import React, { useCallback, useMemo, useState } from 'react';
+import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import React, { useCallback, useMemo, useRef, useState } from 'react';
 import { Image, ScrollView, View, useWindowDimensions } from 'react-native';
 import Animated, { useAnimatedScrollHandler, useAnimatedStyle, useSharedValue } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -66,6 +66,14 @@ export default function SetDetailScreen() {
   const priceBeside = useFitsBeside();
   // The pack screen covers this page next: a purchase must not re-render it first (#231).
   const [buying, setBuying] = useState(false);
+  // A tap made while the phone is busy arrives late: after the purchase, but before the pack screen
+  // covers the button. It would buy another pack, so none counts until the player is back here (#413).
+  const opening = useRef(false);
+  useFocusEffect(
+    useCallback(() => {
+      opening.current = false;
+    }, []),
+  );
   const balance = useScreenStore((s) => s.balance, buying);
   const collection = useScreenStore((s) => s.collection, buying);
   const collected = listing?.set ? collectedCount({ collection }, listing.set) : 0;
@@ -112,14 +120,17 @@ export default function SetDetailScreen() {
   const heroH = Math.round(width * 0.92);
 
   const buy = async () => {
-    if (!live || buying) return;
+    if (!live || buying || opening.current) return;
     setBuying(true);
     // The server takes the Wood and rolls the cards, so this needs a connection.
     const result = await buyPack(listing.id);
+    // A second tap before the button turned grey: the first one is on its way.
+    if (!result.ok && result.reason === 'already_buying') return;
     setBuying(false);
     // Signed in or out meanwhile: it's not this player's purchase.
     if (!result.ok && result.reason === 'account_changed') return;
     if (result.ok) {
+      opening.current = true;
       router.push('/open-pack');
     } else if (result.reason === 'delivered_late') {
       toast.success('Pack bought', { id: 'buy-error', description: buyErrorMessage(result.reason) });

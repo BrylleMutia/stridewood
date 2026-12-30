@@ -102,15 +102,17 @@ export default function OpenPackScreen() {
       showUnlock();
       return;
     }
+    // A quick second tap can reach this only after the next pack is there, when the phone is busy.
+    if (useGameStore.getState().pendingPack?.nonce !== nonce) return;
     const result = await buyPack(listingId);
-    // Signed in or out meanwhile: it's not this player's purchase.
-    if (!result.ok && result.reason === 'account_changed') return;
+    // Signed in or out meanwhile: it's not this player's purchase. A second tap: the first one is on its way.
+    if (!result.ok && (result.reason === 'account_changed' || result.reason === 'already_buying')) return;
     if (!result.ok && result.reason === 'delivered_late') {
       toast.success('Pack bought', { id: 'buy-error', description: buyErrorMessage(result.reason) });
     } else if (!result.ok) {
       toast.error('Couldn’t open another', { id: 'buy-error', description: buyErrorMessage(result.reason) });
     }
-  }, [buyPack, listingId, reward, stage, showUnlock]);
+  }, [buyPack, listingId, nonce, reward, stage, showUnlock]);
 
   if (!pending || !listing?.set) {
     return (
