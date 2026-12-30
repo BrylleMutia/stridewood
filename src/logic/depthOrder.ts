@@ -63,3 +63,77 @@ export function depthOrder(rects: readonly Rect[]): number[] {
   }
   return out;
 }
+
+/** A drawing order with gaps for things that move between the rects. */
+export interface LayeredOrder {
+  /** What to draw, back to front: rects by index, and the layers as `{ layer }`, counted from 0. */
+  steps: (number | { layer: number })[];
+  /** Per spot: the layer in which something standing there is behind and in front of the right rects. */
+  layerOf: number[];
+}
+
+/**
+ * `depthOrder` for rects that stand still plus `spots` where something may walk. Spots may
+ * overlap each other, but no rect. All rects that are ready go first, then all spots that
+ * are, and so on, which gives the fewest layers.
+ */
+export function layeredOrder(rects: readonly Rect[], spots: readonly Rect[]): LayeredOrder {
+  const n = rects.length;
+  const all = [...rects, ...spots];
+  const before: number[][] = all.map(() => []);
+  const waiting = new Array<number>(all.length).fill(0);
+  const rule = (a: number, b: number) => {
+    if (!behind(all[a], all[b])) return;
+    before[a].push(b);
+    waiting[b]++;
+  };
+  for (let a = 0; a < n; a++) {
+    for (let b = 0; b < n; b++) if (a !== b) rule(a, b);
+    for (let s = n; s < all.length; s++) {
+      rule(a, s);
+      rule(s, a);
+    }
+  }
+
+  const steps: LayeredOrder['steps'] = [];
+  const layerOf = new Array<number>(spots.length).fill(0);
+  const key = (i: number) => all[i].x + all[i].y + all[i].x / 1000;
+  let readyRects: number[] = [];
+  let readySpots: number[] = [];
+  const free = (i: number) => (i < n ? readyRects : readySpots).push(i);
+  for (let i = 0; i < all.length; i++) if (waiting[i] === 0) free(i);
+  const done = (i: number) => {
+    for (const j of before[i]) if (--waiting[j] === 0) free(j);
+  };
+  let layers = 0;
+  let left = all.length;
+  while (left > 0) {
+    if (readyRects.length === 0 && readySpots.length === 0) {
+      // Only possible with overlapping rects (bad data): draw the rest by x + y, under the beavers.
+      const drawn = new Set(steps);
+      const rest = rects.map((_, i) => i).filter((i) => !drawn.has(i));
+      steps.push(...rest.sort((a, b) => key(a) - key(b)), { layer: layers });
+      for (let i = n; i < all.length; i++) if (waiting[i] > 0) layerOf[i - n] = layers;
+      break;
+    }
+    while (readyRects.length > 0) {
+      const group = readyRects.sort((a, b) => key(a) - key(b));
+      readyRects = [];
+      steps.push(...group);
+      left -= group.length;
+      group.forEach(done);
+    }
+    if (readySpots.length > 0) {
+      const group = readySpots;
+      readySpots = [];
+      steps.push({ layer: layers });
+      left -= group.length;
+      for (const i of group) {
+        layerOf[i - n] = layers;
+        done(i);
+      }
+      layers++;
+    }
+  }
+  return { steps, layerOf };
+}

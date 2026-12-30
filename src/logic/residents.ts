@@ -176,6 +176,39 @@ export function walkersOf(s: Town): Walker[] {
   return out;
 }
 
+/** A moment on a route: which lot, how far across it (0 to 1), and how long it has been resting there. */
+export interface Step {
+  i: number;
+  p: number;
+  resting: boolean;
+  rested: number;
+}
+
+/** The pause in the middle of lot `i`, in seconds. */
+export function pauseAt({ starts, pace, total }: Route, i: number): number {
+  'worklet';
+  return (i + 1 < starts.length ? starts[i + 1] : total) - starts[i] - pace;
+}
+
+/** Where on its route a beaver is `time` seconds into it. Not for a route without `outs`. */
+export function stepAt(route: Route, time: number): Step {
+  'worklet';
+  const { starts, pace, total } = route;
+  const t = ((time % total) + total) % total;
+  let i = 0;
+  let end = starts.length;
+  while (end - i > 1) {
+    const mid = (i + end) >> 1;
+    if (starts[mid] <= t) i = mid;
+    else end = mid;
+  }
+  const spent = t - starts[i];
+  const pause = pauseAt(route, i);
+  const resting = spent > pace / 2 && spent < pace / 2 + pause;
+  const p = Math.min(1, (spent <= pace / 2 ? spent : resting ? pace / 2 : spent - pause) / pace);
+  return { i, p, resting, rested: resting ? spent - pace / 2 : 0 };
+}
+
 export interface WalkerPose extends Lot {
   /** The way it faces, one lot long. */
   dx: number;
@@ -186,21 +219,9 @@ export interface WalkerPose extends Lot {
 /** Where a beaver is `time` seconds into its route, which repeats for ever. */
 export function walkerAt(route: Route, time: number): WalkerPose {
   'worklet';
-  const { lots, outs, starts, pace, total } = route;
+  const { lots, outs } = route;
   if (outs.length === 0) return { x: lots[0] + 0.5, y: lots[1] + 0.5, dx: 0, dy: 1, walking: false };
-  const t = ((time % total) + total) % total;
-  let i = 0;
-  let end = starts.length;
-  while (end - i > 1) {
-    const mid = (i + end) >> 1;
-    if (starts[mid] <= t) i = mid;
-    else end = mid;
-  }
-
-  const spent = t - starts[i];
-  const pause = (i + 1 < starts.length ? starts[i + 1] : total) - starts[i] - pace;
-  const resting = spent > pace / 2 && spent < pace / 2 + pause;
-  const p = Math.min(1, (spent <= pace / 2 ? spent : resting ? pace / 2 : spent - pause) / pace);
+  const { i, p, resting } = stepAt(route, time);
 
   // Halfway along one side to halfway along another, right of the middle, bent around the corner.
   const a = outs[(i + outs.length - 1) % outs.length];

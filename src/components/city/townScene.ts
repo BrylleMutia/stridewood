@@ -3,7 +3,7 @@ import type { SkImage, SkRect, SkRSXform } from '@shopify/react-native-skia';
 import type { ItemId } from '../../data/sets/types';
 import { FOREST_GAP, floorPath, forestTrees } from '../../logic/cityForest';
 import { TILE } from '../../logic/cityGeometry';
-import { depthOrder } from '../../logic/depthOrder';
+import { depthOrder, layeredOrder, type Rect } from '../../logic/depthOrder';
 import { pathMask, type Bounds, type Placed } from '../../state/gameLogic';
 import { colors } from '../../theme/tokens';
 import { project, shade, type Shape } from '../items/iso';
@@ -82,8 +82,21 @@ export interface TownPiece extends TownPath {
   rect: ArtPiece['rect'];
 }
 
-/** A town's objects in drawing order, each path tile shaped by its walkable neighbours. */
-export function townObjects(placed: readonly Placed[]): { paths: TownPath[]; objects: TownPiece[] } {
+/** A town's paths, and its buildings and props in drawing order. */
+export interface TownObjects {
+  paths: TownPath[];
+  objects: TownPiece[];
+  /** Per layer of beavers: how many of `objects` lie behind it. */
+  layers: number[];
+  /** The layer of each of `spots`. */
+  layerOf: number[];
+}
+
+/**
+ * A town's objects in drawing order, each path tile shaped by its walkable neighbours. `spots` are
+ * where beavers may be: what stands there belongs between the objects.
+ */
+export function townObjects(placed: readonly Placed[], spots: readonly Rect[] = []): TownObjects {
   const city = { city: [...placed] };
   const paths = [...placed]
     .sort((p, q) => p.x + p.y - (q.x + q.y) || p.x - q.x)
@@ -92,8 +105,15 @@ export function townObjects(placed: readonly Placed[]): { paths: TownPath[]; obj
   const pieces = placed
     .filter((p) => !isPathId(p.itemId))
     .flatMap((p) => getItemArt(p.itemId).pieces.map((pc, i) => ({ ...p, piece: i, rect: pc.rect, shapes: pc.shapes })));
-  const order = depthOrder(
-    pieces.map((p) => ({ x: p.x + p.rect[0], y: p.y + p.rect[1], w: p.rect[2], d: p.rect[3] })),
-  );
-  return { paths, objects: order.map((i) => pieces[i]) };
+  const rects = pieces.map((p) => ({ x: p.x + p.rect[0], y: p.y + p.rect[1], w: p.rect[2], d: p.rect[3] }));
+  if (spots.length === 0) return { paths, objects: depthOrder(rects).map((i) => pieces[i]), layers: [], layerOf: [] };
+
+  const { steps, layerOf } = layeredOrder(rects, spots);
+  const objects: TownPiece[] = [];
+  const layers: number[] = [];
+  for (const step of steps) {
+    if (typeof step === 'number') objects.push(pieces[step]);
+    else layers.push(objects.length);
+  }
+  return { paths, objects, layers, layerOf };
 }
