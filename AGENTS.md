@@ -317,6 +317,7 @@ src/
   logic/campfire.ts       the streak card's fire: flames and sparks as functions of the time (+ tests)
   logic/dayPicture.ts     the shared picture of a day: what it says, text sizes, how close it shows the town (+ tests)
   logic/walletPlace.ts    where the Wood pill sits at the top right, on the open screen or by default (+ tests)
+  logic/codeTyping.ts     what was just typed into the code input's hidden field, also when fast typing beats its emptying (+ tests)
   logic/seen.ts           whether at least half of something is on screen (+ tests)
   logic/ringLap.ts        a progress ring's second lap: fill, leading end, gradient turn, shadow (+ tests)
   logic/stats.ts          stats page numbers: levels, 30-day walking stats, steps chart maths, collection & town (+ tests)
