@@ -48,6 +48,7 @@ import {
   type Size,
 } from '../../logic/cityGeometry';
 import {
+  buttonArea,
   buttonSpot,
   HOLD_MS,
   hitsBox,
@@ -153,7 +154,8 @@ interface Props {
   onPlaceConfirm?: () => void;
   /** The ghost of a building or prop was held and dragged: its anchor goes to this lot. */
   onPlaceCarry?: (lot: { x: number; y: number }) => void;
-  /** Pixels at the bottom covered by the detail card: the ghost's buttons stay above it. */
+  /** Pixels covered by the hint at the top and the detail card at the bottom: the ghost's buttons stay between them. */
+  coverTop?: number;
   coverBottom?: number;
   /** Top view: an object was dragged so its anchor moves from one lot to another (same shape there = swap). */
   onMove: (fx: number, fy: number, tx: number, ty: number) => void;
@@ -185,9 +187,6 @@ interface Props {
 /** The ghost's item, faded as one piece: a group's own opacity would fade each wall and show the ones behind. */
 const SEE_THROUGH = Skia.Paint();
 SEE_THROUGH.setAlphaf(0.6);
-
-/** What the map's own controls cover, off limits for the ghost's buttons: the hint on top, the zoom column on the right. */
-const CONTROLS = { left: 12, top: 56, right: 72 };
 
 /** How far the map is moved from the middle (dp). */
 type Pan = [tx: number, ty: number];
@@ -594,6 +593,7 @@ const MeasuredMap = memo(
       onPlaceRemove,
       onPlaceConfirm,
       onPlaceCarry,
+      coverTop = 0,
       coverBottom = 0,
       cityId = null,
       townComing = false,
@@ -1303,12 +1303,7 @@ const MeasuredMap = memo(
       const edges = top.value > 0.5 ? ghostEdges.top : ghostEdges.iso;
       const cam = { zoom: zoom.value, tx: tx.value, ty: ty.value };
       const [above, below] = [toScreen(edges.above.x, edges.above.y, cam), toScreen(edges.below.x, edges.below.y, cam)];
-      return buttonSpot(above, below, PLACE_BUTTONS, {
-        left: CONTROLS.left,
-        top: CONTROLS.top,
-        right: size.w - CONTROLS.right,
-        bottom: size.h - coverBottom - 8,
-      });
+      return buttonSpot(above, below, PLACE_BUTTONS, buttonArea(size, coverTop, coverBottom));
     });
 
     /** Out of the way while the ghost is carried, back once React knows its new lot. */

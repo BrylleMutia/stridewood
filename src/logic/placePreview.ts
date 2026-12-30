@@ -140,8 +140,11 @@ export function landing(
   return free ? 'free' : 'taken';
 }
 
-/** Room between the ghost and its buttons (dp). */
+/** Room between the ghost and its buttons, and between those and the hint or the detail card (dp). */
 const BUTTON_GAP = 8;
+
+/** What the map's own controls cover: the zoom column on the right, and a hint with one line on top. */
+const CONTROLS = { left: 12, top: 56, right: 72 };
 
 interface Edge {
   x: number;
@@ -149,9 +152,24 @@ interface Edge {
 }
 
 /**
+ * The part of the map view where the ghost's buttons can be reached. `coverTop` and `coverBottom`
+ * are how much the hint and the detail card cover there. The hint is as tall as its text needs, so
+ * on a short map with large text less than a button's height can be left.
+ */
+export function buttonArea(map: { w: number; h: number }, coverTop: number, coverBottom: number) {
+  'worklet';
+  return {
+    left: CONTROLS.left,
+    top: Math.max(CONTROLS.top, coverTop + BUTTON_GAP),
+    right: map.w - CONTROLS.right,
+    bottom: map.h - coverBottom - BUTTON_GAP,
+  };
+}
+
+/**
  * Top left corner of the ghost's buttons in the map view: centred above it (`above` is the
- * middle of its top edge), or below it when there's no room on top. Kept inside `free`, the
- * part of the view no other control covers, so they can always be reached.
+ * middle of its top edge), or below it when there's no room on top. Kept inside `free`
+ * (see `buttonArea`), so they can always be reached.
  */
 export function buttonSpot(
   above: Edge,
