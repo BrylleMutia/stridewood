@@ -29,6 +29,21 @@ tags:
 - assertVisible: "0 of 256 lots built"
 - takeScreenshot: 04-city-inventory
 
+# Nobody lives here yet, and a tap on the number says how beavers move in.
+- assertVisible:
+    id: city-residents
+    text: "0 residents"
+- tapOn:
+    id: city-residents
+    retryTapIfNoChange: false
+- assertVisible: "One beaver moves in for each lot of a building that touches a path."
+- takeScreenshot: 04-city-residents
+- tapOn:
+    id: residents-popover-backdrop
+    retryTapIfNoChange: false
+- assertNotVisible:
+    id: residents-popover
+
 # Pick the first building or prop in the inventory (pack contents are random):
 # path tiles come first there, and they build as a line.
 - tapOn:
@@ -94,6 +109,10 @@ tags:
     retryTapIfNoChange: false
 # A building covers 1 to 6 lots, depending on what the pack gave.
 - assertVisible: "[1-6] of 256 lots built"
+# No path next to it, so nobody moves in.
+- assertVisible:
+    id: city-residents
+    text: "0 residents"
 - waitForAnimationToEnd:
     timeout: 3000
 - takeScreenshot: 04-city-placed
