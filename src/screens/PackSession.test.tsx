@@ -1,15 +1,21 @@
 import React, { act } from 'react';
 import { createRoot, type Root, type TestInstance } from 'test-renderer';
 
+import { dealDurationMs } from '../components/card/summaryDeal';
 import { cozyDowntown } from '../data/sets/cozyDowntown';
 import type { PackCard } from '../logic/openPack';
+import { NO_PITY } from '../logic/pity';
+import { packNews } from '../state/gameLogic';
 import { PackSession } from './PackSession';
 
-// What a screen reader finds while a pack is opened (#308): the real scene and card stack,
-// without what draws with Skia. Whether TalkBack reads it well is checked by ear.
+// The real scene and card stack, without what draws with Skia: what a screen reader finds while a
+// pack is opened (#308; whether TalkBack reads it well is checked by ear), and when "Set complete!" plays (#403).
 
 let mockTakeCards = () => {};
 let mockTaps: (() => void)[] = [];
+let mockReduceMotion = false;
+/** Every vibration and sound asked for, in order. */
+let mockPlayed: string[] = [];
 
 jest.mock('react-native-worklets', () => ({
   scheduleOnRN: (fn: (...args: unknown[]) => void, ...args: unknown[]) => fn(...args),
@@ -42,13 +48,14 @@ jest.mock('react-native-reanimated', () => {
     LinearTransition: builder,
     Keyframe: class {
       duration = () => this;
+      delay = () => this;
     },
     interpolate: () => 0,
     useAnimatedReaction: nothing,
     useAnimatedStyle: run,
     useDerivedValue: (worklet: () => unknown) => sharedValue(worklet()),
     useFrameCallback: nothing,
-    useReducedMotion: () => false,
+    useReducedMotion: () => mockReduceMotion,
     useSharedValue: (initial: unknown) => useState(() => sharedValue(initial))[0],
     withDelay: (_ms: number, animation: unknown) => animation,
     withRepeat: toEnd,
@@ -66,8 +73,12 @@ jest.mock('react-native-gesture-handler', () => ({
     return null;
   },
 }));
-jest.mock('../lib/haptics', () => ({ haptic: new Proxy({}, { get: () => () => {} }) }));
-jest.mock('../lib/sound', () => ({ sound: new Proxy({}, { get: () => () => {} }) }));
+jest.mock('../lib/haptics', () => ({
+  haptic: new Proxy({}, { get: (_, name: string) => () => void mockPlayed.push(`haptic.${name}`) }),
+}));
+jest.mock('../lib/sound', () => ({
+  sound: new Proxy({}, { get: (_, name: string) => () => void mockPlayed.push(`sound.${name}`) }),
+}));
 jest.mock('../components/pack/BoosterPack', () => ({
   BoosterPack: ({ onTakeCards }: { onTakeCards: () => void }) => {
     mockTakeCards = onTakeCards;
@@ -117,6 +128,7 @@ let root: Root;
 beforeEach(async () => {
   jest.useFakeTimers();
   mockTaps = [];
+  mockReduceMotion = false;
   root = createRoot();
   await act(async () =>
     root.render(<PackSession set={cozyDowntown} cards={cards} width={400} height={800} onDone={() => {}} />),
@@ -160,4 +172,56 @@ it('never re-renders the cards for it', async () => {
   await takeOut();
   for (let i = 0; i < cards.length; i++) await flick(i);
   expect(mockTaps).toHaveLength(cards.length);
+});
+
+describe('"Set complete!"', () => {
+  const pity = { before: NO_PITY, after: NO_PITY, guaranteed: null };
+  const news = packNews({}, cards, { items: cards.map((c) => c.item) }, pity, { wood: 20, reward: null });
+  const CELEBRATION = ['haptic.pattern', 'sound.celebrate'];
+
+  /** A pack that finishes its set. Another `key` is another pack, as "Open another" gives it. */
+  const show = (key: string) =>
+    act(async () =>
+      root.render(
+        <PackSession key={key} set={cozyDowntown} cards={cards} news={news} width={400} height={800} onDone={() => {}} />,
+      ),
+    );
+  const wait = (ms: number) => act(async () => jest.advanceTimersByTime(ms));
+  const flickAll = async () => {
+    mockTaps = [];
+    await show('first');
+    await takeOut();
+    for (let i = 0; i < cards.length; i++) await flick(i);
+    mockPlayed = [];
+  };
+
+  it.each([
+    ['full motion', false, 380 + dealDurationMs(cards.length)],
+    ['reduced motion', true, 380],
+  ])('plays once when the deal is over, with %s', async (_, reduceMotion, at) => {
+    mockReduceMotion = reduceMotion;
+    await flickAll();
+    await wait(at - 1);
+    expect(mockPlayed).toEqual([]);
+    await wait(1);
+    expect(mockPlayed).toEqual(CELEBRATION);
+    await wait(10_000);
+    expect(mockPlayed).toEqual(CELEBRATION);
+  });
+
+  it('plays nothing once the pack is closed', async () => {
+    await flickAll();
+    await wait(100);
+    await act(async () => root.render(<></>));
+    await wait(10_000);
+    expect(mockPlayed).toEqual([]);
+  });
+
+  it('doesn’t play over the next pack', async () => {
+    await flickAll();
+    await wait(100);
+    await show('second');
+    await wait(10_000);
+    expect(mockPlayed).toEqual([]);
+  });
 });

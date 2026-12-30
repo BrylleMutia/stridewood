@@ -194,6 +194,8 @@ export const PackSession = memo(function PackSession({
   /** The pack finished its set: confetti behind "Set complete!" once the deal is over. */
   const [completeBurst, setCompleteBurst] = useState(false);
   const completeClock = useSharedValue(0);
+  const completeTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => () => clearTimeout(completeTimer.current), []);
   // First-time pulls get a NEW chip in the summary; a second copy in the same pack doesn't.
   const newSlots = useMemo(() => {
     if (!news) return [];
@@ -385,7 +387,7 @@ export const PackSession = memo(function PackSession({
         setPhase('done');
         if (news?.completed) {
           // The set's last missing item just landed: its own beat once the deal is over.
-          setTimeout(() => {
+          completeTimer.current = setTimeout(() => {
             haptic.pattern([
               { at: 0, kind: 'heavy' },
               { at: 160, kind: 'success' },
