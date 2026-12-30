@@ -36,7 +36,7 @@ tags:
 - tapOn:
     id: city-residents
     retryTapIfNoChange: false
-- assertVisible: "One beaver moves in for each lot of a building that touches a path."
+- assertVisible: "One beaver moves in for each lot of a building that touches a path. More come out as you get closer to today.s goal."
 - takeScreenshot: 04-city-residents
 - tapOn:
     id: residents-popover-backdrop

@@ -58,6 +58,7 @@ import {
   RING_DELAY_MS,
   type GhostPlan,
 } from '../../logic/placePreview';
+import { WALKERS_MAX } from '../../logic/residents';
 import {
   expandStrip,
   grownSide,
@@ -168,6 +169,8 @@ interface Props {
    * from its own opening camera).
    */
   cityId?: string | null;
+  /** How many of its residents are out today (`residentsOut`). Left out: as many as can be. */
+  residentsOut?: number;
   /** Nothing is `placed` yet, but the server has objects for this city: the camera goes to them when they arrive. */
   townComing?: boolean;
   /**
@@ -599,6 +602,7 @@ const MeasuredMap = memo(
       coverTop = 0,
       coverBottom = 0,
       cityId = null,
+      residentsOut = WALKERS_MAX,
       townComing = false,
       ghosts,
       picked = null,
@@ -856,7 +860,7 @@ const MeasuredMap = memo(
     const isoLayer = useDerivedValue(() => interpolate(top.value, [0, 0.45], [1, 0], 'clamp'));
     const tokenLayer = useDerivedValue(() => interpolate(top.value, [0.5, 1], [0, 1], 'clamp'));
 
-    const town = usePeopledTown(placed, cityId);
+    const town = usePeopledTown(placed, cityId, residentsOut);
     const walkers = useWalkers(town, view === 'iso');
     const { welcome } = walkers;
     useImperativeHandle(

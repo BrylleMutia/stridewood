@@ -1,6 +1,20 @@
+import { getItem } from '../data/items';
 import type { ItemId } from '../data/sets/types';
 import { objectAt, tileKey, walkGraph, type Placed } from '../state/gameLogic';
-import { homeId, newHomes, residentsOf, steppedOut, walkerAt, walkersOf, WALKERS_MAX, type Route, type Walker } from './residents';
+import {
+  homeId,
+  newHomes,
+  residentsOf,
+  residentsOut,
+  steppedOut,
+  walkerAt,
+  walkersOf,
+  WALKERS_MAX,
+  waysIn,
+  type Route,
+  type Walker,
+} from './residents';
+import { keyX, keyY, lotKey } from './cityGeometry';
 
 const at = (itemId: ItemId, x: number, y: number): Placed => ({ itemId, x, y });
 const street = (...lots: [number, number][]) => lots.map(([x, y]) => at('cobblestone-street', x, y));
@@ -98,6 +112,54 @@ describe('residentsOf', () => {
   });
 });
 
+describe('residentsOut', () => {
+  it('goes from a quarter to everyone at the goal, and stays there', () => {
+    expect([0, 3000, 6000, 25000].map((steps) => residentsOut(24, steps, 6000))).toEqual([6, 15, 24, 24]);
+    expect([0, 3000, 6000].map((steps) => residentsOut(8, steps, 6000))).toEqual([2, 5, 8]);
+  });
+
+  it('never has more out than the map can show', () => {
+    expect([0, 6000].map((steps) => residentsOut(120, steps, 6000))).toEqual([6, WALKERS_MAX]);
+  });
+
+  it('grows evenly, by one at a time', () => {
+    const grown = Array.from({ length: 6001 }, (_, steps) => residentsOut(24, steps, 6000));
+    const stepsBetween = grown.flatMap((n, i) => (i > 0 && n !== grown[i - 1] ? [i] : [])).map((at, i, all) => at - (all[i - 1] ?? 0));
+    grown.slice(1).forEach((n, i) => expect([0, 1]).toContain(n - grown[i]));
+    expect(stepsBetween).toHaveLength(18);
+    for (const n of stepsBetween) expect(Math.abs(n - 6000 / 18)).toBeLessThanOrEqual(1);
+  });
+
+  it('always has someone out where someone lives', () => {
+    expect([0, 3000, 6000].map((steps) => residentsOut(1, steps, 6000))).toEqual([1, 1, 1]);
+    expect(residentsOut(3, 0, 6000)).toBe(1);
+    expect(residentsOut(0, 6000, 6000)).toBe(0);
+  });
+
+  it('counts a goal of 0 as no steps', () => {
+    expect([0, 500].map((steps) => residentsOut(24, steps, 0))).toEqual([6, 6]);
+  });
+});
+
+describe('waysIn', () => {
+  it('leads from a path to the home next to it', () => {
+    const D = [[0, -1], [1, 0], [0, 1], [-1, 0]];
+    const ways = Object.entries(waysIn({ city: TOWN }));
+    for (const [key, side] of ways) {
+      const [x, y] = [keyX(Number(key)), keyY(Number(key))];
+      expect(objectAt({ city: TOWN }, x, y)?.itemId).toBe('cobblestone-street');
+      expect(getItem(objectAt({ city: TOWN }, x - D[side][0], y - D[side][1])!.itemId)?.kind).toBe('building');
+    }
+    for (const w of walkersOf({ city: TOWN })) expect(waysIn({ city: TOWN })[lotKey(w.door.x, w.door.y)]).toBeDefined();
+  });
+
+  it('leads in from behind too, but on a side in view where a lot has both', () => {
+    const between = [at('bakery', 1, 1), ...row(2, 0, 3), at('bakery', 1, 3)];
+    expect(waysIn({ city: between })).toEqual({ [lotKey(1, 2)]: 2, [lotKey(2, 2)]: 2 });
+    expect(waysIn({ city: [...row(2, 0, 3), at('bakery', 1, 3)] })).toEqual({ [lotKey(1, 2)]: 0, [lotKey(2, 2)]: 0 });
+  });
+});
+
 describe('newHomes', () => {
   const movedIn = (before: Placed[], after: Placed[]) => newHomes({ city: before }, { city: after }).map((h) => [homeId(h), h.beavers]);
   const block = [at('bakery', 0, 1), at('flower-kiosk', 5, 1), ...row(0, 0, 2)];
@@ -164,6 +226,16 @@ describe('walkersOf', () => {
     const before = new Set(walkersOf({ city }).map((w) => w.id));
     expect(walkers.filter((w) => before.has(w.id))).toHaveLength(WALKERS_MAX - 6);
     expect(walkersOf({ city: TOWN }, ['bakery:2,1']).map((w) => w.id).sort()).toEqual(walkersOf({ city: TOWN }).map((w) => w.id).sort());
+  });
+
+  it('still knows the way home for those who lost their place', () => {
+    const city = fullTown(16).filter((p) => p.y !== 15);
+    const before = walkersOf({ city }).map((w) => w.id);
+    const theater = at('grand-theater', 4, 15);
+    const walkers = walkersOf({ city: [...city, theater] }, [homeId(theater)], before);
+    expect(walkers).toHaveLength(WALKERS_MAX + 6);
+    expect(before).toEqual(expect.arrayContaining(walkers.slice(WALKERS_MAX).map((w) => w.id)));
+    expect(new Set(walkers.map((w) => w.id)).size).toBe(walkers.length);
   });
 
   it('uses the doors that face the player, one after the other', () => {

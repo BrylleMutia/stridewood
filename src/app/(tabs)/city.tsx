@@ -39,7 +39,7 @@ import {
 import { cardRowRestarts } from '../../logic/cardRow';
 import { expandCardHeight } from '../../logic/expandCard';
 import { buttonArea, type Built, type Lot } from '../../logic/placePreview';
-import { residentsOf } from '../../logic/residents';
+import { residentsOf, residentsOut } from '../../logic/residents';
 import {
   activeCityOf,
   available,
@@ -69,7 +69,8 @@ const DETAIL_HEIGHT = 130;
 /** `px-6` of the header, and the widest its explanation gets at the normal text size. */
 const HEADER_LEFT = 21;
 const RESIDENTS_WIDTH = 260;
-const RESIDENTS_RULE = 'One beaver moves in for each lot of a building that touches a path.';
+const RESIDENTS_RULE =
+  'One beaver moves in for each lot of a building that touches a path. More come out as you get closer to today’s goal.';
 /** How long the Wood pill stays after buying land, so the balance is seen counting down. */
 const WOOD_AFTER_BUY_MS = 1600;
 
@@ -229,6 +230,8 @@ export default function CityScreen() {
   // Big buildings cover several lots each.
   const lotsBuilt = useMemo(() => lotsCovered(state.city), [state.city]);
   const residents = useMemo(() => residentsOf({ city: state.city }).total, [state.city]);
+  // As a number of beavers, so that most step syncs don't reach the map.
+  const out = useScreenStore((s) => residentsOut(residents, s.stepsToday, s.goal));
   /** Its place in the header, for the explanation under it. */
   const [countBox, setCountBox] = useState({ width: 0, bottom: 0 });
   const [explaining, setExplaining] = useState(false);
@@ -384,6 +387,7 @@ export default function CityScreen() {
           coverTop={hintBottom}
           coverBottom={hideCard ? 0 : cardHeight + 12}
           cityId={activeCity}
+          residentsOut={out}
           townComing={townComing}
           ghosts={expand ? sides : undefined}
           picked={expand?.side ?? null}
