@@ -204,7 +204,7 @@ rest of the app keeps it in the distance, so it sets the place without competing
   trees fade into the panel's mint. `pine.front` is for onboarding only.
 - **Still.** Nothing in the forest loops or sways outside onboarding. It may move with the
   camera, or arrive once with the screen it belongs to. The burning logs on the streak card do move:
-  they are that card's subject, not scenery.
+  they are that card's subject, not scenery. So do the town's beavers, who live there.
 - **On a card, only for walking.** The forest appears when walking is rewarded (the Wood popup, the
   daily goal, the streak) and on Home's steps card, where today's steps grow it: ten pines wait there, pale, and one turns
   green per tenth of the goal. It never appears on a question or a warning. "Foil set unlocked" stays plain too: trees would
@@ -234,6 +234,13 @@ natural forelimbs with bent elbows and paws that visibly grip or support the obj
 the helmet, face and paddle tail recognisable across poses. Keep fur, tools and hatching
 simple enough to read at the size of the header.
 [Home hero](assets/beaver-long-stride-forest-card.svg)
+
+**The town's beavers** on the City tab are neighbours, not Timber: no helmet, tools or other clothes.
+They are 20 dp tall at the zoom for building, so the head is as large as the rest of the body, the
+face has only eyes, nose, two short rounded teeth and pink cheeks, and one dark brown outline runs
+around the whole figure. They walk with small steps, seen from the front or the back, and face the
+player when they stop. Hats and scarves for them are drawn but not used yet.
+[Outfits for later](art-src/city/beaver-outfits.svg)
 
 ### Onboarding overview
 
