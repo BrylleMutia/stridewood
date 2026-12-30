@@ -10,10 +10,12 @@ import { DetailCard, type CardAction } from '../../components/city/DetailCard';
 import { ExpandConfirm } from '../../components/city/ExpandConfirm';
 import { FootprintShape } from '../../components/city/FootprintShape';
 import { PLACE_BUTTONS } from '../../components/city/PlaceButtons';
+import { ResidentCount } from '../../components/city/ResidentCount';
 import { ItemPicture } from '../../components/items/ItemPicture';
 import { AppText } from '../../components/ui/AppText';
 import { Feather, MaterialCommunityIcons } from '../../components/ui/icons';
 import { Card, Meta, WoodPill } from '../../components/ui/kit';
+import { Popover } from '../../components/ui/Popover';
 import { Tap } from '../../components/ui/Tap';
 import { WalletSpot } from '../../components/ui/WalletSpot';
 import { dismissToast, toast } from '../../components/ui/toast';
@@ -37,6 +39,7 @@ import {
 import { cardRowRestarts } from '../../logic/cardRow';
 import { expandCardHeight } from '../../logic/expandCard';
 import { buttonArea, type Built, type Lot } from '../../logic/placePreview';
+import { residentsOf } from '../../logic/residents';
 import {
   activeCityOf,
   available,
@@ -63,6 +66,10 @@ const RECENTER_TOP = 12 + 3 * 48 + 2 + 10;
 const EXPAND_TOP = RECENTER_TOP + 48 + 10;
 /** The detail card with its count and actions, at the normal text size. */
 const DETAIL_HEIGHT = 130;
+/** `px-6` of the header, and the widest its explanation gets at the normal text size. */
+const HEADER_LEFT = 21;
+const RESIDENTS_WIDTH = 260;
+const RESIDENTS_RULE = 'One beaver moves in for each lot of a building that touches a path.';
 /** How long the Wood pill stays after buying land, so the balance is seen counting down. */
 const WOOD_AFTER_BUY_MS = 1600;
 
@@ -71,14 +78,20 @@ const BUILT_TOAST = 'city-built';
 
 function showToast(what: BuildToast, undo: (built: Built) => void) {
   const { title, description } = toastText(what);
-  if (what.about === 'noRoom') toast.warning(title, { id: 'city-fit', description });
-  else toast.success(title, { id: BUILT_TOAST, description, action: { label: 'Undo', onPress: () => undo(what.built) } });
+  if (what.about === 'noRoom') {
+    toast.warning(title, { id: 'city-fit', description });
+    return;
+  }
+  toast.success(title, { id: BUILT_TOAST, description, action: { label: 'Undo', onPress: () => undo(what.built) } });
+  AccessibilityInfo.announceForAccessibility(description ? `${title}. ${description}` : title);
 }
 
 /** Does one thing build mode asked for. */
 function carryOut(todo: Todo, map: CityMapHandle | null, undo: (built: Built) => void) {
   const s = useGameStore.getState();
   switch (todo.do) {
+    case 'welcome':
+      return map?.welcome(todo.homes);
     case 'place':
       return void s.placeItems(todo.itemId, todo.lots);
     case 'move':
@@ -215,6 +228,15 @@ export default function CityScreen() {
 
   // Big buildings cover several lots each.
   const lotsBuilt = useMemo(() => lotsCovered(state.city), [state.city]);
+  const residents = useMemo(() => residentsOf({ city: state.city }).total, [state.city]);
+  /** Its place in the header, for the explanation under it. */
+  const [countBox, setCountBox] = useState({ width: 0, bottom: 0 });
+  const [explaining, setExplaining] = useState(false);
+  const closeExplanation = useCallback(() => setExplaining(false), []);
+  const explain = () => {
+    setExplaining(true);
+    AccessibilityInfo.announceForAccessibility(RESIDENTS_RULE);
+  };
 
   // A new city: drop any selection from the old one. (The map stays mounted and only its
   // objects and camera change, so switching is one re-render, not a new Skia canvas.)
@@ -234,7 +256,10 @@ export default function CityScreen() {
   useFocusEffect(
     useCallback(() => {
       act({ type: 'return' });
-      return () => act({ type: 'leave' });
+      return () => {
+        act({ type: 'leave' });
+        setExplaining(false);
+      };
     }, [act]),
   );
   useEffect(() => {
@@ -298,8 +323,11 @@ export default function CityScreen() {
     <View className="flex-1 bg-canvas">
       {/* header, like "My Route · Eco Camping · Patagonia" */}
       <View className="flex-row items-center px-6" style={{ paddingTop: insets.top + 12 }}>
-        <View className="w-12 h-12 rounded-full bg-accent-soft items-center justify-center">
-          <Feather name="map-pin" size={20} color={colors.accent.DEFAULT} />
+        <View
+          onLayout={({ nativeEvent: { layout } }) => setCountBox({ width: layout.width, bottom: layout.y + layout.height })}
+        >
+          {/* Its own number per city: another city's just stands there. */}
+          <ResidentCount key={activeCity} count={residents} onPress={explain} />
         </View>
         <View className="flex-1 ml-3">
           {/* The heading is the caption: the town name below is the switcher button, and can't be both. */}
@@ -573,6 +601,19 @@ export default function CityScreen() {
           })}
         </ScrollView>
       )}
+
+      <Popover
+        open={explaining}
+        onClose={closeExplanation}
+        side="below"
+        area={{ left: HEADER_LEFT, width: Math.min(width - 2 * HEADER_LEFT, RESIDENTS_WIDTH * fontScale), top: countBox.bottom + 9, bottom: 12 }}
+        caretX={countBox.width / 2}
+        testID="residents-popover"
+      >
+        <AppText weight="semi" className="text-sm" accessible>
+          {RESIDENTS_RULE}
+        </AppText>
+      </Popover>
     </View>
   );
 }
