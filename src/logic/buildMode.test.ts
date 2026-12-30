@@ -493,6 +493,17 @@ describe('shown', () => {
     expect(hintOf(moving(2, 3))).toBe('Tap where it should go');
   });
 
+  it.each(['corner-cafe', 'neon-diner', 'garden-shop'] as const)('counts the lots of an L shape: %s', (id) => {
+    expect(hintOf(picked(id))).toBe('Tap the lawn to build · needs 3 free lots');
+  });
+
+  it('keeps an L shape’s size in the message when it doesn’t fit', () => {
+    expect(toastText({ about: 'noRoom', itemId: 'corner-cafe' })).toEqual({
+      title: 'Doesn’t fit here',
+      description: 'Corner Café needs 3 lots of free lawn from that lot.',
+    });
+  });
+
   it('survives being compared as text, for every item', () => {
     for (const { id } of ALL_ITEMS) {
       const now = shown(iso(picked(id, [6, 6])), town({ [id]: 4 }));
