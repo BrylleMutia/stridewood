@@ -44,7 +44,7 @@ jest.mock('react-native-reanimated', () => {
     withSpring: () => 0,
   };
 });
-jest.mock('@shopify/react-native-skia', () => ({ Canvas: () => null }));
+jest.mock('../components/items/ItemPicture', () => ({ ItemPicture: () => null }));
 jest.mock('@react-native-async-storage/async-storage', () =>
   jest.requireActual('@react-native-async-storage/async-storage/jest/async-storage-mock'),
 );
@@ -77,7 +77,6 @@ jest.mock('../components/city/CityMap', () => ({
     return null;
   },
 }));
-jest.mock('../components/items/ItemArt', () => ({ ItemArt: () => null }));
 jest.mock('../components/ui/AnimatedCounter', () => ({ AnimatedCounter: () => null }));
 jest.mock('../components/ui/WoodIcon', () => ({ WoodChip: () => null }));
 jest.mock('../lib/haptics', () => ({

@@ -1,4 +1,3 @@
-import { Canvas } from '@shopify/react-native-skia';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { AccessibilityInfo, ScrollView, View, useWindowDimensions, type ScrollViewInstance } from 'react-native';
@@ -11,7 +10,7 @@ import { DetailCard, type CardAction } from '../../components/city/DetailCard';
 import { ExpandConfirm } from '../../components/city/ExpandConfirm';
 import { FootprintShape } from '../../components/city/FootprintShape';
 import { PLACE_BUTTONS } from '../../components/city/PlaceButtons';
-import { ItemArt } from '../../components/items/ItemArt';
+import { ItemPicture } from '../../components/items/ItemPicture';
 import { AppText } from '../../components/ui/AppText';
 import { Feather, MaterialCommunityIcons } from '../../components/ui/icons';
 import { Card, Meta, WoodPill } from '../../components/ui/kit';
@@ -555,9 +554,7 @@ export default function CityScreen() {
                 className={`rounded-tile bg-card p-1 border-2 ${active ? 'border-primary' : 'border-card'}`}
                 surfaceStyle={[cardShadow, { opacity: free > 0 ? 1 : 0.45 }]}
               >
-                <Canvas style={{ width: 58, height: 58 }}>
-                  <ItemArt id={item.id} x={2} y={2} width={54} height={54} />
-                </Canvas>
+                <ItemPicture id={item.id} width={58} height={58} pad={2} />
                 <View
                   className="absolute -top-1 -right-1 rounded-full px-1.5 border-2 border-card"
                   style={{ backgroundColor: free > 0 ? RARITY_COLOR[item.rarity].dark : colors.muted }}

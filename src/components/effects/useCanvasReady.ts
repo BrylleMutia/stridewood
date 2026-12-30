@@ -18,6 +18,12 @@ function requestRedraw(nativeId: number) {
   viewApi?.requestRedraw(nativeId);
 }
 
+/** One more draw, asked for on the UI thread, where Skia draws: a request from here could be forgotten (#329). */
+export function drawAgain(ref: RefObject<CanvasRef | null>) {
+  const id = ref.current?.getNativeId() ?? -1;
+  if (id >= 0) scheduleOnUI(requestRedraw, id);
+}
+
 /**
  * Draws the canvas behind `ref` once more when the player returns to the app.
  * Android empties every canvas in a `Modal` while the app is away and tells
@@ -28,9 +34,7 @@ export function useRedrawOnReturn(ref: RefObject<CanvasRef | null>) {
   useEffect(() => {
     if (Platform.OS !== 'android') return;
     const sub = AppState.addEventListener('change', (state) => {
-      const id = ref.current?.getNativeId() ?? -1;
-      // On the UI thread, where Skia draws: a request from here could be forgotten (#329).
-      if (state === 'active' && id >= 0) scheduleOnUI(requestRedraw, id);
+      if (state === 'active') drawAgain(ref);
     });
     return () => sub.remove();
   }, [ref]);
@@ -44,8 +48,8 @@ export function useRedrawOnReturn(ref: RefObject<CanvasRef | null>) {
  * frame on the UI thread, then stops.
  *
  * It also repairs a lost first drawing (#329) and a canvas emptied while the app
- * was away (#377, both in AGENTS.md §8), so a canvas that never changes needs
- * this hook even when nothing waits for it.
+ * was away (#377, both in AGENTS.md §8). A canvas that never changes and that
+ * nothing waits for can be a `StillCanvas` instead, which costs less.
  */
 export function useCanvasReady(ref: RefObject<CanvasRef | null>, drawn: SharedValue<number>) {
   const nativeId = useSharedValue(-1);

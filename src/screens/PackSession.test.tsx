@@ -91,6 +91,7 @@ jest.mock('@shopify/react-native-skia', () => {
   return { Canvas: none, Circle: none, LinearGradient: none, RadialGradient: none, Rect: none, RoundedRect: none, vec: none };
 });
 jest.mock('../components/items/ItemArt', () => ({ ItemArt: () => null }));
+jest.mock('../components/effects/StillCanvas', () => ({ StillCanvas: () => null }));
 jest.mock('../components/effects/GlareOverlay', () => ({ GlareOverlay: () => null }));
 jest.mock('../components/effects/Glitter', () => ({ Glitter: () => null }));
 jest.mock('../components/effects/ChipBurst', () => ({ ChipBurst: () => null }));

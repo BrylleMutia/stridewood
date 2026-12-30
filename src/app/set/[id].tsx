@@ -1,12 +1,14 @@
-import { Canvas, Circle, Group, LinearGradient, Oval, Path, Rect, vec } from '@shopify/react-native-skia';
+import { Circle, Group, LinearGradient, Oval, Path, Rect, vec } from '@shopify/react-native-skia';
 import { router, useLocalSearchParams } from 'expo-router';
 import React, { useCallback, useMemo, useState } from 'react';
 import { Image, ScrollView, View, useWindowDimensions } from 'react-native';
 import Animated, { useAnimatedScrollHandler, useAnimatedStyle, useSharedValue } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { StillCanvas } from '../../components/effects/StillCanvas';
 import { FoilSetCard } from '../../components/foil/FoilSetCard';
 import { ItemArt } from '../../components/items/ItemArt';
+import { ItemPicture } from '../../components/items/ItemPicture';
 import { SetPityCard } from '../../components/pity/SetPityCard';
 import { AppText } from '../../components/ui/AppText';
 import { GlowTag } from '../../components/ui/GlowTag';
@@ -386,9 +388,7 @@ function ItemTile({ item, owned, poolSize }: { item: ItemDef; owned: Owned | und
         className="rounded-t-tile overflow-hidden"
         style={{ height: 112, backgroundColor: badge ? c.light + '66' : colors.line }}
       >
-        <Canvas style={{ width: TILE_W, height: 112, opacity: badge ? 1 : 0.4 }}>
-          <ItemArt id={item.id} x={8} y={6} width={116} height={100} />
-        </Canvas>
+        <ItemPicture id={item.id} width={TILE_W} height={112} pad={6} padX={8} opacity={badge ? 1 : 0.4} />
         {badge ? (
           <View className="absolute top-2 right-2 bg-primary rounded-full pl-1 pr-1.5 py-0.5 flex-row items-center">
             <Feather name="check" size={10} color={colors.card} style={{ marginRight: 2 }} />
@@ -452,7 +452,7 @@ function DrawnScene({ listing, width, height }: { listing: SetListing; width: nu
   const ground = h * 0.66;
   return (
     <View style={{ width, height }}>
-      <Canvas style={{ width, height }}>
+      <StillCanvas style={{ width, height }}>
         <Rect x={0} y={0} width={w} height={h}>
           <LinearGradient start={vec(0, 0)} end={vec(0, h)} colors={['#58B9F2', '#BDE8FF', '#E6F8F0']} />
         </Rect>
@@ -482,7 +482,7 @@ function DrawnScene({ listing, width, height }: { listing: SetListing; width: nu
           path={`M0 ${h * 0.86} Q${w * 0.5} ${h * 0.76} ${w} ${h * 0.86} L${w} ${h} L0 ${h} Z`}
           color="#62B86B"
         />
-      </Canvas>
+      </StillCanvas>
       <View
         className="absolute"
         style={{ left: w * 0.5 - w * 0.12, top: h * 0.5, transform: [{ rotate: '-7deg' }] }}

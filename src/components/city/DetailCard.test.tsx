@@ -5,8 +5,7 @@ import { getItem } from '../../data/items';
 import { DetailCard } from './DetailCard';
 
 // They load Skia's and Reanimated's native side, which Jest doesn't have. Only the props they're given matter here.
-jest.mock('@shopify/react-native-skia', () => ({ Canvas: () => null }));
-jest.mock('../items/ItemArt', () => ({ ItemArt: () => null }));
+jest.mock('../items/ItemPicture', () => ({ ItemPicture: () => null }));
 jest.mock('../ui/Tap', () => ({ Tap: () => null }));
 jest.mock('../ui/kit', () => ({ Card: () => null }));
 

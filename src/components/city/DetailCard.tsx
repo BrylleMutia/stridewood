@@ -1,11 +1,10 @@
-import { Canvas } from '@shopify/react-native-skia';
 import React from 'react';
 import { View } from 'react-native';
 
 import { RARITY_COLOR, RARITY_LABEL } from '../../data/rarity';
 import type { ItemDef } from '../../data/sets/types';
 import { cardShadow, colors } from '../../theme/tokens';
-import { ItemArt } from '../items/ItemArt';
+import { ItemPicture } from '../items/ItemPicture';
 import { AppText } from '../ui/AppText';
 import { Feather } from '../ui/icons';
 import { Card } from '../ui/kit';
@@ -120,9 +119,7 @@ export function DetailCard({
             // Not the `light` shade: a common's would almost vanish on the white card.
             style={{ width: 88, minHeight: 78, backgroundColor: RARITY_COLOR[item.rarity].main + '66' }}
           >
-            <Canvas style={{ width: ART, height: ART }}>
-              <ItemArt id={item.id} x={0} y={0} width={ART} height={ART} />
-            </Canvas>
+            <ItemPicture id={item.id} width={ART} height={ART} />
           </View>
           {/* Only the colour shows the rarity, so the read-out says it. */}
           <View
