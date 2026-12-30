@@ -7,7 +7,7 @@ import { colors } from '../../theme/tokens';
  * The town's beavers as stamps: one small picture per direction and step, all in one image,
  * like the forest (forestSheet.ts). The same character as Timber (mascot/Beaver.tsx) with a
  * bigger head, so its face reads at about 20 dp. Outfits for them are in
- * `art-src/city/beaver-outfits.svg`, not used yet.
+ * `art-src/city/beaver-outfits.md`, not used yet.
  */
 
 const m = colors.mascot;

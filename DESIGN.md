@@ -240,7 +240,7 @@ They are 20 dp tall at the zoom for building, so the head is as large as the res
 face has only eyes, nose, two short rounded teeth and pink cheeks, and one dark brown outline runs
 around the whole figure. They walk with small steps, seen from the front or the back, and face the
 player when they stop. Hats and scarves for them are drawn but not used yet.
-[Outfits for later](art-src/city/beaver-outfits.svg)
+[Outfits for later](art-src/city/beaver-outfits.md)
 
 ### Onboarding overview
 
