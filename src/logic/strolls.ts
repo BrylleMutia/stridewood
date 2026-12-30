@@ -2,7 +2,7 @@ import { cellsOf, getItem } from '../data/items';
 import type { Placed } from '../state/gameLogic';
 import { COS30, lotKey, TILE } from './cityGeometry';
 import type { Rect } from './depthOrder';
-import { pauseAt, stepAt, walkerAt, type Route, type Walker, type WalkerPose } from './residents';
+import { pauseAt, stepAt, steppedOut, walkerAt, type Route, type Walker, type WalkerPose } from './residents';
 
 /**
  * The beavers on the City tab's map: where in the drawing order each one is, how it carries
@@ -16,6 +16,8 @@ export const STRIDES = 3;
 export const FACINGS = 4;
 /** The picture of a beaver standing still and looking at the player, after all the walking ones. */
 export const STANDING = FACINGS * STRIDES;
+/** The heart over a beaver that moves in. */
+export const HEART = STANDING + 1;
 /** The strides in walking order, and how many of them a beaver takes to cross one lot. */
 const GAIT = [0, 1, 2, 1];
 const PER_LOT = 16;
@@ -88,7 +90,23 @@ export function layerCounts(routes: readonly Route[], layerOf: Readonly<Record<n
   return counts;
 }
 
-export type Stroll = Pick<Walker, 'id' | 'route' | 'offset'>;
+export type Stroll = Pick<Walker, 'id' | 'route' | 'offset' | 'wall'>;
+
+/**
+ * Moving in, in seconds: how long after building the first beaver of a home steps out and how long
+ * after it each next one, its hop, and how long it then looks at the player before it walks.
+ */
+const FIRST = 0.4;
+const EACH = 0.4;
+export const HOP = 0.45;
+export const LOOK = 0.65;
+/** How high the hop goes, in units of the map's drawing. A beaver is 3.3 tall. */
+const HOP_HEIGHT = 2.2;
+/** The heart: when it comes after the beaver steps out, how long it stays, where it starts above the feet and how far it rises. */
+const HEART_AT = 0.3;
+const HEART_LASTS = 1.1;
+const HEART_ABOVE = 4.3;
+const HEART_RISE = 2.6;
 
 const sameList = (a: readonly number[], b: readonly number[]) => a.length === b.length && a.every((v, i) => v === b[i]);
 
@@ -98,10 +116,10 @@ const sameList = (a: readonly number[], b: readonly number[]) => a.length === b.
  */
 export function strollsOf(walkers: readonly Walker[], before: readonly Stroll[]): Stroll[] {
   const known = new Map(before.map((s) => [s.id, s.route]));
-  return walkers.map(({ id, route, offset }) => {
+  return walkers.map(({ id, route, offset, wall }) => {
     const old = known.get(id);
     const same = old && old.pace === route.pace && sameList(old.outs, route.outs) && sameList(old.lots, route.lots);
-    return { id, offset, route: same ? old : route };
+    return { id, offset, wall, route: same ? old : route };
   });
 }
 
@@ -131,32 +149,61 @@ export function sameSpotOn(from: Route, time: number, to: Route): number | null 
 export interface Mover extends Stroll {
   /** Leaving ones stand where they were while they fade out; `offset` is then their time on the route. */
   fading: 'in' | 'out' | null;
+  /** When it steps out of the home it moves into, by the clock; null for everyone else. */
+  arrives: number | null;
+}
+
+/** A beaver's time on its route. One that moves in doesn't start to walk before its hop and its look are over. */
+function timeOf({ offset, fading, arrives }: Mover, clock: number): number {
+  'worklet';
+  if (fading === 'out') return offset;
+  return offset + (arrives === null ? clock : Math.max(clock, arrives + HOP + LOOK));
 }
 
 /**
  * Who is on the map after the town changed, at `clock`. A beaver walks on from where it is if its
  * new route passes there. If not, it fades out there and fades in where its new route has it, so
- * nobody jumps. `fresh`: another town, so everyone is simply there.
+ * nobody jumps. `fresh`: another town, so everyone is simply there. Beavers of the `welcome` homes
+ * (ids) step out of their door instead of fading in.
  */
-export function moversAfter(before: readonly Mover[], next: readonly Stroll[], clock: number, fresh: boolean): Mover[] {
+export function moversAfter(
+  before: readonly Mover[],
+  next: readonly Stroll[],
+  clock: number,
+  fresh: boolean,
+  welcome: readonly string[] = [],
+): Mover[] {
   'worklet';
-  if (fresh) return next.map((s) => ({ ...s, fading: null }));
+  if (fresh) return next.map((s) => ({ ...s, fading: null, arrives: null }));
   const out: Mover[] = [];
   const arriving: Mover[] = [];
   const known: Record<string, boolean> = {};
   for (const old of before) {
     if (old.fading === 'out') continue;
     const now = next.find((s) => s.id === old.id);
-    const time = clock + old.offset;
+    const time = timeOf(old, clock);
+    const arrives = old.arrives !== null && clock < old.arrives + HOP + LOOK + HEART_LASTS ? old.arrives : null;
     const on = now ? sameSpotOn(old.route, time, now.route) : null;
     if (now && on !== null) {
       known[old.id] = true;
-      out.push({ ...now, offset: on - clock, fading: null });
-    } else {
-      out.push({ ...old, offset: time, fading: 'out' });
+      out.push({ ...now, offset: on - (arrives === null ? clock : Math.max(clock, arrives + HOP + LOOK)), fading: null, arrives });
+    } else if (arrives === null || clock > arrives) {
+      out.push({ ...old, offset: time, fading: 'out', arrives });
     }
   }
-  for (const s of next) if (!known[s.id]) arriving.push({ ...s, fading: 'in' });
+  const steppingOut: Record<string, number> = {};
+  for (const s of next) {
+    if (known[s.id]) continue;
+    const home = welcome.find((id) => s.id.startsWith(`${id}:`));
+    if (home === undefined) {
+      arriving.push({ ...s, fading: 'in', arrives: null });
+      continue;
+    }
+    const nth = steppingOut[home] ?? 0;
+    steppingOut[home] = nth + 1;
+    const arrives = clock + FIRST + nth * EACH;
+    arriving.push({ ...s, offset: steppedOut(s.route) - (arrives + HOP + LOOK), fading: 'in', arrives });
+  }
   return out.concat(arriving);
 }
 
@@ -174,6 +221,24 @@ export interface Stamp {
   y: number;
   picture: number;
   opacity: number;
+  /** 1 when left out. */
+  size?: number;
+}
+
+/** How see-through a beaver is while it comes or goes. */
+function opacityOf({ fading, arrives }: Mover, clock: number, fade: number): number {
+  'worklet';
+  const shown = fading === 'out' ? 1 - fade : 1;
+  if (arrives !== null) return shown * Math.min(1, Math.max(0, (clock - arrives) / 0.12));
+  return fading === 'in' ? fade : shown;
+}
+
+/** Where a beaver stands on the map's drawing: along its route, or on its way there from the wall. */
+function groundOf({ arrives, wall }: Mover, pose: WalkerPose, clock: number): Pick<Stamp, 'x' | 'y'> {
+  'worklet';
+  const left = arrives === null ? 0 : 1 - Math.min(1, Math.max(0, (clock - arrives) / HOP));
+  const [x, y] = [pose.x + wall.x * left, pose.y + wall.y * left];
+  return { x: (x - y) * TILE * COS30, y: ((x + y) * TILE) / 2 };
 }
 
 /**
@@ -191,21 +256,46 @@ export function stampsAt(
   'worklet';
   const out: Stamp[][] = [];
   for (let i = 0; i < layers; i++) out.push([]);
-  for (const { route, offset, fading } of movers) {
-    const opacity = fading === 'in' ? fade : fading === 'out' ? 1 - fade : 1;
+  for (const mover of movers) {
+    const opacity = opacityOf(mover, clock, fade);
     if (opacity <= 0) continue;
-    const time = fading === 'out' ? offset : clock + offset;
+    const { route, arrives } = mover;
+    const time = timeOf(mover, clock);
     const pose = walkerAt(route, time);
+    // Its door's place in the drawing order for the whole hop: the wall it comes out of is behind that.
     const layer = out[layerOf[spotAt(pose.x, pose.y)]];
     if (!layer) continue;
+    const age = arrives === null ? Infinity : clock - arrives;
+    const hop = Math.min(1, age / HOP);
+    const ground = groundOf(mover, pose, clock);
     layer.push({
-      x: (pose.x - pose.y) * TILE * COS30,
-      y: ((pose.x + pose.y) * TILE) / 2,
-      picture: still ? STANDING : pictureOf(pose, time, route.pace),
+      x: ground.x,
+      y: ground.y - 4 * hop * (1 - hop) * HOP_HEIGHT,
+      picture: still || age < HOP + LOOK ? STANDING : pictureOf(pose, time, route.pace),
       opacity,
     });
   }
   // Further down the drawing is nearer.
   for (const layer of out) layer.sort((a, b) => a.y - b.y);
+  return out;
+}
+
+/** The hearts over beavers that move in. They're drawn above the buildings, so one hidden behind its home is noticed too. */
+export function heartsAt(movers: readonly Mover[], clock: number, fade: number): Stamp[] {
+  'worklet';
+  const out: Stamp[] = [];
+  for (const mover of movers) {
+    if (mover.arrives === null) continue;
+    const t = (clock - mover.arrives - HEART_AT) / HEART_LASTS;
+    if (t <= 0 || t >= 1) continue;
+    const { x, y } = groundOf(mover, walkerAt(mover.route, timeOf(mover, clock)), clock);
+    out.push({
+      x,
+      y: y - HEART_ABOVE - HEART_RISE * t,
+      picture: HEART,
+      opacity: opacityOf(mover, clock, fade) * Math.min(1, (1 - t) / 0.4),
+      size: 1 - (1 - Math.min(1, t / 0.16)) ** 3 * 0.5,
+    });
+  }
   return out;
 }

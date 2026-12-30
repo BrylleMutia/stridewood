@@ -114,6 +114,8 @@ export interface CityMapHandle {
    * it is on screen. Does nothing when the camera is already about that close.
    */
   zoomToBuild: (at: MapPoint) => void;
+  /** Call it just before a change that brings beavers into these homes (`homeId`): they step out of the door. */
+  welcome: (homes: readonly string[]) => void;
 }
 
 /** A point in the map view (dp from its top left corner). */
@@ -854,6 +856,9 @@ const MeasuredMap = memo(
     const isoLayer = useDerivedValue(() => interpolate(top.value, [0, 0.45], [1, 0], 'clamp'));
     const tokenLayer = useDerivedValue(() => interpolate(top.value, [0.5, 1], [0, 1], 'clamp'));
 
+    const town = usePeopledTown(placed, cityId);
+    const walkers = useWalkers(town, view === 'iso');
+    const { welcome } = walkers;
     useImperativeHandle(
       ref,
       () => ({
@@ -871,8 +876,9 @@ const MeasuredMap = memo(
           ty.set(withSpring(panToKeep(at.y, size.h, ty.value, from, to), CAMERA_SPRING));
           zoom.set(withSpring(to, CAMERA_SPRING));
         },
+        welcome,
       }),
-      [tx, ty, zoom, geo, size, glide],
+      [tx, ty, zoom, geo, size, glide, welcome],
     );
 
     /** Screen point → drawing coordinates: undo the camera, then the fit, then the top view's extra scale. */
@@ -1239,9 +1245,7 @@ const MeasuredMap = memo(
     }
 
     // Paths are flat, so they ride the ground morph; everything else fades to tokens.
-    const town = usePeopledTown(placed, cityId);
     const { paths, objects } = town;
-    const walkers = useWalkers(town, view === 'iso');
     // The selection covers every lot of the object anchored there (or just the lot).
     const selCells = useMemo((): Cell[] => {
       if (!selected) return [];
@@ -1417,6 +1421,7 @@ const MeasuredMap = memo(
 
                     <Group opacity={isoLayer}>
                       {standing}
+                      {town.hearts > 0 && <WalkerLayer layer={town.crowd.layers} count={town.hearts} stamps={walkers.stamps} />}
                     </Group>
 
                     <Group opacity={tokenLayer}>
