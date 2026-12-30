@@ -6,7 +6,11 @@ import { lotKey } from './cityGeometry';
 import { behind, type Rect } from './depthOrder';
 import { walkerAt, walkersOf, type Route } from './residents';
 import {
+  HEART,
+  heartsAt,
+  HOP,
   layerCounts,
+  LOOK,
   moversAfter,
   pictureOf,
   sameSpotOn,
@@ -246,6 +250,77 @@ describe('a changed town', () => {
     const movers = moversAfter(steady(strolls([...row(0, 0, 2), at('bakery', 0, 1)])), list, 9, true);
     expect(movers.map((m) => m.id)).toEqual(list.map((s) => s.id));
     expect(movers.every((m) => m.fading === null)).toBe(true);
+  });
+});
+
+describe('moving in', () => {
+  const HOME = 'grand-theater:5,0';
+  const before = strolls(TOWN.filter((p) => p.itemId !== 'grand-theater'));
+  const after = strolls(TOWN, before);
+  const { layers, layerOf } = mapOf(TOWN, after.map((s) => s.route));
+  const start = 20;
+  const movers = moversAfter(moversAfter([], before, 0, true), after, start, false, [HOME]);
+  const comers = movers.filter((m) => m.arrives !== null);
+  const only = (m: Mover, clock: number, fade = 1) => stampsAt([m], layerOf, layers.length, clock, fade, false).flat()[0];
+
+  it('is for the beavers of the new home only, one after the other', () => {
+    expect(comers.map((m) => m.id)).toEqual(Array.from({ length: 6 }, (_, i) => `${HOME}:${i}`));
+    comers.slice(1).forEach((m, i) => expect(m.arrives!).toBeGreaterThan(comers[i].arrives!));
+    expect(movers.filter((m) => m.arrives === null).every((m) => m.fading === null)).toBe(true);
+    expect(moversAfter([], after, start, false).every((m) => m.fading === 'in' && m.arrives === null)).toBe(true);
+    expect(moversAfter([], after, start, true, [HOME]).every((m) => m.arrives === null)).toBe(true);
+  });
+
+  it('hops from the wall to the door, looks at the player and walks on, without a jump', () => {
+    for (const m of comers) {
+      const out = m.arrives!;
+      expect(only(m, out - 0.01)).toBeUndefined();
+      const lands = only(m, out + HOP + 0.01);
+      expect(only(m, out + HOP / 2).y).toBeLessThan(lands.y - 1);
+      expect(only(m, out + HOP + LOOK - 0.01)).toEqual(lands);
+      expect(lands.picture).toBe(STANDING);
+      expect(only(m, out + HOP + LOOK + 0.5)).not.toMatchObject({ x: lands.x, y: lands.y });
+      let last = only(m, out + 0.01);
+      for (let t = 0.02; t < 6; t += 0.01) {
+        const now = only(m, out + t);
+        expect(Math.hypot(now.x - last.x, now.y - last.y)).toBeLessThan(0.3);
+        last = now;
+      }
+    }
+  });
+
+  it('shows one heart each, for a moment', () => {
+    const [m] = comers;
+    const hearts = (t: number) => heartsAt([m], m.arrives! + t, 1);
+    expect(hearts(0)).toEqual([]);
+    expect(hearts(0.8)).toMatchObject([{ picture: HEART, opacity: 1 }]);
+    expect(hearts(1.2)[0].y).toBeLessThan(hearts(0.8)[0].y);
+    expect(hearts(2)).toEqual([]);
+    expect(heartsAt(movers.filter((o) => o.arrives === null), start + 1, 1)).toEqual([]);
+  });
+
+  it('goes on when the town changes meanwhile', () => {
+    const more = strolls([...TOWN, at('flower-kiosk', 6, 4)], after);
+    for (const at of [0.1, 0.6, 1.2, 2]) {
+      const clock = start + at;
+      const next = moversAfter(movers, more, clock, false);
+      for (const m of comers) {
+        const same = next.find((o) => o.id === m.id)!;
+        for (const later of [0, 0.3, 1.5]) {
+          const [a, b] = [only(m, clock + later), only(same, clock + later)];
+          // Not out yet in one town: not in the other either.
+          expect(b === undefined).toBe(a === undefined);
+          if (a) expect(Math.hypot(a.x - b.x, a.y - b.y)).toBeLessThan(1e-6);
+        }
+      }
+    }
+  });
+
+  it('is taken back by Undo: who is out fades, who isn’t never shows', () => {
+    const clock = comers[1].arrives! + 0.3;
+    const undone = moversAfter(movers, before, clock, false).filter((m) => m.id.startsWith(HOME));
+    expect(undone.map((m) => [m.id, m.fading])).toEqual([[`${HOME}:0`, 'out'], [`${HOME}:1`, 'out']]);
+    expect(only(undone[1], clock, 0.5)).toMatchObject({ x: only(comers[1], clock).x, opacity: 0.5 });
   });
 });
 

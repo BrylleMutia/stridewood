@@ -34,6 +34,8 @@ const inWords = (t: Todo): string => {
   switch (t.do) {
     case 'place':
       return `place ${t.itemId} ${list(t.lots)}`;
+    case 'welcome':
+      return `welcome ${t.homes.join(' ')}`;
     case 'move':
       return `move ${list([t.from])} to ${list([t.to])}`;
     case 'putAway':
@@ -68,6 +70,7 @@ const expectNext = (mode: Mode, s: GameData, event: BuildEvent, after: Mode, ...
 const FITS = 'say Tap again to build, or hold to move';
 const NO_FIT = 'say Doesn’t fit here. Tap another lot';
 const NO_ROOM = 'toast Doesn’t fit here | Bakery needs 2×1 of free lawn from that lot.';
+const NO_PATH = 'Add a path next to it and beavers move in';
 const STREET = 'cobblestone-street';
 
 describe('with nothing picked', () => {
@@ -102,7 +105,7 @@ describe('a picked building', () => {
     ['a second tap', tap(2, 3)],
     ['✓', { type: 'confirm' }],
   ] as const)('is built by %s, and put down after its last copy', (_, event) => {
-    const caused = ['place bakery 2,3', 'endFirstHint', 'vibrate medium', 'playBuild', 'toast Bakery built'];
+    const caused = ['place bakery 2,3', 'endFirstHint', 'vibrate medium', 'playBuild', `toast Bakery built | ${NO_PATH}`];
     expectNext(picked('bakery', [2, 3]), s, event, IDLE, ...caused);
     expectNext(picked('bakery', [2, 3]), town({ bakery: 2 }), event, picked('bakery'), ...caused);
   });
@@ -110,7 +113,7 @@ describe('a picked building', () => {
   it('names the city it was built in, for Undo', () => {
     const { todo } = next(iso(picked('bakery', [2, 3])), { ...s, activeCityId: 'two' }, { type: 'confirm' });
     const built = { cityId: 'two', itemId: 'bakery', lots: [lot(2, 3)] };
-    expect(todo.at(-1)).toEqual({ do: 'toast', toast: { about: 'built', built, short: 0 } });
+    expect(todo.at(-1)).toEqual({ do: 'toast', toast: { about: 'built', built, short: 0, movedIn: 0, needsPath: true } });
   });
 
   it('says why it can’t be built, before it selects what stands there', () => {
@@ -278,6 +281,51 @@ describe('dragging in the top view', () => {
     ['Move', moving(9, 9, 'bookshop'), moving(2, 3, 'bookshop')],
   ])('%s goes along with a building that is swapped away', (_, mode, after) => {
     expectNext(mode, s, drag([2, 3], [9, 9]), after, 'move 2,3 to 9,9', 'vibrate medium', 'closeUndo');
+  });
+});
+
+describe('beavers moving in', () => {
+  const cards = { bakery: 2, 'flower-kiosk': 1, 'lamp-post': 1, [STREET]: 9 };
+  const byStreet = town(cards, [at(STREET, 2, 4)]);
+  const confirm: BuildEvent = { type: 'confirm' };
+  const toasts = (mode: Mode, s: GameData) =>
+    next(iso(mode), s, confirm).todo.filter((t) => t.do === 'toast' || t.do === 'welcome').map(inWords);
+
+  it('is announced to the map before the building is placed', () => {
+    expect(next(iso(picked('bakery', [2, 3])), byStreet, confirm).todo.slice(0, 2).map(inWords)).toEqual(['welcome bakery:2,3', 'place bakery 2,3']);
+  });
+
+  it('is said in the toast, for one and for more', () => {
+    expect(toasts(picked('bakery', [2, 3]), byStreet)).toEqual(['welcome bakery:2,3', 'toast Bakery built | 2 beavers moved in']);
+    expect(toasts(picked('flower-kiosk', [2, 3]), byStreet)).toEqual(['welcome flower-kiosk:2,3', 'toast Flower Kiosk built | 1 beaver moved in']);
+  });
+
+  it('needs a path, except for props, where nobody lives', () => {
+    expect(toasts(picked('bakery', [8, 8]), byStreet)).toEqual([`toast Bakery built | ${NO_PATH}`]);
+    expect(toasts(picked('lamp-post', [2, 3]), byStreet)).toEqual(['toast Lamp Post built']);
+    expect(toasts(picked('lamp-post', [8, 8]), byStreet)).toEqual(['toast Lamp Post built']);
+  });
+
+  it('comes with a path too, even with a single tile', () => {
+    const s = town(cards, [at('bakery', 2, 3), at('flower-kiosk', 5, 3)]);
+    expect(toasts(picked(STREET, [2, 4], [6, 4]), s)).toEqual([
+      'welcome bakery:2,3 flower-kiosk:5,3',
+      'toast 5 Cobblestone Street tiles built | 3 beavers moved in',
+    ]);
+    expect(toasts(picked(STREET, [5, 4]), s)).toEqual(['welcome flower-kiosk:5,3', 'toast Cobblestone Street built | 1 beaver moved in']);
+    expect(toasts(picked(STREET, [2, 4], [6, 4]), { ...s, collection: { [STREET]: { count: 2, foil: 0 } } })).toEqual([
+      'welcome bakery:2,3',
+      'toast 2 Cobblestone Street tiles built | 2 beavers moved in. Out of tiles: 3 lots left empty',
+    ]);
+  });
+
+  it('comes with a move to a path, without a toast', () => {
+    const s = town(cards, [at('bakery', 8, 8), at(STREET, 2, 4)]);
+    const drag: BuildEvent = { type: 'drag', from: lot(8, 8), to: lot(2, 3) };
+    expectNext(IDLE, s, drag, IDLE, 'welcome bakery:2,3', 'move 8,8 to 2,3', 'vibrate medium', 'closeUndo');
+    // It had its beavers already.
+    const home = town(cards, [at('bakery', 1, 3), at(STREET, 2, 4)]);
+    expectNext(IDLE, home, { ...drag, from: lot(1, 3) }, IDLE, 'move 1,3 to 2,3', 'vibrate medium', 'closeUndo');
   });
 });
 

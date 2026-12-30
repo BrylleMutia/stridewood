@@ -36,6 +36,14 @@ _Avoid_: Selected item, active card
 The see-through preview of the **picked card** on the lawn, green where it can be built and red where it can't. Nothing is built or sent until it is confirmed.
 _Avoid_: Preview, placeholder
 
+**Resident**:
+A beaver that lives in the city: one for each lot of a building that touches a path. Props and paths house nobody. At most 24 of them are out on the map, however many live there.
+_Avoid_: Citizen, population
+
+**Home**:
+A building with **residents**. One that is moved to another lot keeps them.
+_Avoid_: House
+
 ### Playing offline
 
 **Server state**:

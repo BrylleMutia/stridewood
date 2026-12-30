@@ -12,8 +12,20 @@ import {
 } from 'react-native-reanimated';
 import { scheduleOnUI } from 'react-native-worklets';
 
-import { walkersOf } from '../../logic/residents';
-import { layerCounts, moversAfter, sameTown, spotsOf, stampsAt, strollsOf, takenLots, type Mover, type Stamp, type Stroll } from '../../logic/strolls';
+import { homeId, newHomes, walkersOf, WALKERS_MAX } from '../../logic/residents';
+import {
+  heartsAt,
+  layerCounts,
+  moversAfter,
+  sameTown,
+  spotsOf,
+  stampsAt,
+  strollsOf,
+  takenLots,
+  type Mover,
+  type Stamp,
+  type Stroll,
+} from '../../logic/strolls';
 import type { Placed } from '../../state/gameLogic';
 import { REDUCE_MOTION } from '../../theme/motion';
 import { beaverSheet, CELL_H, CELL_W, FEET_X, FEET_Y, STAMP_SCALE } from './beaverSheet';
@@ -52,13 +64,21 @@ export interface PeopledTown extends TownObjects {
   crowd: Crowd;
   /** Per layer: how many beavers can be in it at once. */
   counts: number[];
+  /** How many hearts there can be at once. */
+  hearts: number;
+  /** The homes beavers moved into last (`homeId`): they go out before anyone else. */
+  newest: string[];
 }
 
 function peopled(placed: readonly Placed[], cityId: string | null, last: PeopledTown | null): PeopledTown {
   const sameCity = last !== null && last.cityId === cityId;
   if (sameCity && sameTown(last.placed, placed)) return { ...last, placed };
   const before = sameCity ? last.crowd.strolls : [];
-  const strolls = strollsOf(walkersOf({ city: [...placed] }), before);
+  const fresh = sameCity ? newHomes({ city: [...last.placed] }, { city: [...placed] }).map(homeId) : [];
+  const newest = sameCity && fresh.length === 0 ? last.newest : fresh;
+  const walkers = walkersOf({ city: [...placed] }, newest);
+  const strolls = strollsOf(walkers, before);
+  const comers = walkers.filter((w) => fresh.includes(homeId(w.home))).length;
   const routes = strolls.map((s) => s.route);
   // Whoever can't walk on fades out where it was, so its old route needs its places too.
   const left = before.map((s) => s.route).filter((r) => !routes.includes(r));
@@ -75,6 +95,9 @@ function peopled(placed: readonly Placed[], cityId: string | null, last: Peopled
     cityId,
     crowd: { strolls, layerOf, layers, fresh: !sameCity },
     counts: layerCounts([...routes, ...left], layerOf, layers),
+    // Added up: hearts from the change before may still be rising.
+    hearts: sameCity ? Math.min(WALKERS_MAX, last.hearts + comers) : 0,
+    newest,
   };
 }
 
@@ -97,8 +120,10 @@ function useAppActive(): boolean {
 }
 
 export interface Walkers {
-  /** Per layer, who is drawn where right now. */
+  /** Per layer, who is drawn where right now. The hearts come after the last layer. */
   stamps: SharedValue<Stamp[][]>;
+  /** Beavers are about to move into these homes: they step out of the door when the town changes. */
+  welcome: (homes: readonly string[]) => void;
   /** The town changed. Call it when its drawing changes. */
   enter: (crowd: Crowd) => void;
 }
@@ -110,6 +135,7 @@ export function useWalkers(town: PeopledTown, shown: boolean): Walkers {
   const drawing = useSharedValue(0);
   const fade = useSharedValue(1);
   const movers = useSharedValue<Mover[]>([]);
+  const welcomed = useSharedValue<readonly string[]>([]);
   const places = useSharedValue<Pick<Crowd, 'layerOf' | 'layers'>>({ layerOf: {}, layers: 0 });
 
   const tick = useCallback(
@@ -139,18 +165,33 @@ export function useWalkers(town: PeopledTown, shown: boolean): Walkers {
     (crowd: Crowd) =>
       scheduleOnUI(() => {
         'worklet';
-        movers.set(moversAfter(movers.value, crowd.strolls, clock.value, crowd.fresh));
+        movers.set(moversAfter(movers.value, crowd.strolls, clock.value, crowd.fresh, welcomed.value));
+        // A town that was still on its way when they were announced doesn't have them yet.
+        welcomed.set(crowd.fresh ? [] : welcomed.value.filter((home) => !crowd.strolls.some((s) => s.id.startsWith(`${home}:`))));
         places.set({ layerOf: crowd.layerOf, layers: crowd.layers });
         fade.set(0);
         fade.set(withTiming(1, { duration: FADE }));
       }),
-    [movers, places, fade, clock],
+    [movers, welcomed, places, fade, clock],
+  );
+  const welcome = useCallback(
+    (homes: readonly string[]) => {
+      // Nobody to see in the top view, and with reduced motion they are simply there.
+      if (!shown || REDUCE_MOTION) return;
+      scheduleOnUI(() => {
+        'worklet';
+        welcomed.set(homes);
+      });
+    },
+    [welcomed, shown],
   );
 
-  const stamps = useDerivedValue(() =>
-    stampsAt(movers.value, places.value.layerOf, places.value.layers, clock.value, fade.value, REDUCE_MOTION),
-  );
-  return { stamps, enter };
+  const stamps = useDerivedValue(() => {
+    const list = stampsAt(movers.value, places.value.layerOf, places.value.layers, clock.value, fade.value, REDUCE_MOTION);
+    list.push(heartsAt(movers.value, clock.value, fade.value));
+    return list;
+  });
+  return { stamps, enter, welcome };
 }
 
 /**
@@ -163,7 +204,7 @@ export function WalkersEnter({ crowd, enter }: { crowd: Crowd; enter: Walkers['e
   return null;
 }
 
-/** The beavers between two groups of buildings: one draw call. */
+/** The beavers between two groups of buildings, or the hearts above all of them: one draw call. */
 export const WalkerLayer = memo(function WalkerLayer({
   layer,
   count,
@@ -176,8 +217,9 @@ export const WalkerLayer = memo(function WalkerLayer({
   const transforms = useRSXformBuffer(count, (val, i) => {
     'worklet';
     const stamp = stamps.value[layer]?.[i];
-    if (stamp) val.set(STAMP_SCALE, 0, stamp.x - FEET_X * STAMP_SCALE, stamp.y - FEET_Y * STAMP_SCALE);
-    else val.set(0, 0, 0, 0);
+    if (!stamp) return val.set(0, 0, 0, 0);
+    const scale = STAMP_SCALE * (stamp.size ?? 1);
+    val.set(scale, 0, stamp.x - FEET_X * scale, stamp.y - FEET_Y * scale);
   });
   const sprites = useRectBuffer(count, (val, i) => {
     'worklet';

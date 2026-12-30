@@ -45,6 +45,12 @@ jest.mock('react-native-reanimated', () => {
   };
 });
 jest.mock('../components/items/ItemPicture', () => ({ ItemPicture: () => null }));
+// The beaver's face in the header.
+jest.mock('@shopify/react-native-skia', () => ({ Group: () => null, Path: () => null }));
+jest.mock('../components/effects/StillCanvas', () => ({ StillCanvas: () => null }));
+jest.mock('../components/ui/Popover', () => ({
+  Popover: ({ open, children }: { open: boolean; children: React.ReactNode }) => (open ? children : null),
+}));
 jest.mock('@react-native-async-storage/async-storage', () =>
   jest.requireActual('@react-native-async-storage/async-storage/jest/async-storage-mock'),
 );
@@ -73,6 +79,7 @@ jest.mock('../components/city/CityMap', () => ({
       zoomBy: (factor: number) => mockLog.push(factor > 1 ? 'camera in' : 'camera out'),
       recenter: () => mockLog.push('camera recenter'),
       zoomToBuild: (at: { x: number; y: number }) => mockLog.push(`camera to ${at.x},${at.y}`),
+      welcome: (homes: string[]) => mockLog.push(`welcome ${homes.join(' ')}`),
     }));
     return null;
   },
@@ -91,7 +98,11 @@ jest.mock('../components/ui/toast', () => {
     mockLog.push(`toast ${options.id}: ${[title, options.description, options.action?.label].filter(Boolean).join(' | ')}`);
   };
   const dismiss = (id: string) => mockLog.push(`close ${id}`);
-  return { toast: { success: show, warning: show, info: show, dismiss }, dismissToast: dismiss };
+  return {
+    toast: { success: show, warning: show, info: show, dismiss },
+    dismissToast: dismiss,
+    useToastStore: (select: (s: { toasts: [] }) => unknown) => select({ toasts: [] }),
+  };
 });
 jest.mock('../lib/notify', () => ({}));
 jest.mock('../state/backend', () => ({
@@ -131,6 +142,12 @@ const serverState = (lawn = boundsOf(game()), expansions = 0): ServerState => ({
 
 const render = () => act(async () => root.render(<CityScreen />));
 
+/** What the screen measures below its header: the map comes first. */
+const measuredViews = () =>
+  root.container.queryAll(
+    (node) => node.props.onLayout && node.queryAll((child) => child.props.testID === 'city-residents').length === 0,
+  );
+
 /** Opens the City with these cards (tiles for a path) and this town. */
 async function open(cards: Partial<Record<ItemId, number>>, city: Placed[] = [], more: Partial<ReturnType<typeof game>> = {}) {
   useGameStore.setState({
@@ -153,8 +170,7 @@ async function open(cards: Partial<Record<ItemId, number>>, city: Placed[] = [],
   root = createRoot();
   await render();
   // Tall enough for the Expand button to stay beside a card.
-  const mapView = root.container.queryAll((node) => node.props.onLayout)[0];
-  await act(async () => mapView.props.onLayout({ nativeEvent: { layout: { height: 900 } } }));
+  await act(async () => measuredViews()[0].props.onLayout({ nativeEvent: { layout: { height: 900 } } }));
 }
 
 async function close() {
@@ -265,6 +281,12 @@ const NO_FIT = 'Doesn’t fit here. Tap another lot';
 const DRAG_HINT = 'Hold and drag to move · same-size buildings swap';
 const PATH_HINT = 'Tap the lawn to build a path: its start, then its end';
 const PATH_STARTED = 'Tap again for one tile, or tap where the path ends';
+const NO_PATH = 'Add a path next to it and beavers move in';
+/** A toast with Undo, which screen readers hear too. */
+const built = (title: string, ...more: string[]) => [
+  `toast city-built: ${[title, ...more, 'Undo'].join(' | ')}`,
+  `say ${[title, ...more].join('. ')}`,
+];
 
 /** A picked card without a ghost. */
 const pickedCard = (id: ItemId, hint: string) => ({ card: nameOf(id), picked: [id], hint, buttons: ['city-left'] });
@@ -277,6 +299,50 @@ const STREET = pickedCard('cobblestone-street', PATH_HINT);
 const selectedAt = (id: ItemId, lot: string) => ({ card: nameOf(id), selected: lot, buttons: ['move-building', 'remove-building'] });
 const movingFrom = (id: ItemId, lot: string) => ({ card: nameOf(id), selected: lot, hint: 'Tap where it should go', buttons: ['cancel-move'] });
 
+describe('residents', () => {
+  const count = () => find('city-residents').props.accessibilityLabel;
+
+  it('are counted in the header, for one and for more', async () => {
+    await open({ bakery: 1, 'flower-kiosk': 1 }, [at('cobblestone-street', 2, 4)]);
+    expect(count()).toBe('0 residents');
+    await pick('flower-kiosk');
+    await tap(1, 4);
+    expect(await confirm()).toEqual([
+      'welcome flower-kiosk:1,4',
+      'town changed',
+      'vibrate medium',
+      'sound build',
+      ...built('Flower Kiosk built', '1 beaver moved in'),
+    ]);
+    expect(count()).toBe('1 resident');
+    await pick('bakery');
+    await tap(2, 3);
+    await confirm();
+    expect(count()).toBe('3 residents');
+    await undo();
+    expect(count()).toBe('1 resident');
+  });
+
+  it('move in when a single tile reaches their building', async () => {
+    await open({ 'cobblestone-street': 2 }, [at('bakery', 2, 3)]);
+    await pick('cobblestone-street');
+    await tap(2, 4);
+    expect((await confirm()).slice(-2)).toEqual(built('Cobblestone Street built', '2 beavers moved in'));
+    expect(count()).toBe('2 residents');
+  });
+
+  it('are explained on a tap, until the tab is left', async () => {
+    const rule = 'One beaver moves in for each lot of a building that touches a path.';
+    const explained = () => root.container.queryAll((node) => textOf(node) === rule).length > 0;
+    await open({});
+    expect(await press('city-residents')).toContain(`say ${rule}`);
+    expect(explained()).toBe(true);
+    await leaveTab();
+    await returnToTab();
+    expect(explained()).toBe(false);
+  });
+});
+
 describe('building', () => {
   it('shows the ghost on the first tap and builds on the second', async () => {
     await open({ bakery: 1 });
@@ -288,7 +354,7 @@ describe('building', () => {
     expect(mockMap.placing!.confirmLabel).toBe('Build Bakery here');
     expectTown();
 
-    expect(await tap(2, 3)).toEqual(['town changed', 'vibrate medium', 'sound build', 'toast city-built: Bakery built | Undo']);
+    expect(await tap(2, 3)).toEqual(['town changed', 'vibrate medium', 'sound build', ...built('Bakery built', NO_PATH)]);
     expectTown('bakery 2,3');
     expectShown({});
   });
@@ -385,7 +451,7 @@ describe('the ghost’s buttons and dragging it', () => {
     await open({ bakery: 1 });
     await pick('bakery');
     await tap(2, 3);
-    expect(await confirm()).toEqual(['town changed', 'vibrate medium', 'sound build', 'toast city-built: Bakery built | Undo']);
+    expect(await confirm()).toEqual(['town changed', 'vibrate medium', 'sound build', ...built('Bakery built', NO_PATH)]);
     expectTown('bakery 2,3');
     expectShown({});
   });
@@ -400,7 +466,7 @@ describe('the ghost’s buttons and dragging it', () => {
       'town changed',
       'sound tiles 2',
       'vibrate medium',
-      'toast city-built: 2 Cobblestone Street tiles built | Undo',
+      ...built('2 Cobblestone Street tiles built'),
     ]);
     expectShown(STREET);
   });
@@ -440,7 +506,7 @@ describe('the room for the ghost’s buttons', () => {
     act(async () => node.props.onLayout({ nativeEvent: { layout: size } }));
   /** The hint and the card get these heights, on a map this tall. */
   async function measure(map: number, hint: number, card: number) {
-    const measured = root.container.queryAll((node) => node.props.onLayout);
+    const measured = measuredViews();
     await layout(measured[0], { height: map });
     await layout(measured.find((node) => textOf(node) === shown().hint)!, { y: 10.5, height: hint });
     await layout(find('city-detail'), { height: card });
@@ -494,7 +560,7 @@ describe('paths', () => {
       'town changed',
       'sound tiles 3',
       'vibrate medium',
-      'toast city-built: 3 Cobblestone Street tiles built | Undo',
+      ...built('3 Cobblestone Street tiles built'),
     ]);
     expectTown('lamp-post 2,1', 'cobblestone-street 1,1', 'cobblestone-street 3,1', 'cobblestone-street 4,1');
     expectShown(STREET);
@@ -536,7 +602,7 @@ describe('paths', () => {
       'town changed',
       'sound tiles 2',
       'vibrate medium',
-      'toast city-built: 2 Cobblestone Street tiles built | Out of tiles: 2 lots left empty | Undo',
+      ...built('2 Cobblestone Street tiles built', 'Out of tiles: 2 lots left empty'),
     ]);
     expectShown({});
   });
@@ -546,7 +612,7 @@ describe('paths', () => {
     await pick('cobblestone-street');
     await tap(1, 1);
     await tap(2, 1);
-    expect((await tap(2, 1)).at(-1)).toBe('toast city-built: Cobblestone Street built | Out of tiles: 1 lot left empty | Undo');
+    expect((await tap(2, 1)).slice(-2)).toEqual(built('Cobblestone Street built', 'Out of tiles: 1 lot left empty'));
   });
 
   it('only vibrate when every lot on the line is taken', async () => {

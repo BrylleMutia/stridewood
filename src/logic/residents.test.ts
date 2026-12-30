@@ -1,6 +1,6 @@
 import type { ItemId } from '../data/sets/types';
 import { objectAt, tileKey, walkGraph, type Placed } from '../state/gameLogic';
-import { residentsOf, walkerAt, walkersOf, WALKERS_MAX, type Route, type Walker } from './residents';
+import { homeId, newHomes, residentsOf, steppedOut, walkerAt, walkersOf, WALKERS_MAX, type Route, type Walker } from './residents';
 
 const at = (itemId: ItemId, x: number, y: number): Placed => ({ itemId, x, y });
 const street = (...lots: [number, number][]) => lots.map(([x, y]) => at('cobblestone-street', x, y));
@@ -98,6 +98,35 @@ describe('residentsOf', () => {
   });
 });
 
+describe('newHomes', () => {
+  const movedIn = (before: Placed[], after: Placed[]) => newHomes({ city: before }, { city: after }).map((h) => [homeId(h), h.beavers]);
+  const block = [at('bakery', 0, 1), at('flower-kiosk', 5, 1), ...row(0, 0, 2)];
+
+  it('is a building put next to a path, not one without', () => {
+    expect(movedIn(block, [...block, at('corner-cafe', 0, 2), at('clock-tower', 2, 1)])).toEqual([['clock-tower:2,1', 1]]);
+  });
+
+  it('is every building a path reaches', () => {
+    expect(movedIn([at('bakery', 0, 1), at('corner-cafe', 3, 1)], [at('bakery', 0, 1), at('corner-cafe', 3, 1), ...row(0, 0, 5)])).toEqual([
+      ['bakery:0,1', 2],
+      ['corner-cafe:3,1', 3],
+    ]);
+  });
+
+  it('is not a home that only moved, but one that found its path by moving', () => {
+    const [bakery, kiosk, ...paths] = block;
+    expect(movedIn(block, [at('bakery', 1, 1), kiosk, ...paths])).toEqual([]);
+    expect(movedIn(block, [bakery, at('flower-kiosk', 2, 1), ...paths])).toEqual([['flower-kiosk:2,1', 1]]);
+    // A second one of the same building really is new.
+    expect(movedIn(block, [at('bakery', 1, 1), at('bakery', 0, -1), kiosk, ...paths])).toHaveLength(1);
+  });
+
+  it('is nothing when something is put away', () => {
+    expect(movedIn(block, block.slice(1))).toEqual([]);
+    expect(movedIn(block, block.slice(0, 2))).toEqual([]);
+  });
+});
+
 describe('walkersOf', () => {
   const perHome = (walkers: Walker[]) => {
     const n = new Map<string, number>();
@@ -123,6 +152,37 @@ describe('walkersOf', () => {
     const n = perHome(walkersOf({ city: [...row(0, 0, 29), ...theaters] }));
     expect(n).toHaveLength(10);
     expect([...n].sort()).toEqual([2, 2, 2, 2, 2, 2, 3, 3, 3, 3]);
+  });
+
+  it('sends all beavers of the newest home out first when it is full', () => {
+    const city = fullTown(16).filter((p) => p.y !== 15);
+    const theater = at('grand-theater', 4, 15);
+    const walkers = walkersOf({ city: [...city, theater] }, [homeId(theater)]);
+    expect(walkers).toHaveLength(WALKERS_MAX);
+    expect(walkers.filter((w) => w.home.itemId === 'grand-theater')).toHaveLength(6);
+    // The others are the ones who were out before, less the six who go home.
+    const before = new Set(walkersOf({ city }).map((w) => w.id));
+    expect(walkers.filter((w) => before.has(w.id))).toHaveLength(WALKERS_MAX - 6);
+    expect(walkersOf({ city: TOWN }, ['bakery:2,1']).map((w) => w.id).sort()).toEqual(walkersOf({ city: TOWN }).map((w) => w.id).sort());
+  });
+
+  it('uses the doors that face the player, one after the other', () => {
+    const paths = [...row(0, 0, 4), ...row(3, 0, 4), ...street([0, 1], [0, 2], [4, 1], [4, 2])];
+    const doors = walkersOf({ city: [at('grand-theater', 1, 1), ...paths] }).map((w) => tileKey(w.door.x, w.door.y));
+    expect(new Set(doors)).toEqual(new Set(['4,1', '4,2', '1,3', '2,3', '3,3']));
+    // Only a path at its back.
+    expect(walkersOf({ city: [at('flower-kiosk', 1, 1), ...row(0, 0, 4)] })[0].door).toEqual({ x: 1, y: 0 });
+  });
+
+  it('knows the way from a home’s wall to its door', () => {
+    for (const { home, door, route, wall } of walkersOf({ city: TOWN })) {
+      const stands = walkerAt(route, steppedOut(route));
+      expect([Math.floor(stands.x), Math.floor(stands.y)]).toEqual([door.x, door.y]);
+      // Straight out of the wall: a step further back is inside the home.
+      expect(wall.x * wall.y).toBeCloseTo(0);
+      const inside = [stands.x + wall.x * 1.1, stands.y + wall.y * 1.1].map(Math.floor);
+      expect(objectAt({ city: TOWN }, inside[0], inside[1])?.itemId).toBe(home.itemId);
+    }
   });
 
   it('gives the same walks for the same town, in whatever order it was built', () => {

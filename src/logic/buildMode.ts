@@ -25,6 +25,7 @@ import {
   type GhostPlan,
   type Lot,
 } from './placePreview';
+import { homeId, newHomes, type Home } from './residents';
 
 /**
  * Build mode: what every tap and button for building in the City does, buying land and switching
@@ -106,10 +107,15 @@ export type Hint =
 
 export type BuildToast =
   | { about: 'noRoom'; itemId: ItemId }
-  /** `short`: lots of a path line left empty because the tiles ran out. */
-  | { about: 'built'; built: Built; short: number };
+  /**
+   * `short`: lots of a path line left empty because the tiles ran out. `movedIn`: beavers that found a
+   * home. `needsPath`: a building nobody can live in yet.
+   */
+  | { about: 'built'; built: Built; short: number; movedIn: number; needsPath: boolean };
 
 export type Todo =
+  /** Beavers are about to move into these homes (`homeId`): the map lets them step out. Comes before the change itself. */
+  | { do: 'welcome'; homes: string[] }
   | { do: 'place'; itemId: ItemId; lots: Lot[] }
   | { do: 'move'; from: Lot; to: Lot }
   | { do: 'putAway'; lots: Lot[] }
@@ -288,24 +294,32 @@ function build(mode: Extract<Mode, { kind: 'picked' }>, town: GameData, at: Lot)
     return { mode, todo: [vibrate('warning'), ...(noRoom ? [{ do: 'toast', toast: { about: 'noRoom', itemId } } as const] : [])] };
   }
   const short = plan ? plan.build.length + plan.missing.length - placed.length : 0;
-  const toast: Todo = { do: 'toast', toast: { about: 'built', built: { cityId: activeCityOf(town), itemId, lots: placed }, short } };
+  const homes = newHomes(town, after);
+  const movedIn = homes.reduce((sum, home) => sum + home.beavers, 0);
+  const needsPath = getItem(itemId)?.kind === 'building' && movedIn === 0;
+  const built = { cityId: activeCityOf(town), itemId, lots: placed };
+  const toast: Todo = { do: 'toast', toast: { about: 'built', built, short, movedIn, needsPath } };
   const feel: Todo[] = !path
     ? [vibrate('medium'), { do: 'playBuild' }, toast]
     : end
       ? [{ do: 'playTiles', count: placed.length }, vibrate('medium'), toast]
-      : // One tile is a quick stamp: light, no toast.
-        [{ do: 'playTiles', count: placed.length }, vibrate('light')];
+      : // One tile is a quick stamp: light, and no toast unless it brings beavers in.
+        [{ do: 'playTiles', count: placed.length }, vibrate('light'), ...(movedIn > 0 ? [toast] : [])];
   return {
     // The card stays picked while copies remain, for the next one.
     mode: available(after, itemId) > 0 ? { kind: 'picked', itemId } : IDLE,
-    todo: [{ do: 'place', itemId, lots: placed }, { do: 'endFirstHint' }, ...feel],
+    todo: [...welcome(homes), { do: 'place', itemId, lots: placed }, { do: 'endFirstHint' }, ...feel],
   };
 }
 
+const welcome = (homes: Home[]): Todo[] => (homes.length > 0 ? [{ do: 'welcome', homes: homes.map(homeId) }] : []);
+
 /** Moves the object on `from` to `to` (or swaps the two) and goes on as `landed`; if it can't, says why. */
 function moveTo(mode: Mode, town: GameData, from: Lot, to: Lot, landed: Mode): Step {
-  if (moveItem(town, from.x, from.y, to.x, to.y)) {
-    return { mode: landed, todo: [{ do: 'move', from, to }, vibrate('medium'), { do: 'closeUndo' }] };
+  const after = moveItem(town, from.x, from.y, to.x, to.y);
+  if (after) {
+    const todo: Todo[] = [...welcome(newHomes(town, after)), { do: 'move', from, to }, vibrate('medium'), { do: 'closeUndo' }];
+    return { mode: landed, todo };
   }
   const object = tileAt(town, from.x, from.y);
   return {
@@ -383,11 +397,16 @@ export function toastText(toast: BuildToast): { title: string; description?: str
       description: size ? `${getItem(toast.itemId)!.name} needs ${size} of free lawn from that lot.` : 'That lot is taken.',
     };
   }
-  const { built, short } = toast;
+  const { built, short, movedIn, needsPath } = toast;
   const n = built.lots.length;
   const name = getItem(built.itemId)!.name;
+  const lines = [
+    movedIn > 0 && `${movedIn === 1 ? '1 beaver' : `${movedIn} beavers`} moved in`,
+    needsPath && 'Add a path next to it and beavers move in',
+    short > 0 && `Out of tiles: ${short === 1 ? '1 lot' : `${short} lots`} left empty`,
+  ].filter((line) => line !== false);
   return {
     title: n === 1 ? `${name} built` : `${n} ${name} tiles built`,
-    description: short > 0 ? `Out of tiles: ${short === 1 ? '1 lot' : `${short} lots`} left empty` : undefined,
+    description: lines.length > 0 ? lines.join('. ') : undefined,
   };
 }

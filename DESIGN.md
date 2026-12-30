@@ -153,7 +153,7 @@ Reuse the kit (`src/components/ui/`) before making anything new; new shared UI g
 | A label on artwork | `GlowTag` | `new` orange, `completed` green, `foil-complete` `sky` with ink text and the four-point star (foil's mark everywhere), Legendary meter tags gold. One badge per set: `foil-complete` replaces `completed` |
 | Feedback | `toast()` | `<Toaster />` is mounted once in the root layout |
 | The picked item, over the city map | `DetailCard` (`components/city/`) | Built like a Shop card, lying down: the picture side is filled with the rarity's `main` at 40%, to the card's edge. Above it on the right float the count (`mint`) and the actions (icon and word on `accent.soft`), both with a white edge, or the mint one is lost against the forest. Only the colour shows the rarity, so the screen-reader label says it |
-| Tooltip / menu | `Popover` | Above its trigger, caret on the trigger's centre |
+| Tooltip / menu | `Popover` | Above its trigger (`side="below"` for one in a header), caret on the trigger's centre |
 
 **Chips and pills keep labels on one line** (`numberOfLines={1}`): Android can measure a label a hair narrower
 than it draws and wrap the last word inside a one-line chip ("1-day" + hidden "streak").
@@ -239,7 +239,10 @@ simple enough to read at the size of the header.
 They are 20 dp tall at the zoom for building, so the head is as large as the rest of the body, the
 face has only eyes, nose, two short rounded teeth and pink cheeks, and one dark brown outline runs
 around the whole figure. They walk with small steps, seen from the front or the back, and face the
-player when they stop. Hats and scarves for them are drawn but not used yet.
+player when they stop. When they move in, they hop out of the door one after another, look at the
+player for a moment under one small heart (`mascot.heart`, white edge) each, and walk off. They are
+always content: never sad, and none goes missing because of too few steps. The same face stands in the
+City header, with the number of residents in a white badge under it. Hats and scarves for them are drawn but not used yet.
 [Outfits for later](art-src/city/beaver-outfits.svg)
 
 ### Onboarding overview
