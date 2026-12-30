@@ -5,8 +5,7 @@ import { STEP_SLOP, StepButton } from '../ui/StepButton';
 import { SpareRow } from './SpareRow';
 
 // They load Skia's and Reanimated's native side, which Jest doesn't have. Only the props they're given matter here.
-jest.mock('@shopify/react-native-skia', () => ({ Canvas: () => null }));
-jest.mock('../items/ItemArt', () => ({ ItemArt: () => null }));
+jest.mock('../items/ItemPicture', () => ({ ItemPicture: () => null }));
 jest.mock('../ui/Tap', () => ({ Tap: () => null }));
 
 type Props = { children?: ReactNode; testID?: string; hitSlop?: number; style?: Record<string, number> };

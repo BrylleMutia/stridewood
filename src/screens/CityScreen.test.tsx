@@ -45,6 +45,7 @@ jest.mock('react-native-reanimated', () => {
   };
 });
 jest.mock('@shopify/react-native-skia', () => ({ Canvas: () => null }));
+jest.mock('../components/items/ItemPicture', () => ({ ItemPicture: () => null }));
 jest.mock('@react-native-async-storage/async-storage', () =>
   jest.requireActual('@react-native-async-storage/async-storage/jest/async-storage-mock'),
 );

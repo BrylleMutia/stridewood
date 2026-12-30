@@ -15,6 +15,7 @@ import { RARITY_COLOR, RARITY_LABEL } from '../../data/rarity';
 import type { PackCard } from '../../logic/openPack';
 import { FOIL_HUES } from '../effects/foilColors';
 import { GlareOverlay } from '../effects/GlareOverlay';
+import { StillCanvas } from '../effects/StillCanvas';
 import { ItemArt } from '../items/ItemArt';
 import { fonts } from '../../theme/tokens';
 
@@ -58,7 +59,7 @@ export const Card = memo(function Card({ card, width, tiltX, tiltY, sweep, foilS
 
   return (
     <View style={[styles.card, { width, height, borderRadius: radius }]}>
-      <Canvas style={StyleSheet.absoluteFill}>
+      <StillCanvas style={StyleSheet.absoluteFill}>
         {/* rarity-coloured frame */}
         <RoundedRect x={0} y={0} width={width} height={height} r={radius}>
           <LinearGradient
@@ -98,7 +99,7 @@ export const Card = memo(function Card({ card, width, tiltX, tiltY, sweep, foilS
           width={artW * 0.88}
           height={artH * 0.92}
         />
-      </Canvas>
+      </StillCanvas>
 
       {/* text is native so it stays crisp at any scale */}
       <View style={[styles.header, { left: pad, right: pad, top: pad * 0.75, height: headerH }]}>

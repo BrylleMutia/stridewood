@@ -1,11 +1,10 @@
-import { Canvas } from '@shopify/react-native-skia';
 import { router } from 'expo-router';
 import React, { useMemo, useState } from 'react';
 import { Alert, Linking, Switch, View, useWindowDimensions } from 'react-native';
 import { useShallow } from 'zustand/react/shallow';
 
 import { DeleteAccountModal } from '../../components/account/DeleteAccountModal';
-import { ItemArt } from '../../components/items/ItemArt';
+import { ItemPicture } from '../../components/items/ItemPicture';
 import { useReminderSwitch } from '../../components/reminders/useReminderSwitch';
 import { Beaver } from '../../components/mascot/Beaver';
 import { AppText } from '../../components/ui/AppText';
@@ -204,9 +203,7 @@ export default function ProfileScreen() {
                 accessibilityLabel={`${set.reward.name}, foil set reward`}
                 testID={`collection-reward-${set.id}`}
               >
-                <Canvas style={{ width: tile, height: tile }}>
-                  <ItemArt id={set.reward.id} x={4} y={4} width={tile - 8} height={tile - 8} />
-                </Canvas>
+                <ItemPicture id={set.reward.id} width={tile} height={tile} pad={4} />
               </View>
             )}
             {[...set.items].reverse().map((item) => {
@@ -224,9 +221,7 @@ export default function ProfileScreen() {
                         className="absolute inset-0"
                         style={{ backgroundColor: RARITY_COLOR[item.rarity].light + '88' }}
                       />
-                      <Canvas style={{ width: tile, height: tile }}>
-                        <ItemArt id={item.id} x={4} y={4} width={tile - 8} height={tile - 8} />
-                      </Canvas>
+                      <ItemPicture id={item.id} width={tile} height={tile} pad={4} />
                     </>
                   ) : (
                     <Feather name="help-circle" size={20} color={colors.muted} />

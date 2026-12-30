@@ -1,11 +1,10 @@
-import { Canvas } from '@shopify/react-native-skia';
 import React, { memo, type Ref } from 'react';
 import { View, type ViewInstance } from 'react-native';
 
 import { RARITY_COLOR, RECYCLE_WOOD } from '../../data/rarity';
 import type { ItemId } from '../../data/sets/types';
 import { spareA11yLabel, spareText, type SpareRow as Row } from '../../logic/recycle';
-import { ItemArt } from '../items/ItemArt';
+import { ItemPicture } from '../items/ItemPicture';
 import { AppText } from '../ui/AppText';
 import { STEP_SLOP, StepButton } from '../ui/StepButton';
 import { Tap } from '../ui/Tap';
@@ -43,9 +42,7 @@ export const SpareRow = memo(function SpareRow({
         className="rounded-chip overflow-hidden"
         style={{ width: ART, height: ART, backgroundColor: RARITY_COLOR[item.rarity].light + '88' }}
       >
-        <Canvas style={{ width: ART, height: ART }}>
-          <ItemArt id={item.id} x={3} y={3} width={ART - 6} height={ART - 6} />
-        </Canvas>
+        <ItemPicture id={item.id} width={ART} height={ART} pad={3} />
       </View>
       <View className="flex-1">
         <View accessible accessibilityLabel={spareA11yLabel(row)} testID={`recycle-row-${item.id}`}>

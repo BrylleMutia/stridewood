@@ -1,4 +1,3 @@
-import { Canvas } from '@shopify/react-native-skia';
 import React from 'react';
 import { View } from 'react-native';
 
@@ -6,7 +5,7 @@ import { FOIL_SET_WOOD, RARITY_COLOR } from '../../data/rarity';
 import type { CardSet } from '../../data/sets/types';
 import { foilCount, foilSetA11yLabel, isFoilComplete, type GameData } from '../../state/gameLogic';
 import { colors } from '../../theme/tokens';
-import { ItemArt } from '../items/ItemArt';
+import { ItemPicture } from '../items/ItemPicture';
 import { AppText } from '../ui/AppText';
 import { Feather, MaterialCommunityIcons } from '../ui/icons';
 import { Card, formatNumber } from '../ui/kit';
@@ -53,16 +52,13 @@ export function FoilSetCard({ set, collection, testID = 'foil-set' }: Props) {
             backgroundColor: unlocked ? RARITY_COLOR.legendary.light : colors.sky.soft,
           }}
         >
-          <Canvas style={{ width: ART_BOX, height: ART_BOX }}>
-            <ItemArt
-              id={set.reward.id}
-              x={ART_PAD}
-              y={ART_PAD}
-              width={ART_BOX - ART_PAD * 2}
-              height={ART_BOX - ART_PAD * 2}
-              silhouette={unlocked ? undefined : colors.ink.DEFAULT}
-            />
-          </Canvas>
+          <ItemPicture
+            id={set.reward.id}
+            width={ART_BOX}
+            height={ART_BOX}
+            pad={ART_PAD}
+            silhouette={unlocked ? undefined : colors.ink.DEFAULT}
+          />
           {!unlocked && (
             <View className="absolute top-1.5 right-1.5 w-6 h-6 rounded-full bg-card items-center justify-center">
               <Feather name="lock" size={12} color={colors.ink.DEFAULT} />
