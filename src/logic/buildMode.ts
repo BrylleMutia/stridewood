@@ -369,7 +369,8 @@ export function hintText(hint: Hint): string {
     case 'card': {
       if (kindOf(hint.itemId) === 'path') return 'Tap the lawn to build a path: its start, then its end';
       const size = footprintLabel(hint.itemId);
-      return size ? `Tap the lawn to build · needs ${size} free lots` : 'Tap an empty lot to build';
+      // An L shape's label already ends in "lots" ("3 lots"), a rectangle's doesn't ("2×1").
+      return size ? `Tap the lawn to build · needs ${size.replace(' lots', '')} free lots` : 'Tap an empty lot to build';
     }
   }
 }
