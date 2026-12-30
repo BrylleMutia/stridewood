@@ -75,7 +75,8 @@ import { ItemArt, itemMapArt } from '../items/ItemArt';
 import { getItemArt, type ArtPiece } from '../items/itemShapes';
 import { getPathShapes, isPathId } from '../items/pathShapes';
 import { PLACE_BUTTONS, PlaceButtons } from './PlaceButtons';
-import { buildGround, CLEARING, diamond, GRASS_A, GRASS_B, townForest, townObjects } from './townScene';
+import { buildGround, CLEARING, diamond, GRASS_A, GRASS_B, townForest } from './townScene';
+import { usePeopledTown, useWalkers, WalkerLayer, WalkersEnter } from './Walkers';
 
 const C = 0.8660254;
 const MIN_ZOOM = 0.7;
@@ -1238,7 +1239,9 @@ const MeasuredMap = memo(
     }
 
     // Paths are flat, so they ride the ground morph; everything else fades to tokens.
-    const { paths, objects } = useMemo(() => townObjects(placed), [placed]);
+    const town = usePeopledTown(placed, cityId);
+    const { paths, objects } = town;
+    const walkers = useWalkers(town, view === 'iso');
     // The selection covers every lot of the object anchored there (or just the lot).
     const selCells = useMemo((): Cell[] => {
       if (!selected) return [];
@@ -1345,12 +1348,29 @@ const MeasuredMap = memo(
     }, [dragItem]);
     const tokens = useMemo(() => objects.filter((p) => p.piece === 0), [objects]);
 
+    // One flat list, back to front: in groups of their own, buildings that change place would grow again.
+    const standing = objects.map((p) => (
+      <Building
+        key={`${p.x}-${p.y}-${p.itemId}-${p.piece}`}
+        shapes={p.shapes}
+        x={p.x}
+        y={p.y}
+        rect={p.rect}
+        dragFrom={dragFrom}
+      />
+    ));
+    town.layers.forEach((behind, i) =>
+      // Every layer before this one is in the list already.
+      standing.splice(behind + i, 0, <WalkerLayer key={`walkers-${i}`} layer={i} count={town.counts[i]} stamps={walkers.stamps} />),
+    );
+
     return (
       <View className="flex-1">
         <GestureDetector gesture={gesture}>
           <View testID="city-map" className="flex-1">
             <Canvas style={{ width: size.w, height: size.h }}>
               <BeforeDrawing run={openCity} />
+              <WalkersEnter crowd={town.crowd} enter={walkers.enter} />
               <Group transform={camera}>
                 <Group transform={fitAnim ? fitMoving : fitStatic}>
                   <Group transform={fitTop}>
@@ -1396,16 +1416,7 @@ const MeasuredMap = memo(
                     </Group>
 
                     <Group opacity={isoLayer}>
-                      {objects.map((p) => (
-                        <Building
-                          key={`${p.x}-${p.y}-${p.itemId}-${p.piece}`}
-                          shapes={p.shapes}
-                          x={p.x}
-                          y={p.y}
-                          rect={p.rect}
-                          dragFrom={dragFrom}
-                        />
-                      ))}
+                      {standing}
                     </Group>
 
                     <Group opacity={tokenLayer}>
