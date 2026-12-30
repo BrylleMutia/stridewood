@@ -37,7 +37,7 @@ The see-through preview of the **picked card** on the lawn, green where it can b
 _Avoid_: Preview, placeholder
 
 **Resident**:
-A beaver that lives in the city: one for each lot of a building that touches a path. Props and paths house nobody. At most 24 of them are out on the map, however many live there.
+A beaver that lives in the city: one for each lot of a building that touches a path. Props and paths house nobody. At most 24 of them are out on the map, however many live there: a quarter of those with no steps today, all of them at the daily goal.
 _Avoid_: Citizen, population
 
 **Home**:
