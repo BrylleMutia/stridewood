@@ -14,6 +14,7 @@ import Animated, {
 } from 'react-native-reanimated';
 
 import { haptic } from '../../lib/haptics';
+import { newlyTyped } from '../../logic/codeTyping';
 import { SPRING } from '../../theme/motion';
 import { cardShadow, colors } from '../../theme/tokens';
 import { AppText } from './AppText';
@@ -89,6 +90,16 @@ export function OtpInput({
   const [slots, setSlots] = useState<string[]>(() => fill(Array(length).fill(''), 0, defaultValue, allowed));
   const [active, setActive] = useState(() => Math.min(firstEmpty(slots), length - 1));
   const [focused, setFocused] = useState(false);
+  // The same two for the handlers: with fast typing, a key press can come before the last one has rendered.
+  const now = useRef({ slots, active });
+  const show = useCallback((nextSlots: string[], nextActive: number) => {
+    now.current = { slots: nextSlots, active: nextActive };
+    setSlots(nextSlots);
+    setActive(nextActive);
+  }, []);
+  // What the hidden field held at its last change, and the last key pressed.
+  const held = useRef('');
+  const lastKey = useRef<string | null>(null);
 
   // Empty everything when asked (wrong code → try again).
   const firstReset = useRef(true);
@@ -97,12 +108,11 @@ export function OtpInput({
       firstReset.current = false;
       return;
     }
-    setSlots(Array(length).fill(''));
-    setActive(0);
+    show(Array(length).fill(''), 0);
     // Disabling the field while a code is checked drops keyboard focus; take it back for the retry.
     const t = setTimeout(() => input.current?.focus(), 50);
     return () => clearTimeout(t);
-  }, [resetKey, length]);
+  }, [resetKey, length, show]);
 
   const emit = useCallback(
     (next: string[]) => {
@@ -118,33 +128,38 @@ export function OtpInput({
     const typed = [...text].filter((c) => allowed.test(c));
     if (typed.length === 0 || disabled) return;
     // A whole code (paste / SMS-email autofill) fills from the start.
-    const from = whole || typed.length >= length ? 0 : active;
-    const next = fill(whole ? Array(length).fill('') : slots, from, typed.join(''), allowed);
-    setSlots(next);
-    setActive(Math.min(from + typed.length, length - 1));
+    const from = whole || typed.length >= length ? 0 : now.current.active;
+    const next = fill(whole ? Array(length).fill('') : now.current.slots, from, typed.join(''), allowed);
+    show(next, Math.min(from + typed.length, length - 1));
     if (typed.length === 1) haptic.tick();
     emit(next);
   };
-  const onChangeText = (text: string) => write(text, false);
+  const onChangeText = (text: string) => {
+    const typed = newlyTyped(text, held.current, lastKey.current, length);
+    held.current = text;
+    write(typed, false);
+  };
   useImperativeHandle(ref, () => ({ paste: (code: string) => write(code, true) }));
 
   const onKeyPress = (e: TextInputKeyPressEvent) => {
+    lastKey.current = e.nativeEvent.key;
     if (e.nativeEvent.key !== 'Backspace' || disabled) return;
-    const next = [...slots];
-    if (next[active]) {
-      next[active] = ''; // clear in place…
-    } else if (active > 0) {
-      next[active - 1] = ''; // …then step back
-      setActive(active - 1);
+    const next = [...now.current.slots];
+    let at = now.current.active;
+    if (next[at]) {
+      next[at] = ''; // clear in place…
+    } else if (at > 0) {
+      at -= 1;
+      next[at] = ''; // …then step back
     }
-    setSlots(next);
+    show(next, at);
     emit(next);
   };
 
   const focusSlot = (i: number) => {
     if (disabled) return;
     // Jump only as far as the first empty slot, so codes can't get holes ahead of the caret.
-    setActive(Math.min(i, firstEmpty(slots)));
+    show(now.current.slots, Math.min(i, firstEmpty(now.current.slots)));
     input.current?.focus();
   };
 
@@ -221,7 +236,7 @@ export function OtpInput({
       <TextInput
         ref={input}
         testID={testID}
-        // Always empty: each change is read as "typed these" and the field resets.
+        // Emptied after every change, but fast typing can be quicker: `newlyTyped` finds what is new.
         value=""
         onChangeText={onChangeText}
         onKeyPress={onKeyPress}
