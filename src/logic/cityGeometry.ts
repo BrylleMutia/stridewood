@@ -1,3 +1,5 @@
+import type { Transforms3d } from '@shopify/react-native-skia';
+
 import { sizeOf } from '../data/items';
 import { LOT_MAX, LOT_MIN, START_GRID, type Bounds, type Placed } from '../state/gameLogic';
 
@@ -163,6 +165,50 @@ export function panForView(g: CityView, tx: number, ty: number, view: 'iso' | 't
   if (view === 'iso') return [((tx - ty) / k) * COS30, (tx + ty) / k / 2];
   const [X, Y] = isoToPlan(tx, ty);
   return [X * k, Y * k];
+}
+
+/** The whole drawing's extra scale while the view turns (`top`: 0 = 3D view, 1 = top view). */
+export function topScale(g: CityView, top: number): number {
+  'worklet';
+  return 1 + (g.topFit - 1) * top;
+}
+
+/** Where a city's drawing goes in the view, as Skia transforms from the outside in. `fitLawn` comes after `camera`. */
+export interface Placement {
+  camera: Transforms3d;
+  fitTop: Transforms3d;
+  /** The lawn, and everything flat on it. */
+  ground: Transforms3d;
+}
+
+export function placement(g: CityView, camera: Camera, size: Size, top: number): Placement {
+  'worklet';
+  return {
+    camera: [
+      { translateX: size.w / 2 + camera.tx },
+      { translateY: size.h / 2 + camera.ty },
+      { scale: camera.zoom },
+      { translateX: -size.w / 2 },
+      { translateY: -size.h / 2 },
+    ],
+    fitTop: [
+      { translateX: g.cx },
+      { translateY: g.cy },
+      { scale: topScale(g, top) },
+      { translateX: -g.cx },
+      { translateY: -g.cy },
+    ],
+    // It lies down: scale Y by √3, turn −45°, zoom in, around the centre.
+    ground: [
+      { translateX: g.cx },
+      { translateY: g.cy },
+      { scale: 1 + (TOP_ZOOM - 1) * top },
+      { rotate: (-Math.PI / 4) * top },
+      { scaleY: 1 + (Math.sqrt(3) - 1) * top },
+      { translateX: -g.cx },
+      { translateY: -g.cy },
+    ],
+  };
 }
 
 /**
