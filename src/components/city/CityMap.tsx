@@ -39,12 +39,10 @@ import {
   keyX,
   keyY,
   lotKey,
-  openingCamera,
   panForView,
   TILE,
-  TOP_ZOOM,
+  topScale,
   union,
-  WHOLE_LAWN,
   type CityView,
   type Fit,
   type Size,
@@ -80,6 +78,7 @@ import { getItemArt, type ArtPiece } from '../items/itemShapes';
 import { getPathShapes, isPathId } from '../items/pathShapes';
 import { PLACE_BUTTONS, PlaceButtons } from './PlaceButtons';
 import { buildGround, CLEARING, diamond, GRASS_A, GRASS_B, townForest } from './townScene';
+import { PlacementEnter, usePlacement } from './usePlacement';
 import { usePeopledTown, useWalkers, WalkerLayer, WalkersEnter } from './Walkers';
 
 const C = 0.8660254;
@@ -595,29 +594,20 @@ const Token = memo(function Token({
     pop.set(withSpring(1, SPRING.pop));
   }, [pop]);
   const transform = useDerivedValue(() => [
-    { translateX: cx },
-    { translateY: cy },
     { scale: pop.value },
     { translateX: (-w * TILE * K) / 2 },
     { translateY: (-d * TILE * K) / 2 },
   ]);
   const opacity = useDerivedValue(() => (dragFrom.value === index ? 0.3 : 1));
+  // Its place isn't animated: on another lawn an animated one would come later than the drawing.
   return (
-    <Group transform={transform} opacity={opacity}>
-      <TokenFace itemId={itemId} />
+    <Group transform={[{ translateX: cx }, { translateY: cy }]} opacity={opacity}>
+      <Group transform={transform}>
+        <TokenFace itemId={itemId} />
+      </Group>
     </Group>
   );
 });
-
-/**
- * Goes inside the `<Canvas>` and draws nothing: runs `run` just before Skia gets the new drawing.
- * A canvas's content commits on its own, some frames after the screen, so an effect of the map
- * itself would move the camera while the old city is still drawn.
- */
-function BeforeDrawing({ run }: { run: () => void }) {
-  useInsertionEffect(run);
-  return null;
-}
 
 /** `CityMap` once its size is known, so its camera can start where the city opens. */
 const MeasuredMap = memo(
@@ -670,41 +660,17 @@ const MeasuredMap = memo(
       () => (strips.length > 0 ? cityView(union([bounds, ...strips.map((g) => g.rect)])) : geo),
       [strips, bounds, geo],
     );
-    // Worklets read the lawn from here, so a bigger lawn (bought on another
-    // phone) applies without re-creating any gesture.
-    const geoSV = useSharedValue(geo);
-    useEffect(() => {
-      geoSV.set(geo);
-    }, [geo, geoSV]);
-
-    /** The top view is for editing the whole town, so a city shown there opens with all of its lawn. */
-    const cameraFor = () => (view === 'iso' ? openingCamera(geo, placed, size) : WHOLE_LAWN);
-    const [first] = useState(cameraFor);
-    const tx = useSharedValue(first.tx);
-    const ty = useSharedValue(first.ty);
-    const zoom = useSharedValue(first.zoom);
-    const opened = useRef({ cityId, townComing });
-    /** Another city: straight to its opening camera, together with its buildings (`BeforeDrawing`). */
-    const openCity = () => {
-      const last = opened.current;
-      const sameCity = last.cityId === cityId;
-      if (sameCity && !(last.townComing && placed.length > 0)) return;
-      opened.current = { cityId, townComing };
-      // The town came in after its lawn: only if the player hasn't moved the camera meanwhile.
-      const moved = tx.get() !== 0 || ty.get() !== 0 || zoom.get() !== 1;
-      if (sameCity && (moved || wantGhosts)) return;
-      const camera = cameraFor();
-      tx.set(camera.tx);
-      ty.set(camera.ty);
-      zoom.set(camera.zoom);
-    };
+    // 0 = isometric, 1 = top-down.
+    const top = useSharedValue(view === 'top' ? 1 : 0);
+    const { tx, ty, zoom, geoSV, placing: drawn, enter } = usePlacement(
+      { cityId, geo, size, placed, townComing, view, expanding: wantGhosts },
+      top,
+    );
     const startX = useSharedValue(0);
     const startY = useSharedValue(0);
     const startZoom = useSharedValue(1);
     const pulse = useSharedValue(0.4);
 
-    // 0 = isometric, 1 = top-down.
-    const top = useSharedValue(view === 'top' ? 1 : 0);
     const clampPan = (v: number, extent: number) => {
       'worklet';
       const limit = extent * 0.5 * zoom.value;
@@ -862,36 +828,6 @@ const MeasuredMap = memo(
     // The picked strip breathes, softer than the selection (it's a big area).
     const ghostPulse = useDerivedValue(() => 0.3 + pulse.value * 0.3);
 
-    const camera = useDerivedValue(() => [
-      { translateX: size.w / 2 + tx.value },
-      { translateY: size.h / 2 + ty.value },
-      { scale: zoom.value },
-      { translateX: -size.w / 2 },
-      { translateY: -size.h / 2 },
-    ]);
-
-    // The lawn (and everything flat on it) lies down: scale Y by √3, turn −45°, zoom in, around the centre.
-    const groundMorph = useDerivedValue(() => {
-      const g = geoSV.value;
-      return [
-        { translateX: g.cx },
-        { translateY: g.cy },
-        { scale: 1 + (TOP_ZOOM - 1) * top.value },
-        { rotate: (-Math.PI / 4) * top.value },
-        { scaleY: 1 + (Math.sqrt(3) - 1) * top.value },
-        { translateX: -g.cx },
-        { translateY: -g.cy },
-      ];
-    });
-    /** The whole drawing's extra top-view scale (1 in the iso view and for square lawns). */
-    const topScale = (): number => {
-      'worklet';
-      return 1 + (geoSV.value.topFit - 1) * top.value;
-    };
-    const fitTop = useDerivedValue(() => {
-      const g = geoSV.value;
-      return [{ translateX: g.cx }, { translateY: g.cy }, { scale: topScale() }, { translateX: -g.cx }, { translateY: -g.cy }];
-    });
     const isoLayer = useDerivedValue(() => interpolate(top.value, [0, 0.45], [1, 0], 'clamp'));
     const tokenLayer = useDerivedValue(() => interpolate(top.value, [0.5, 1], [0, 1], 'clamp'));
 
@@ -926,7 +862,7 @@ const MeasuredMap = memo(
       const qx = (x - size.w / 2 - tx.value) / zoom.value + size.w / 2;
       const qy = (y - size.h / 2 - ty.value) / zoom.value + size.h / 2;
       const g = geoSV.value;
-      const s = topScale();
+      const s = topScale(g, top.value);
       return [g.cx + ((qx - fit.ox) / fit.unit - g.cx) / s, g.cy + ((qy - fit.oy) / fit.unit - g.cy) / s];
     };
 
@@ -937,10 +873,9 @@ const MeasuredMap = memo(
      */
     const toScreen = (lx: number, ly: number, cam: { zoom: number; tx: number; ty: number }) => {
       'worklet';
-      const g = geoSV.value;
-      const s = topScale();
-      const qx = fit.ox + fit.unit * (g.cx + (lx - g.cx) * s);
-      const qy = fit.oy + fit.unit * (g.cy + (ly - g.cy) * s);
+      const s = topScale(geo, top.value);
+      const qx = fit.ox + fit.unit * (geo.cx + (lx - geo.cx) * s);
+      const qy = fit.oy + fit.unit * (geo.cy + (ly - geo.cy) * s);
       return {
         x: (qx - size.w / 2) * cam.zoom + size.w / 2 + cam.tx,
         y: (qy - size.h / 2) * cam.zoom + size.h / 2 + cam.ty,
@@ -1414,11 +1349,11 @@ const MeasuredMap = memo(
         <GestureDetector gesture={gesture}>
           <View testID="city-map" className="flex-1">
             <Canvas style={{ width: size.w, height: size.h }}>
-              <BeforeDrawing run={openCity} />
+              <PlacementEnter placing={drawn} enter={enter} />
               <WalkersEnter crowd={town.crowd} enter={walkers.enter} />
-              <Group transform={camera}>
+              <Group transform={drawn.camera}>
                 <Group transform={fitAnim ? fitMoving : fitStatic}>
-                  <Group transform={fitTop}>
+                  <Group transform={drawn.fitTop}>
                     <Group opacity={isoLayer}>
                       {forest.floor.map((f) => (
                         <Path key={f.color} path={f.path} color={f.color} />
@@ -1426,7 +1361,7 @@ const MeasuredMap = memo(
                       <Path path={forest.clearing} color={CLEARING} />
                       <Atlas image={forest.sheet} sprites={forest.sprites} transforms={forest.transforms} />
                     </Group>
-                    <Group transform={groundMorph}>
+                    <Group transform={drawn.ground}>
                       {growthLayers?.behind &&
                         growthLayers.rows.map((r) => (
                           <RisingRow key={r.index} ground={r.ground} index={r.index} onDone={r.index === growthLayers.last ? endGrowth : undefined} />
@@ -1481,7 +1416,7 @@ const MeasuredMap = memo(
 
                     {/* Above the buildings, so one in front (or the neighbour it hits) can't hide it. */}
                     {placingPaths.length > 0 && (
-                      <Group transform={groundMorph}>
+                      <Group transform={drawn.ground}>
                         {placingPaths.map((g) => (
                           <Path key={g.color} path={g.fill} color={g.color} opacity={pulse} />
                         ))}
@@ -1508,7 +1443,7 @@ const MeasuredMap = memo(
 
                     {placing && ghostBody && (
                       <>
-                        <Group transform={groundMorph}>
+                        <Group transform={drawn.ground}>
                           <GhostBlock
                             itemId={placing.itemId}
                             x={ghostBody.x}
