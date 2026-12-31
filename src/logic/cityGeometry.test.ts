@@ -13,9 +13,11 @@ import {
   lotKey,
   openingCamera,
   panForView,
+  placement,
   TILE,
   WHOLE_LAWN,
   type Camera,
+  type Placement,
   type Size,
 } from './cityGeometry';
 
@@ -192,6 +194,49 @@ describe('panForView', () => {
       expect(back[0]).toBeCloseTo(iso[0], 6);
       expect(back[1]).toBeCloseTo(iso[1], 6);
     }
+  });
+});
+
+describe('placement', () => {
+  const size = { w: 387, h: 560 };
+  const LONG = cityView({ x: -5, y: 0, w: 26, h: 16 });
+  /** Where a list of Skia transforms puts a point: the last one comes first. */
+  const put = (transforms: Placement[keyof Placement], [x, y]: [number, number]): [number, number] =>
+    [...transforms].reverse().reduce<[number, number]>(
+      ([px, py], t) => {
+        if ('translateX' in t) return [px + t.translateX, py];
+        if ('translateY' in t) return [px, py + t.translateY];
+        if ('scale' in t) return [px * t.scale, py * t.scale];
+        if ('scaleY' in t) return [px, py * t.scaleY];
+        if ('rotate' in t) return [px * Math.cos(t.rotate) - py * Math.sin(t.rotate), px * Math.sin(t.rotate) + py * Math.cos(t.rotate)];
+        throw new Error(`Not used here: ${JSON.stringify(t)}`);
+      },
+      [x, y],
+    );
+  const expectAt = (got: [number, number], [x, y]: [number, number]) => {
+    expect(got[0]).toBeCloseTo(x, 6);
+    expect(got[1]).toBeCloseTo(y, 6);
+  };
+
+  it('zooms around the middle of the view, then pans', () => {
+    const { camera } = placement(LONG, { tx: 10, ty: -20, zoom: 2 }, size, 0);
+    expectAt(put(camera, [size.w / 2, size.h / 2]), [size.w / 2 + 10, size.h / 2 - 20]);
+    expectAt(put(camera, [size.w / 2 + 30, size.h / 2]), [size.w / 2 + 70, size.h / 2 - 20]);
+  });
+
+  it('leaves the drawing as it is in the 3D view', () => {
+    const { fitTop, ground } = placement(LONG, WHOLE_LAWN, size, 0);
+    for (const at of [fitTop, ground]) expectAt(put(at, [3, 7]), [3, 7]);
+  });
+
+  it('lays the lawn flat in the top view, scaled around its centre', () => {
+    const { fitTop, ground } = placement(LONG, WHOLE_LAWN, size, 1);
+    // The far corner of lot (20, 15), in plan units and in the 3D drawing.
+    const [X, Y] = [21 * TILE, 16 * TILE];
+    const flat = put(ground, [(X - Y) * COS30, (X + Y) / 2]);
+    expectAt(flat, [LONG.cx + K * (X - LONG.Xc), LONG.cy + K * (Y - LONG.Yc)]);
+    expect(LONG.topFit).toBeLessThan(1);
+    expectAt(put(fitTop, flat), [LONG.cx + K * LONG.topFit * (X - LONG.Xc), LONG.cy + K * LONG.topFit * (Y - LONG.Yc)]);
   });
 });
 
