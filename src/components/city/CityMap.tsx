@@ -1406,7 +1406,7 @@ const MeasuredMap = memo(
     ));
     town.layers.forEach((behind, i) =>
       // Every layer before this one is in the list already.
-      standing.splice(behind + i, 0, <WalkerLayer key={`walkers-${i}`} layer={i} count={town.counts[i]} stamps={walkers.stamps} />),
+      standing.splice(behind + i, 0, <WalkerLayer key={`walkers-${i}`} stamps={town.crowd.stamps[i]} />),
     );
 
     return (
@@ -1470,7 +1470,7 @@ const MeasuredMap = memo(
 
                     <Group opacity={isoLayer}>
                       {standing}
-                      {town.hearts > 0 && <WalkerLayer layer={town.crowd.layers} count={town.hearts} stamps={walkers.stamps} />}
+                      {town.hearts > 0 && <WalkerLayer stamps={town.crowd.stamps[town.crowd.layers]} />}
                     </Group>
 
                     <Group opacity={tokenLayer}>

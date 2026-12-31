@@ -1,29 +1,39 @@
-import { Atlas, FilterMode, MipmapMode, useColorBuffer, useRectBuffer, useRSXformBuffer } from '@shopify/react-native-skia';
+import {
+  Atlas,
+  FilterMode,
+  MipmapMode,
+  Skia,
+  type SkColor,
+  type SkHostRect,
+  type SkRSXform,
+} from '@shopify/react-native-skia';
 import { useIsFocused } from 'expo-router';
 import React, { memo, useCallback, useEffect, useInsertionEffect, useState } from 'react';
 import { AppState } from 'react-native';
 import {
-  useDerivedValue,
+  makeMutable,
+  useAnimatedReaction,
   useFrameCallback,
   useSharedValue,
   withTiming,
   type FrameInfo,
   type SharedValue,
 } from 'react-native-reanimated';
-import { scheduleOnUI } from 'react-native-worklets';
+import { runOnUISync, scheduleOnUI } from 'react-native-worklets';
 
 import { homeId, newHomes, residentsOf, walkersOf, WALKERS_MAX, waysIn } from '../../logic/residents';
 import { standingIn } from '../../logic/standing';
 import {
-  heartsAt,
+  drawnAt,
+  firstDrawn,
   layerCounts,
   moversAfter,
   sameTown,
   spotsOf,
-  stampsAt,
   strollsOf,
   takenLots,
   type Crowd,
+  type Layers,
   type Mover,
   type Stamp,
 } from '../../logic/strolls';
@@ -48,20 +58,64 @@ const FADE = 260;
 /** Small beavers are drawn from a larger picture; without this their outlines flicker. */
 const SAMPLING = { filter: FilterMode.Linear, mipmap: MipmapMode.Linear };
 
+/** The stamps of one layer, as Skia draws them. One without a beaver is see-through. */
+export interface LayerStamps {
+  transforms: SharedValue<SkRSXform[]>;
+  sprites: SharedValue<SkHostRect[]>;
+  tints: SharedValue<SkColor[]>;
+}
+
+function layerStamps(count: number): LayerStamps {
+  const list = <T,>(make: () => T) => makeMutable(Array.from({ length: count }, make));
+  return {
+    transforms: list(() => Skia.RSXform(0, 0, 0, 0)),
+    sprites: list(() => Skia.XYWHRect(0, 0, CELL_W, CELL_H)),
+    tints: list(() => Skia.Color('transparent')),
+  };
+}
+
+/** Puts what `drawnAt` gives into the layers. */
+function fill(layers: readonly LayerStamps[], drawn: readonly Stamp[][]): void {
+  'worklet';
+  layers.forEach(({ transforms, sprites, tints }, layer) => {
+    const stamps = drawn[layer] ?? [];
+    transforms.modify((list) => {
+      list.forEach((val, i) => {
+        if (i >= stamps.length) return val.set(0, 0, 0, 0);
+        const { x, y, size = 1 } = stamps[i];
+        const scale = STAMP_SCALE * size;
+        val.set(scale, 0, x - FEET_X * scale, y - FEET_Y * scale);
+      });
+      return list;
+    });
+    sprites.modify((list) => {
+      list.forEach((val, i) => val.setXYWH((stamps[i]?.picture ?? 0) * CELL_W, 0, CELL_W, CELL_H));
+      return list;
+    });
+    tints.modify((list) => {
+      list.forEach((val, i) => {
+        val[0] = val[1] = val[2] = 1;
+        val[3] = stamps[i]?.opacity ?? 0;
+      });
+      return list;
+    });
+  });
+}
+
 /** What walks through a town, as the UI thread gets it. */
-interface TownCrowd extends Crowd {
+interface TownCrowd extends Crowd, Layers {
   cityId: string | null;
-  /** The layer of each spot (`spotAt`). */
-  layerOf: Record<number, number>;
-  layers: number;
+  /**
+   * Per layer, and after the last one for the hearts. Every changed town has its own: until its
+   * drawing is there, the old one still shows the old town's.
+   */
+  stamps: LayerStamps[];
 }
 
 /** A town with the beavers' places worked out. */
 export interface PeopledTown extends TownObjects {
   placed: readonly Placed[];
   crowd: TownCrowd;
-  /** Per layer: how many beavers can be in it at once. */
-  counts: number[];
   /** How many hearts there can be at once. */
   hearts: number;
   /** The homes beavers moved into last (`homeId`): they go out before anyone else. */
@@ -101,6 +155,8 @@ function peopled(
     layerOf[key] = scene.layerOf[i];
   });
   const layers = scene.layers.length;
+  // Added up: hearts from the change before may still be rising.
+  const hearts = sameCity ? Math.min(WALKERS_MAX, last.hearts + comers) : 0;
   return {
     ...scene,
     placed,
@@ -112,10 +168,9 @@ function peopled(
       added: [...new Set(walkers.map((w) => homeId(w.home)))].filter((id) => !stood.has(id)),
       layerOf,
       layers,
+      stamps: [...layerCounts([...routes, ...left], layerOf, layers), hearts].map(layerStamps),
     },
-    counts: layerCounts([...routes, ...left], layerOf, layers),
-    // Added up: hearts from the change before may still be rising.
-    hearts: sameCity ? Math.min(WALKERS_MAX, last.hearts + comers) : 0,
+    hearts,
     newest,
     standing: standingIn(placed, cityId, last && { cityId: last.crowd.cityId, coming: last.coming, standing: last.standing }),
     coming,
@@ -141,8 +196,6 @@ function useAppActive(): boolean {
 }
 
 export interface Walkers {
-  /** Per layer, who is drawn where right now. The hearts come after the last layer. */
-  stamps: SharedValue<Stamp[][]>;
   /** Beavers are about to move into these homes: they step out of the door when the town changes. */
   welcome: (homes: readonly string[]) => void;
   /** The town changed, or how many are out. Call it when its drawing changes. */
@@ -153,11 +206,11 @@ export interface Walkers {
 export function useWalkers(town: PeopledTown, shown: boolean): Walkers {
   const clock = useSharedValue(0);
   const waited = useSharedValue(0);
-  const drawing = useSharedValue(0);
+  const frameTime = useSharedValue(0);
   const fade = useSharedValue(1);
   const movers = useSharedValue<Mover[]>([]);
   const welcomed = useSharedValue<readonly string[]>([]);
-  const places = useSharedValue<Pick<TownCrowd, 'layerOf' | 'layers'>>({ layerOf: {}, layers: 0 });
+  const drawing = useSharedValue<Layers & Pick<TownCrowd, 'stamps'>>({ layerOf: {}, layers: 0, stamps: [] });
   /** The city they walk in; undefined before the first one. */
   const city = useSharedValue<string | null | undefined>(undefined);
 
@@ -168,13 +221,13 @@ export function useWalkers(town: PeopledTown, shown: boolean): Walkers {
       const dt = Math.min(timeSincePreviousFrame ?? 0, 100);
       // The frame after a move takes as long as drawing it did. On a slow phone or in a huge town they
       // move less often, so that at least half the time stays free: every other animation would stutter otherwise.
-      if (waited.value === 0) drawing.set(dt);
+      if (waited.value === 0) frameTime.set(dt);
       const time = waited.value + dt;
-      const due = time >= Math.max(REST, drawing.value * 2 - 4);
+      const due = time >= Math.max(REST, frameTime.value * 2 - 4);
       waited.set(due ? 0 : time);
       if (due) clock.set(clock.value + time / 1000);
     },
-    [clock, waited, drawing],
+    [clock, waited, frameTime],
   );
   const frames = useFrameCallback(tick, false);
   const focused = useIsFocused();
@@ -185,7 +238,16 @@ export function useWalkers(town: PeopledTown, shown: boolean): Walkers {
   }, [frames, walking]);
 
   const enter = useCallback(
-    (crowd: TownCrowd) =>
+    (crowd: TownCrowd) => {
+      // What is scheduled runs after Skia has taken over the drawing, so its stamps can't wait for that:
+      // without them all beavers are gone for a moment.
+      runOnUISync(() => {
+        'worklet';
+        const fresh = city.value !== crowd.cityId;
+        fill(crowd.stamps, firstDrawn(movers.value, crowd, clock.value, fresh, welcomed.value, REDUCE_MOTION));
+        // The old drawing waits for the new one, or everyone would take a step back in that.
+        drawing.set({ layerOf: {}, layers: 0, stamps: [] });
+      });
       scheduleOnUI(() => {
         'worklet';
         const fresh = city.value !== crowd.cityId;
@@ -193,11 +255,12 @@ export function useWalkers(town: PeopledTown, shown: boolean): Walkers {
         movers.set(moversAfter(movers.value, crowd, clock.value, fresh, welcomed.value, REDUCE_MOTION));
         // A town that was still on its way when they were announced doesn't have them yet.
         welcomed.set(fresh ? [] : welcomed.value.filter((home) => !crowd.strolls.some((s) => s.id.startsWith(`${home}:`))));
-        places.set({ layerOf: crowd.layerOf, layers: crowd.layers });
+        drawing.set({ layerOf: crowd.layerOf, layers: crowd.layers, stamps: crowd.stamps });
         fade.set(0);
         fade.set(withTiming(1, { duration: FADE }));
-      }),
-    [movers, welcomed, places, city, fade, clock],
+      });
+    },
+    [movers, welcomed, drawing, city, fade, clock],
   );
   const welcome = useCallback(
     (homes: readonly string[]) => {
@@ -211,12 +274,11 @@ export function useWalkers(town: PeopledTown, shown: boolean): Walkers {
     [welcomed, shown],
   );
 
-  const stamps = useDerivedValue(() => {
-    const list = stampsAt(movers.value, places.value.layerOf, places.value.layers, clock.value, fade.value, REDUCE_MOTION);
-    list.push(heartsAt(movers.value, clock.value, fade.value));
-    return list;
-  });
-  return { stamps, enter, welcome };
+  useAnimatedReaction(
+    () => drawnAt(movers.value, drawing.value, clock.value, fade.value, REDUCE_MOTION),
+    (drawn) => fill(drawing.value.stamps, drawn),
+  );
+  return { enter, welcome };
 }
 
 /**
@@ -230,32 +292,15 @@ export function WalkersEnter({ crowd, enter }: { crowd: TownCrowd; enter: Walker
 }
 
 /** The beavers between two groups of buildings, or the hearts above all of them: one draw call. */
-export const WalkerLayer = memo(function WalkerLayer({
-  layer,
-  count,
-  stamps,
-}: {
-  layer: number;
-  count: number;
-  stamps: Walkers['stamps'];
-}) {
-  const transforms = useRSXformBuffer(count, (val, i) => {
-    'worklet';
-    const stamp = stamps.value[layer]?.[i];
-    if (!stamp) return val.set(0, 0, 0, 0);
-    const scale = STAMP_SCALE * (stamp.size ?? 1);
-    val.set(scale, 0, stamp.x - FEET_X * scale, stamp.y - FEET_Y * scale);
-  });
-  const sprites = useRectBuffer(count, (val, i) => {
-    'worklet';
-    val.setXYWH((stamps.value[layer]?.[i]?.picture ?? 0) * CELL_W, 0, CELL_W, CELL_H);
-  });
-  const tints = useColorBuffer(count, (val, i) => {
-    'worklet';
-    val[0] = val[1] = val[2] = 1;
-    val[3] = stamps.value[layer]?.[i]?.opacity ?? 0;
-  });
+export const WalkerLayer = memo(function WalkerLayer({ stamps }: { stamps: LayerStamps }) {
   return (
-    <Atlas image={beaverSheet()} sprites={sprites} transforms={transforms} colors={tints} colorBlendMode="modulate" sampling={SAMPLING} />
+    <Atlas
+      image={beaverSheet()}
+      sprites={stamps.sprites}
+      transforms={stamps.transforms}
+      colors={stamps.tints}
+      colorBlendMode="modulate"
+      sampling={SAMPLING}
+    />
   );
 });
