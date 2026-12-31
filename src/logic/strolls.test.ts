@@ -6,6 +6,8 @@ import { lotKey } from './cityGeometry';
 import { behind, type Rect } from './depthOrder';
 import { homeId, residentsOf, walkerAt, walkersOf, waysIn, type Route } from './residents';
 import {
+  drawnAt,
+  firstDrawn,
   HEART,
   heartsAt,
   HOP,
@@ -23,6 +25,7 @@ import {
   strollsOf,
   takenLots,
   type Crowd,
+  type Layers,
   type Mover,
   type Stroll,
 } from './strolls';
@@ -255,6 +258,56 @@ describe('a changed town', () => {
     const movers = moversAfter(steady(strolls([...row(0, 0, 2), at('bakery', 0, 1)])), crowd(list), 9, true);
     expect(movers.map((m) => m.id)).toEqual(list.map((s) => s.id));
     expect(movers.every((m) => m.fading === null)).toBe(true);
+  });
+});
+
+describe('the first drawing of a changed town', () => {
+  const clock = 33.3;
+  const before = strolls(TOWN);
+  const old = moversAfter([], crowd(before), 0, true);
+  const { layers, layerOf } = mapOf(TOWN, before.map((s) => s.route));
+  const order: Layers = { layerOf, layers: layers.length };
+  const spot = ({ x, y }: { x: number; y: number }) => `${x.toFixed(4)} ${y.toFixed(4)}`;
+  const built = [...TOWN, at('clock-tower', 6, 4)];
+  const kiosk = [...TOWN, at('flower-kiosk', 3, 2)];
+  const moved = [...TOWN.filter((p) => p.itemId !== 'clock-tower'), at('clock-tower', 6, 4)];
+
+  /** The town as the map draws it once it has changed to `city`, and how many each layer has room for. */
+  function changed(city: Placed[]) {
+    const next = strolls(city, before);
+    const routes = next.map((s) => s.route);
+    const left = before.map((s) => s.route).filter((r) => !routes.includes(r));
+    const spots = new Map([...spotsOf(left, takenLots(city)), ...spotsOf(routes)]);
+    const scene = townObjects(city, [...spots.values()]);
+    const layerIn = Object.fromEntries([...spots.keys()].map((key, i) => [key, scene.layerOf[i]]));
+    const town = { ...crowd(next, next.length, city), layerOf: layerIn, layers: scene.layers.length };
+    return { town, room: layerCounts([...routes, ...left], layerIn, scene.layers.length) };
+  }
+
+  for (const [name, city] of [['build', built], ['build between beavers', kiosk], ['move', moved]] as const) {
+    for (const still of [false, true]) {
+      it(`has everyone who was out where they were, after a ${name}${still ? ' with reduced motion' : ''}`, () => {
+        const was = drawnAt(old, order, clock, 1, still).flat();
+        const { town, room } = changed(city);
+        const drawn = firstDrawn(old, town, clock, false, [], still);
+        const seen = drawn.flat().filter((s) => s.opacity === 1);
+        expect(was).toHaveLength(before.length);
+        expect(seen.map(spot).sort()).toEqual(was.map(spot).sort());
+        drawn.slice(0, town.layers).forEach((layer, i) => expect(layer.length).toBeLessThanOrEqual(room[i]));
+      });
+    }
+  }
+
+  it('doesn’t have those yet who move in', () => {
+    const { town } = changed(built);
+    const home = homeId(at('clock-tower', 6, 4));
+    expect(town.strolls.some((s) => s.id.startsWith(`${home}:`))).toBe(true);
+    expect(firstDrawn(old, town, clock, false, [home], false).flat()).toHaveLength(before.length);
+  });
+
+  it('has everyone when a city opens', () => {
+    const drawn = firstDrawn([], { ...crowd(before), ...order }, 0, true, [], false).flat();
+    expect(drawn.map((s) => s.opacity)).toEqual(new Array(before.length).fill(1));
   });
 });
 

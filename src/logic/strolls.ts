@@ -395,3 +395,34 @@ export function heartsAt(movers: readonly Mover[], clock: number, fade: number):
   }
   return out;
 }
+
+/** The layers of a town's drawing order. */
+export interface Layers {
+  /** The layer of each spot (`spotAt`). */
+  layerOf: Readonly<Record<number, number>>;
+  layers: number;
+}
+
+/** All there is to draw at `clock`: everyone per layer (`stampsAt`), and after the last layer the hearts. */
+export function drawnAt(movers: readonly Mover[], { layerOf, layers }: Layers, clock: number, fade: number, still: boolean): Stamp[][] {
+  'worklet';
+  const drawn = stampsAt(movers, layerOf, layers, clock, fade, still);
+  drawn.push(heartsAt(movers, clock, fade));
+  return drawn;
+}
+
+/**
+ * What the first drawing of a changed town shows (`drawnAt`): everyone who was out, where they are
+ * right now. Whoever comes isn't there yet. The rest is as in `moversAfter`.
+ */
+export function firstDrawn(
+  before: readonly Mover[],
+  crowd: Crowd & Layers,
+  clock: number,
+  fresh: boolean,
+  welcome: readonly string[],
+  still: boolean,
+): Stamp[][] {
+  'worklet';
+  return drawnAt(moversAfter(before, crowd, clock, fresh, welcome, still), crowd, clock, 0, still);
+}
