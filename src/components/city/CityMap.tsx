@@ -1,4 +1,4 @@
-import { Atlas, Canvas, DashPathEffect, Group, Paint, Path, PathOp, Picture, Skia, rrect, rect, vec, type SkPath } from '@shopify/react-native-skia';
+import { Atlas, Canvas, DashPathEffect, Group, Paint, Path, PathOp, Picture, Skia, rrect, rect, vec, type SkPath, type Transforms3d } from '@shopify/react-native-skia';
 import React, { forwardRef, memo, useCallback, useEffect, useEffectEvent, useImperativeHandle, useInsertionEffect, useMemo, useRef, useState } from 'react';
 import { View, type LayoutChangeEvent } from 'react-native';
 import {
@@ -14,6 +14,8 @@ import {
   Easing,
   ReduceMotion,
   interpolate,
+  startMapper,
+  stopMapper,
   useDerivedValue,
   useSharedValue,
   withDelay,
@@ -59,6 +61,7 @@ import {
   type GhostPlan,
 } from '../../logic/placePreview';
 import { WALKERS_MAX } from '../../logic/residents';
+import { objectKey } from '../../logic/standing';
 import {
   expandStrip,
   grownSide,
@@ -368,9 +371,43 @@ const RisingRow = memo(function RisingRow({
   );
 });
 
+/** Something that has come `grow` (0 to 1) of the way out of the ground. */
+function risen(grow: number): Transforms3d {
+  'worklet';
+  return [{ scaleX: 0.6 + 0.4 * grow }, { scaleY: grow }];
+}
+
 /**
- * A placed item that springs up out of the ground. Shapes come from the parent
- * so path tiles can change shape (re-connect) without remounting or re-popping.
+ * How far something is out of the ground: it springs up, or simply stands there. Only its first
+ * `springsUp` counts.
+ *
+ * It starts together with its first drawing, as its beavers do (`WalkersEnter`). An effect of
+ * something in the canvas runs after that, in a big town up to a second later, and
+ * `useDerivedValue` starts in one too: beavers would hop out of a house that isn't there yet.
+ */
+function useRise(springsUp: boolean): SharedValue<Transforms3d> {
+  const [isNew] = useState(springsUp);
+  const grow = useSharedValue(isNew ? 0 : 1);
+  const transform = useSharedValue(risen(isNew ? 0 : 1));
+  useInsertionEffect(() => {
+    if (!isNew) return;
+    const mapper = startMapper(
+      () => {
+        'worklet';
+        transform.set(risen(grow.value));
+      },
+      [grow],
+      [transform as SharedValue<unknown>],
+    );
+    grow.set(withSpring(1, SPRING.pop));
+    return () => stopMapper(mapper);
+  }, [isNew, grow, transform]);
+  return transform;
+}
+
+/**
+ * A placed item. Shapes come from the parent so path tiles can change shape
+ * (re-connect) without remounting or springing up again.
  * Dimmed while it is being dragged in the top view.
  */
 const Building = memo(function Building({
@@ -378,6 +415,7 @@ const Building = memo(function Building({
   x,
   y,
   rect: pieceRect,
+  springsUp,
   dragFrom,
 }: {
   shapes: Shape[];
@@ -386,18 +424,13 @@ const Building = memo(function Building({
   y: number;
   /** This piece's lots relative to the anchor (the whole object for rectangles). */
   rect: ArtPiece['rect'];
+  /** Built or moved here just now: it springs up out of the ground. */
+  springsUp: boolean;
   dragFrom: SharedValue<number>;
 }) {
   const [ox, oy] = project(x * TILE, y * TILE, 0);
   const index = lotKey(x, y);
-  const grow = useSharedValue(0);
-  useEffect(() => {
-    grow.set(withSpring(1, SPRING.pop));
-  }, [grow]);
-  const transform = useDerivedValue(() => [
-    { scaleX: 0.6 + 0.4 * grow.value },
-    { scaleY: grow.value },
-  ]);
+  const transform = useRise(springsUp);
   const opacity = useDerivedValue(() => (dragFrom.value === index ? 0.3 : 1));
   return (
     <Group transform={[{ translateX: ox }, { translateY: oy }]} opacity={opacity}>
@@ -537,25 +570,27 @@ const Preview = memo(function Preview({
   );
 });
 
-/** Top view: a building or prop as a flat token on its lot. Pops in when it lands. */
+/** Top view: a building or prop as a flat token on its lot. Pops in when it lands (`springsUp`). */
 const Token = memo(function Token({
   itemId,
   x,
   y,
   geo,
+  springsUp,
   dragFrom,
 }: {
   itemId: ItemId;
   x: number;
   y: number;
   geo: CityView;
+  springsUp: boolean;
   dragFrom: SharedValue<number>;
 }) {
   const [w, d] = getItemArt(itemId).size;
   // Pops around the middle of its footprint.
   const [cx, cy] = toTop(geo, (x + w / 2) * TILE, (y + d / 2) * TILE);
   const index = lotKey(x, y);
-  const pop = useSharedValue(0.9);
+  const pop = useSharedValue(springsUp ? 0.9 : 1);
   useEffect(() => {
     pop.set(withSpring(1, SPRING.pop));
   }, [pop]);
@@ -860,7 +895,7 @@ const MeasuredMap = memo(
     const isoLayer = useDerivedValue(() => interpolate(top.value, [0, 0.45], [1, 0], 'clamp'));
     const tokenLayer = useDerivedValue(() => interpolate(top.value, [0.5, 1], [0, 1], 'clamp'));
 
-    const town = usePeopledTown(placed, cityId, residentsOut);
+    const town = usePeopledTown(placed, cityId, residentsOut, townComing);
     const walkers = useWalkers(town, view === 'iso');
     const { welcome } = walkers;
     useImperativeHandle(
@@ -1250,6 +1285,7 @@ const MeasuredMap = memo(
 
     // Paths are flat, so they ride the ground morph; everything else fades to tokens.
     const { paths, objects } = town;
+    const springsUp = (p: Placed) => !town.standing.has(objectKey(p));
     // The selection covers every lot of the object anchored there (or just the lot).
     const selCells = useMemo((): Cell[] => {
       if (!selected) return [];
@@ -1356,14 +1392,15 @@ const MeasuredMap = memo(
     }, [dragItem]);
     const tokens = useMemo(() => objects.filter((p) => p.piece === 0), [objects]);
 
-    // One flat list, back to front: in groups of their own, buildings that change place would grow again.
+    // One flat list, back to front: in groups of their own, buildings that change place would be mounted again.
     const standing = objects.map((p) => (
       <Building
-        key={`${p.x}-${p.y}-${p.itemId}-${p.piece}`}
+        key={`${objectKey(p)}-${p.piece}`}
         shapes={p.shapes}
         x={p.x}
         y={p.y}
         rect={p.rect}
+        springsUp={springsUp(p)}
         dragFrom={dragFrom}
       />
     ));
@@ -1413,7 +1450,15 @@ const MeasuredMap = memo(
                         );
                       })}
                       {paths.map((p) => (
-                        <Building key={`${p.x}-${p.y}-${p.itemId}`} shapes={p.shapes} x={p.x} y={p.y} rect={UNIT_RECT} dragFrom={dragFrom} />
+                        <Building
+                          key={objectKey(p)}
+                          shapes={p.shapes}
+                          x={p.x}
+                          y={p.y}
+                          rect={UNIT_RECT}
+                          springsUp={springsUp(p)}
+                          dragFrom={dragFrom}
+                        />
                       ))}
                       {selPath && selOutline && (
                         <>
@@ -1430,7 +1475,7 @@ const MeasuredMap = memo(
 
                     <Group opacity={tokenLayer}>
                       {tokens.map((p) => (
-                        <Token key={`t${p.x}-${p.y}-${p.itemId}`} itemId={p.itemId} x={p.x} y={p.y} geo={geo} dragFrom={dragFrom} />
+                        <Token key={objectKey(p)} itemId={p.itemId} x={p.x} y={p.y} geo={geo} springsUp={springsUp(p)} dragFrom={dragFrom} />
                       ))}
                     </Group>
 

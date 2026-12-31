@@ -13,6 +13,7 @@ import {
 import { scheduleOnUI } from 'react-native-worklets';
 
 import { homeId, newHomes, residentsOf, walkersOf, WALKERS_MAX, waysIn } from '../../logic/residents';
+import { standingIn } from '../../logic/standing';
 import {
   heartsAt,
   layerCounts,
@@ -65,13 +66,23 @@ export interface PeopledTown extends TownObjects {
   hearts: number;
   /** The homes beavers moved into last (`homeId`): they go out before anyone else. */
   newest: string[];
+  /** The objects that are simply there (`standingIn`). The others spring up. */
+  standing: ReadonlySet<string>;
+  /** Nothing is `placed` yet, but it's on its way. */
+  coming: boolean;
 }
 
-function peopled(placed: readonly Placed[], cityId: string | null, out: number, last: PeopledTown | null): PeopledTown {
+function peopled(
+  placed: readonly Placed[],
+  cityId: string | null,
+  out: number,
+  coming: boolean,
+  last: PeopledTown | null,
+): PeopledTown {
   const sameCity = last !== null && last.crowd.cityId === cityId;
   if (sameCity && sameTown(last.placed, placed)) {
     // Only the steps: the routes and the drawing order are there for everyone who can be out.
-    return { ...last, placed, crowd: last.crowd.out === out ? last.crowd : { ...last.crowd, out, added: [] } };
+    return { ...last, placed, coming, crowd: last.crowd.out === out ? last.crowd : { ...last.crowd, out, added: [] } };
   }
   const before = sameCity ? last.crowd.strolls : [];
   const fresh = sameCity ? newHomes({ city: [...last.placed] }, { city: [...placed] }).map(homeId) : [];
@@ -106,14 +117,16 @@ function peopled(placed: readonly Placed[], cityId: string | null, out: number, 
     // Added up: hearts from the change before may still be rising.
     hearts: sameCity ? Math.min(WALKERS_MAX, last.hearts + comers) : 0,
     newest,
+    standing: standingIn(placed, cityId, last && { cityId: last.crowd.cityId, coming: last.coming, standing: last.standing }),
+    coming,
   };
 }
 
 /** The town as it is drawn. The same objects until something in it really changes: every refresh brings a new list. */
-export function usePeopledTown(placed: readonly Placed[], cityId: string | null, out: number): PeopledTown {
-  const [town, setTown] = useState(() => peopled(placed, cityId, out, null));
-  if (town.placed === placed && town.crowd.cityId === cityId && town.crowd.out === out) return town;
-  const now = peopled(placed, cityId, out, town);
+export function usePeopledTown(placed: readonly Placed[], cityId: string | null, out: number, coming: boolean): PeopledTown {
+  const [town, setTown] = useState(() => peopled(placed, cityId, out, coming, null));
+  if (town.placed === placed && town.crowd.cityId === cityId && town.crowd.out === out && town.coming === coming) return town;
+  const now = peopled(placed, cityId, out, coming, town);
   setTown(now);
   return now;
 }
