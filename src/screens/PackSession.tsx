@@ -39,7 +39,7 @@ import { RevealBackdrop, RevealOverlay, type RevealFxValues } from '../component
 import { MAX_TILT_DEG } from '../components/effects/tilt';
 import { BoosterPack } from '../components/pack/BoosterPack';
 import { PackPityMeter } from '../components/pity/PackPityMeter';
-import { flapTopY, makePackGeometry } from '../components/pack/packGeometry';
+import { flapTopY, makePackGeometry, packDrop, packFall } from '../components/pack/packGeometry';
 import { Feather } from '../components/ui/icons';
 import { RARITY_COLOR, rarityTier } from '../data/rarity';
 import type { CardSet } from '../data/sets/types';
@@ -480,15 +480,16 @@ export const PackSession = memo(function PackSession({
   const safeTop = topInset + 12;
   const maxDrop = Math.max(0, height - bottomInset - HUD_SPACE - (packTop + geo.height));
   const drop = useDerivedValue(() => {
-    const flapTop = packTop + flapTopY(progress.value, geo.width, geo.tearY);
-    return Math.min(maxDrop, Math.max(0, safeTop - flapTop));
+    return packDrop(packTop + flapTopY(progress.value, geo.width, geo.tearY), safeTop, maxDrop);
   });
+  const openFlapTop = packTop + flapTopY(1, geo.width, geo.tearY);
+  const fallHeight = packFall(height, openFlapTop + packDrop(openFlapTop, safeTop, maxDrop));
 
   // ── transforms shared by the pack and the cards inside it ────────────────
   const packStyle = useAnimatedStyle(() => {
     const r = Math.min(1, Math.max(0, reveal.value));
     const hold = 1 - r;
-    const fall = (1 - enter.value) * -height * 0.8 + r * height * 0.95;
+    const fall = (1 - enter.value) * -height * 0.8 + r * fallHeight;
     return {
       opacity: drawn.value,
       transform: [
@@ -524,7 +525,7 @@ export const PackSession = memo(function PackSession({
     const r = Math.min(1, Math.max(0, reveal.value));
     return {
       opacity: progress.value > 0.01 ? 1 : 0,
-      transform: [{ translateY: r * height * 0.95 }, { rotateZ: `${r * 7}deg` }],
+      transform: [{ translateY: r * fallHeight }, { rotateZ: `${r * 7}deg` }],
     };
   });
 

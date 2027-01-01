@@ -179,3 +179,21 @@ export function flapTopY(p: number, width: number, tearY: number): number {
   const topRight = -tearY * c;
   return Math.min(0, tearY + Math.min(topLeft, bottomLeft, topRight));
 }
+
+/** How far the pack slides down so its flap, whose top is at `flapTop`, stays below `safeTop`. */
+export function packDrop(flapTop: number, safeTop: number, maxDrop: number): number {
+  'worklet';
+  return Math.min(maxDrop, Math.max(0, safeTop - flapTop));
+}
+
+/** How far past the bottom edge the whole wrapper ends up once the cards are out. */
+const FALL_MARGIN = 12;
+
+/**
+ * How far the empty wrapper falls to leave the screen, from where the top of its open flap is at
+ * `flapTop`. The wrapper's size follows the screen's width, so on a short phone most of the
+ * screen's height isn't enough: the flap would stay in the corner.
+ */
+export function packFall(height: number, flapTop: number): number {
+  return Math.max(height * 0.95, height - flapTop + FALL_MARGIN);
+}
