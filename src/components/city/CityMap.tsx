@@ -145,6 +145,8 @@ interface Props {
   /** The city's lawn (it may have grown into negative lots). */
   bounds: Bounds;
   selected: { x: number; y: number } | null;
+  /** Several path tiles marked to be put away, outlined instead of `selected`. */
+  marked?: readonly { x: number; y: number }[] | null;
   /** 'top' shows the lawn from above, for editing (tokens + drag to move/swap). */
   view: 'iso' | 'top';
   /**
@@ -646,6 +648,7 @@ const MeasuredMap = memo(
       placed,
       bounds,
       selected,
+      marked = null,
       view,
       onTileTap,
       onMove,
@@ -1281,12 +1284,13 @@ const MeasuredMap = memo(
     // Paths are flat, so they ride the ground morph; everything else fades to tokens.
     const { paths, objects } = town;
     const springsUp = (p: Placed) => !town.standing.has(objectKey(p));
-    // The selection covers every lot of the object anchored there (or just the lot).
+    // The selection covers every lot of the object anchored there (or just the lot), or every marked tile.
     const selCells = useMemo((): Cell[] => {
+      if (marked) return marked.map(({ x, y }) => [x, y] as Cell);
       if (!selected) return [];
       const at = placed.find((p) => p.x === selected.x && p.y === selected.y);
       return (at ? cellsOf(at.itemId) : [[0, 0] as Cell]).map(([dx, dy]) => [selected.x + dx, selected.y + dy] as Cell);
-    }, [selected, placed]);
+    }, [selected, marked, placed]);
     const selPath = selCells.length > 0 ? selCells.map(([x, y]) => diamond(x, y)).join('') : null;
     const selOutline = selCells.length > 0 ? outline(selCells) : null;
 
@@ -1463,7 +1467,7 @@ const MeasuredMap = memo(
                       {selPath && selOutline && (
                         <>
                           <Path path={selPath} color="#FFFFFF" opacity={pulse} />
-                          <Path path={selOutline} style="stroke" strokeWidth={0.35} strokeCap="round" color="#FF8A3C" />
+                          <Path path={selOutline} style="stroke" strokeWidth={0.35} strokeCap="round" color={colors.accent.DEFAULT} />
                         </>
                       )}
                     </Group>
@@ -1478,6 +1482,14 @@ const MeasuredMap = memo(
                         <Token key={objectKey(p)} itemId={p.itemId} x={p.x} y={p.y} geo={geo} springsUp={springsUp(p)} dragged={dragged} />
                       ))}
                     </Group>
+
+                    {/* Above the buildings, or one in front would hide a tile that is about to go. */}
+                    {marked && selOutline && (
+                      <Group transform={drawn.ground}>
+                        <Path path={selOutline} style="stroke" strokeWidth={1} strokeCap="round" color="#FFFFFF" />
+                        <Path path={selOutline} style="stroke" strokeWidth={0.45} strokeCap="round" color={colors.accent.DEFAULT} />
+                      </Group>
+                    )}
 
                     {/* Above the buildings, so one in front (or the neighbour it hits) can't hide it. */}
                     {placingPaths.length > 0 && (

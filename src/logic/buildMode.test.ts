@@ -17,6 +17,13 @@ const picked = (itemId: ItemId, start?: [number, number], end?: [number, number]
 });
 const selected = (x: number, y: number, itemId: ItemId = 'bakery'): Mode => ({ kind: 'selected', itemId, x, y });
 const moving = (x: number, y: number, itemId: ItemId = 'bakery'): Mode => ({ kind: 'moving', itemId, x, y });
+const marking = (x: number, y: number, end?: [number, number], itemId: ItemId = 'cobblestone-street'): Mode => ({
+  kind: 'marking',
+  itemId,
+  x,
+  y,
+  ...(end && { end: lot(...end) }),
+});
 const expanding = (side: CitySide | null = null, lawn = START_BOUNDS): Mode => ({ kind: 'expanding', side, lawn });
 const iso = (mode: Mode): BuildState => ({ mode, view: 'iso' });
 const top = (mode: Mode): BuildState => ({ mode, view: 'top' });
@@ -233,6 +240,103 @@ describe('moving a building', () => {
 
 });
 
+describe('putting away a line of tiles', () => {
+  const SIDEWALK = 'brick-sidewalk';
+  const PLANKS = 'boardwalk-planks';
+  // Row 1 holds tiles of three types, a lamp post on 3, a bakery on 5 and 6, and nothing on 7.
+  const row = [at(STREET, 1, 1), at(SIDEWALK, 2, 1), at('lamp-post', 3, 1), at(PLANKS, 4, 1), at('bakery', 5, 1), at(STREET, 8, 1)];
+  const cards = { [STREET]: 4, [SIDEWALK]: 1, [PLANKS]: 1, 'lamp-post': 1, bakery: 1 };
+  const s: GameData = { ...town(cards, [...row, at(STREET, 1, 4)]), activeCityId: 'one' };
+  const putAway: BuildEvent = { type: 'putAway' };
+  const say = (n: number) => `say Tap the line to put away ${n === 1 ? '1 tile' : `${n} tiles`}`;
+
+  it('starts on a path tile only', () => {
+    expectNext(selected(1, 1, STREET), s, { type: 'markLine' }, marking(1, 1), 'say Tap where the line ends');
+    expectNext(selected(3, 1, 'lamp-post'), s, { type: 'markLine' }, selected(3, 1, 'lamp-post'));
+    expectNext(selected(5, 1), s, { type: 'markLine' }, selected(5, 1));
+  });
+
+  it('marks the tiles up to the next lot tapped, and moves that end', () => {
+    expectNext(marking(1, 1), s, tap(4, 1), marking(1, 1, [4, 1]), 'vibrate tick', say(3));
+    expectNext(marking(1, 1, [4, 1]), s, tap(8, 1), marking(1, 1, [8, 1]), 'vibrate tick', say(4));
+    expectNext(marking(1, 1, [4, 1]), s, tap(1, 4), marking(1, 1, [1, 4]), 'vibrate tick', say(2));
+    expectNext(marking(1, 1), s, tap(1, 2), marking(1, 1, [1, 2]), 'vibrate tick', say(1));
+  });
+
+  it('may end on a building, and doesn’t select it', () => {
+    expectNext(marking(1, 1), s, tap(5, 1), marking(1, 1, [5, 1]), 'vibrate tick', say(3));
+  });
+
+  it('follows the longer side of a diagonal', () => {
+    expectNext(marking(1, 1), s, tap(4, 3), marking(1, 1, [4, 3]), 'vibrate tick', say(3));
+    expect(shown(iso(marking(1, 1, [4, 3])), s).marked).toEqual([lot(1, 1), lot(2, 1), lot(4, 1)]);
+  });
+
+  it.each([
+    ['its button', putAway],
+    ['a tap on one of its tiles', tap(2, 1)],
+    ['a tap on a building on it', tap(5, 1)],
+    ['a tap on an empty lot on it', tap(7, 1)],
+  ])('happens on %s, and leaves the rest standing', (_, event) => {
+    expectNext(marking(1, 1, [8, 1]), s, event, IDLE, 'put away 1,1 2,1 4,1 8,1', 'vibrate medium', 'toast 4 tiles put away');
+  });
+
+  it('takes what stands there now', () => {
+    const fewer = { ...s, city: s.city.filter((p) => p.x !== 2) };
+    expect(shown(iso(marking(1, 1, [4, 1])), fewer).marked).toEqual([lot(1, 1), lot(4, 1)]);
+    expectNext(marking(1, 1, [4, 1]), fewer, putAway, IDLE, 'put away 1,1 4,1', 'vibrate medium', 'toast 2 tiles put away');
+    expectNext(marking(1, 1, [1, 2]), s, putAway, IDLE, 'put away 1,1', 'vibrate medium', 'toast 1 tile put away');
+  });
+
+  it('goes back to the tile on a tap on its start, or Cancel', () => {
+    for (const mode of [marking(1, 1), marking(1, 1, [4, 1])]) {
+      expectNext(mode, s, tap(1, 1), selected(1, 1, STREET));
+      expectNext(mode, s, { type: 'cancelLine' }, selected(1, 1, STREET));
+    }
+  });
+
+  it('ends with the tile it started on', () => {
+    const gone = { ...s, city: s.city.slice(1) };
+    for (const now of [gone, { ...gone, city: [...gone.city, at(SIDEWALK, 1, 1)] }]) {
+      expectNext(marking(1, 1, [4, 1]), now, { type: 'townChanged' }, IDLE);
+      expectNext(marking(1, 1, [4, 1]), now, putAway, IDLE);
+      expect(shown(iso(marking(1, 1, [4, 1])), now)).toEqual(shown(START, now));
+    }
+  });
+
+  it('ends when its start is dragged or swapped away, and not for anything else', () => {
+    const drag = (from: [number, number], to: [number, number]): BuildEvent => ({ type: 'drag', from: lot(...from), to: lot(...to) });
+    const moved = ['vibrate medium', 'closeUndo'];
+    expectNext(marking(1, 1, [4, 1]), s, drag([1, 1], [9, 9]), selected(9, 9, STREET), 'move 1,1 to 9,9', ...moved);
+    expectNext(marking(1, 1, [4, 1]), s, drag([3, 1], [1, 1]), selected(3, 1, STREET), 'move 3,1 to 1,1', ...moved);
+    expectNext(marking(1, 1, [4, 1]), s, drag([3, 1], [9, 9]), marking(1, 1, [4, 1]), 'move 3,1 to 9,9', ...moved);
+  });
+
+  describe('and Undo', () => {
+    const taken = { cityId: 'one', tiles: [at(STREET, 1, 1), at(SIDEWALK, 2, 1), at(PLANKS, 4, 1), at(STREET, 8, 1)] };
+    const putBack: BuildEvent = { type: 'putBack', taken };
+    const rest = { ...s, city: s.city.filter((p) => p.y !== 1 || p.itemId === 'lamp-post' || p.itemId === 'bakery') };
+
+    it('gets every tile with its type', () => {
+      const { todo } = next(iso(marking(1, 1, [8, 1])), s, putAway);
+      expect(todo.at(-1)).toEqual({ do: 'toast', toast: { about: 'putAway', taken } });
+    });
+
+    it('puts each back with its type, and leaves the mode alone', () => {
+      const todo = [`place ${STREET} 1,1 8,1`, `place ${SIDEWALK} 2,1`, `place ${PLANKS} 4,1`, 'vibrate light'];
+      for (const mode of [IDLE, picked(STREET, [9, 9]), selected(5, 1), marking(1, 4)]) expectNext(mode, rest, putBack, mode, ...todo);
+    });
+
+    it('skips lots taken since, and tiles without a free copy', () => {
+      const changed = { ...rest, city: [...rest.city, at('park-bench', 1, 1)], placedElsewhere: { [SIDEWALK]: 1 } };
+      expectNext(IDLE, changed, putBack, IDLE, `place ${STREET} 8,1`, `place ${PLANKS} 4,1`, 'vibrate light');
+      expectNext(IDLE, s, putBack, IDLE);
+    });
+
+    it('does nothing in another city', () => expectNext(IDLE, { ...rest, activeCityId: 'two' }, putBack, IDLE));
+  });
+});
+
 describe('when the selected or moving building is gone', () => {
   const gone = town({ bakery: 1, bookshop: 1 }, [at('bookshop', 9, 9)]);
   const replaced = town({ bakery: 1, bookshop: 1 }, [at('bookshop', 2, 3)]);
@@ -358,7 +462,7 @@ describe('Undo', () => {
 });
 
 describe('what happens in every mode', () => {
-  const s = town({ bakery: 2, bookshop: 1, [STREET]: 4 }, [at('bakery', 2, 3)]);
+  const s = town({ bakery: 2, bookshop: 1, [STREET]: 4 }, [at('bakery', 2, 3), at(STREET, 1, 9)]);
   const modes: [string, Mode, Mode][] = [
     // Without its ghost.
     ['nothing', IDLE, IDLE],
@@ -367,10 +471,11 @@ describe('what happens in every mode', () => {
     ['a path line', picked(STREET, [1, 1], [4, 1]), picked(STREET)],
     ['a selection', selected(2, 3), selected(2, 3)],
     ['Move', moving(2, 3), moving(2, 3)],
+    ['a marked line', marking(1, 9, [4, 9]), selected(1, 9, STREET)],
   ];
 
   it.each(modes)('%s', (_, mode, bare) => {
-    expectNext(mode, s, { type: 'removeGhost' }, bare);
+    expectNext(mode, s, { type: 'removeGhost' }, mode.kind === 'picked' ? bare : mode);
     expectNext(mode, s, { type: 'leave' }, bare);
     expectNext(mode, s, { type: 'return' }, mode);
     expectNext(mode, s, { type: 'putDown' }, IDLE);
@@ -385,10 +490,14 @@ describe('what happens in every mode', () => {
     const ignored: BuildEvent['type'][] = [];
     if (mode.kind !== 'picked') ignored.push('drop');
     if (mode.kind !== 'picked' || !mode.at) ignored.push('confirm');
-    if (mode.kind !== 'selected') ignored.push('move', 'putAway');
+    if (mode.kind !== 'selected') ignored.push('move', 'markLine');
+    if (mode.kind !== 'selected' && mode.kind !== 'marking') ignored.push('putAway');
     if (mode.kind !== 'moving') ignored.push('cancelMove');
+    if (mode.kind !== 'marking') ignored.push('cancelLine');
     for (const type of ignored) expectNext(mode, s, { type, lot: lot(8, 8) } as BuildEvent, mode);
   });
+
+  it('a line without an end can’t be put away', () => expectNext(marking(1, 9), s, { type: 'putAway' }, marking(1, 9)));
 
   it('a second tap on a card puts it down, with its ghost', () => {
     expectNext(picked('bakery'), s, { type: 'card', itemId: 'bakery' }, IDLE);
@@ -458,7 +567,7 @@ describe('buying land', () => {
 });
 
 describe('switching the view', () => {
-  const s = town({ bakery: 2, [STREET]: 4 }, [at('bakery', 2, 3)]);
+  const s = town({ bakery: 2, [STREET]: 4 }, [at('bakery', 2, 3), at(STREET, 1, 9)]);
 
   it.each<[string, Mode, Mode]>([
     ['nothing', IDLE, IDLE],
@@ -467,6 +576,7 @@ describe('switching the view', () => {
     ['a path without its line', picked(STREET, [1, 1], [4, 1]), picked(STREET)],
     ['a selection', selected(2, 3), selected(2, 3)],
     ['Move', moving(2, 3), moving(2, 3)],
+    ['a tile without its line', marking(1, 9, [4, 9]), selected(1, 9, STREET)],
     ['nothing of buying land', expanding('east'), IDLE],
   ])('keeps %s', (_, mode, after) => {
     expectState(iso(mode), s, { type: 'switchView' }, top(after), 'vibrate medium');
@@ -483,7 +593,7 @@ it('gives the same state back when nothing changed, so the screen isn’t drawn 
 });
 
 describe('shown', () => {
-  const NOTHING = { ghost: null, hint: null, lot: null, card: null, expand: null, firstHint: false };
+  const NOTHING = { ghost: null, hint: null, lot: null, marked: null, card: null, expand: null, firstHint: false };
   const s = town({ bakery: 3, 'lamp-post': 1, [STREET]: 4 }, [at('bakery', 2, 3)]);
   const hintOf = (mode: Mode) => hintText(shown(iso(mode), s).hint!);
 
@@ -530,6 +640,20 @@ describe('shown', () => {
       ...chosen,
       hint: { about: 'moving' },
       card: { itemId: 'bakery', buttons: ['cancelMove'] },
+    });
+  });
+
+  it('a path tile and its line, with their buttons', () => {
+    const paved = town({ [STREET]: 4 }, [at(STREET, 1, 1), at(STREET, 3, 1)]);
+    const chosen = { ...NOTHING, lot: lot(1, 1) };
+    const card = (...buttons: string[]) => ({ itemId: STREET, buttons });
+    expect(shown(iso(selected(1, 1, STREET)), paved)).toEqual({ ...chosen, card: card('move', 'putAway', 'markLine') });
+    expect(shown(iso(marking(1, 1)), paved)).toEqual({ ...chosen, hint: { about: 'line', tiles: null }, card: card('cancelLine') });
+    expect(shown(iso(marking(1, 1, [3, 1])), paved)).toEqual({
+      ...chosen,
+      marked: [lot(1, 1), lot(3, 1)],
+      hint: { about: 'line', tiles: 2 },
+      card: card('putAwayLine', 'cancelLine'),
     });
   });
 

@@ -232,7 +232,7 @@ async function returnToTab() {
 const textOf = (node: TestInstance | string): string => (typeof node === 'string' ? node : node.children.map(textOf).join(''));
 const lots = (list: readonly { x: number; y: number }[]) => list.map(({ x, y }) => `${x},${y}`).join(' ');
 
-const CARD_BUTTONS = ['city-left', 'city-recycle', 'move-building', 'remove-building', 'cancel-move'];
+const CARD_BUTTONS = ['city-left', 'city-recycle', 'move-building', 'remove-building', 'mark-line', 'remove-line', 'cancel-move', 'cancel-line'];
 const NOTHING = {
   /** Item on the detail card. */
   card: null as string | null,
@@ -240,6 +240,8 @@ const NOTHING = {
   picked: [] as string[],
   /** The lot outlined on the map. */
   selected: null as string | null,
+  /** The path tiles outlined to be put away. */
+  marked: null as string | null,
   /** `at`, then the green and the red lots. */
   ghost: null as { at: string; green: string; red: string } | null,
   hint: null as string | null,
@@ -255,13 +257,14 @@ function shown(): typeof NOTHING {
   const card = all.map((node) => /^(.+), (common|uncommon|rare|epic|legendary)\. /.exec(node.props.accessibilityLabel)?.[1]).find(Boolean);
   // The bubbles have no id of their own; only they are this wide.
   const hints = all.filter((node) => (StyleSheet.flatten(node.props.style) as { maxWidth?: unknown })?.maxWidth === '78%');
-  const { selected, placing, view, ghosts, picked } = mockMap;
+  const { selected, marked, placing, view, ghosts, picked } = mockMap;
   return {
     card: card ?? null,
     picked: all
       .filter((node) => node.props.testID?.startsWith('inventory-') && node.props.accessibilityState.selected)
       .map((node) => node.props.testID.replace('inventory-', '')),
     selected: selected && lots([selected]),
+    marked: marked ? lots(marked) : null,
     ghost: !placing ? null : { at: lots([placing.at]), green: lots(placing.build), red: lots(placing.missing) },
     hint: hints.map(textOf).join(' + ') || null,
     buttons: CARD_BUTTONS.filter((id) => find(id)),
@@ -707,6 +710,76 @@ describe('selecting, moving and putting away', () => {
     expect(await press('remove-building')).toEqual(['vibrate tick', 'town changed', 'vibrate light', 'close city-built']);
     expectTown();
     expectShown({});
+  });
+
+  describe('a line of tiles', () => {
+    const ROAD = [at('cobblestone-street', 1, 1), at('brick-sidewalk', 2, 1), at('lamp-post', 3, 1), at('cobblestone-street', 4, 1)];
+    const TILE = { card: nameOf('cobblestone-street'), selected: '1,1' };
+    const LINE = { ...TILE, marked: '1,1 2,1 4,1', hint: 'Tap the line to put away 3 tiles', buttons: ['remove-line', 'cancel-line'] };
+    const openRoad = async (more: Parameters<typeof open>[2] = {}) => {
+      await open({ 'cobblestone-street': 4, 'brick-sidewalk': 4, 'lamp-post': 1 }, ROAD, more);
+      await tap(1, 1);
+    };
+    const markRoad = async () => {
+      await press('mark-line');
+      return tap(4, 1);
+    };
+
+    it('is marked from the selected tile, and put away with Undo', async () => {
+      await openRoad();
+      expectShown({ ...TILE, buttons: ['move-building', 'remove-building', 'mark-line'] });
+      expect(await press('mark-line')).toEqual(['vibrate tick', 'say Tap where the line ends']);
+      expectShown({ ...TILE, hint: 'Tap where the line ends', buttons: ['cancel-line'] });
+      expect(await tap(4, 1)).toEqual(['vibrate tick', 'say Tap the line to put away 3 tiles']);
+      expectShown(LINE);
+      expect(textOf(find('remove-line'))).toContain('Put away 3 tiles');
+      expectTown('cobblestone-street 1,1', 'brick-sidewalk 2,1', 'lamp-post 3,1', 'cobblestone-street 4,1');
+
+      const removed = ['town changed', 'town changed', 'town changed', 'vibrate medium', ...built('3 tiles put away')];
+      expect(await press('remove-line')).toEqual(['vibrate tick', ...removed]);
+      expectTown('lamp-post 3,1');
+      expectShown({});
+
+      expect(await undo()).toEqual(['town changed', 'town changed', 'vibrate light']);
+      expectTown('lamp-post 3,1', 'cobblestone-street 1,1', 'cobblestone-street 4,1', 'brick-sidewalk 2,1');
+      expectShown({});
+      expect(await undo()).toEqual([]);
+    });
+
+    it('is queued tile by tile while offline, and so is Undo', async () => {
+      await openRoad({ cloud: 'offline' });
+      await markRoad();
+      await tap(2, 1);
+      const queued = () => game().pendingCity.map((op) => `${op.op} ${'x' in op ? lots([op]) : ''}`);
+      expect(queued()).toEqual(['remove 1,1', 'remove 2,1', 'remove 4,1']);
+      await undo();
+      expect(queued().slice(3)).toEqual(['place 1,1', 'place 4,1', 'place 2,1']);
+    });
+
+    it('follows what another phone changes, and ends with its start', async () => {
+      await openRoad();
+      await markRoad();
+      await elsewhere(() => useGameStore.setState({ city: ROAD.filter((p) => p.x !== 2) }));
+      expectShown({ ...LINE, marked: '1,1 4,1', hint: 'Tap the line to put away 2 tiles' });
+      await elsewhere(() => useGameStore.setState({ city: ROAD.slice(1) }));
+      expectShown({});
+    });
+
+    it('is dropped on Cancel, a view switch and leaving the tab, and the tile stays selected', async () => {
+      const tile = { ...TILE, buttons: ['move-building', 'remove-building', 'mark-line'] };
+      await openRoad();
+      await markRoad();
+      await press('cancel-line');
+      expectShown(tile);
+      await markRoad();
+      await press('city-view-toggle');
+      expectShown({ ...tile, view: 'top' });
+      await markRoad();
+      expectShown({ ...LINE, view: 'top' });
+      await leaveTab();
+      await returnToTab();
+      expectShown({ ...tile, view: 'top' });
+    });
   });
 
   it('stops moving a building that is gone', async () => {

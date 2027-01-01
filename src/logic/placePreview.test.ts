@@ -10,11 +10,14 @@ import {
   landing,
   lineLots,
   lotOwners,
+  markTap,
   panToKeep,
   pathTap,
   placeTap,
   planBuilding,
   planLine,
+  tilesOnLine,
+  tilesToPutBack,
   undoLots,
 } from './placePreview';
 
@@ -251,6 +254,65 @@ describe('confirmLabel', () => {
     expect(confirmLabel('Bakery', 'building', { build: lots(2), missing: [] })).toBe('Build Bakery here');
     expect(confirmLabel('Brick Sidewalk', 'path', { build: lots(1), missing: [] })).toBe('Build Brick Sidewalk here');
     expect(confirmLabel('Brick Sidewalk', 'path', { build: lots(4), missing: lots(2) })).toBe('Build 4 Brick Sidewalk tiles');
+  });
+});
+
+describe('markTap', () => {
+  const start = { x: 1, y: 1 };
+  const end = { x: 4, y: 3 };
+
+  it('sets the end, and moves it on a tap beside the line', () => {
+    expect(markTap({ start }, { x: 4, y: 1 })).toBe('end');
+    expect(markTap({ start, end }, { x: 6, y: 1 })).toBe('end');
+    // The line runs along row 1, so the lot tapped for its end isn't on it.
+    expect(markTap({ start, end }, end)).toBe('end');
+  });
+
+  it('puts the line away on a tap on it, except on its start', () => {
+    expect(markTap({ start, end }, { x: 2, y: 1 })).toBe('putAway');
+    expect(markTap({ start, end }, { x: 4, y: 1 })).toBe('putAway');
+    expect(markTap({ start, end }, start)).toBe('cancel');
+    expect(markTap({ start }, start)).toBe('cancel');
+  });
+});
+
+describe('tilesOnLine', () => {
+  const s: Pick<GameData, 'city'> = {
+    city: [
+      { itemId: 'boardwalk-planks', x: 3, y: 0 },
+      { itemId: 'cobblestone-street', x: -1, y: 0 },
+      { itemId: 'lamp-post', x: 1, y: 0 },
+      { itemId: 'bakery', x: 4, y: 0 },
+      { itemId: 'cobblestone-street', x: -1, y: 2 },
+    ],
+  };
+  const start = { x: -1, y: 0 };
+
+  it('is every path tile from the start on, of any type, and nothing else', () => {
+    expect(tilesOnLine(s, { start, end: { x: 6, y: 1 } }).map((t) => `${t.itemId} ${t.x},${t.y}`)).toEqual([
+      'cobblestone-street -1,0',
+      'boardwalk-planks 3,0',
+    ]);
+    expect(xs(tilesOnLine(s, { start, end: { x: -1, y: 5 } }))).toEqual(['-1,0', '-1,2']);
+    expect(xs(tilesOnLine(s, { start }))).toEqual(['-1,0']);
+  });
+});
+
+describe('tilesToPutBack', () => {
+  const taken = {
+    cityId: null,
+    tiles: [
+      { itemId: 'cobblestone-street', x: 2, y: 0 },
+      { itemId: 'boardwalk-planks', x: 1, y: 0 },
+      { itemId: 'cobblestone-street', x: 3, y: 0 },
+      { itemId: 'cobblestone-street', x: 4, y: 0 },
+    ] as GameData['city'],
+  };
+
+  it('is what still fits, per type, in the same city', () => {
+    // The lamp post stands on (3, 0), and no planks are left.
+    expect(tilesToPutBack(city(1), taken)).toEqual([{ itemId: 'cobblestone-street', lots: [{ x: 2, y: 0 }, { x: 4, y: 0 }] }]);
+    expect(tilesToPutBack({ ...city(1), activeCityId: 'b' }, taken)).toEqual([]);
   });
 });
 

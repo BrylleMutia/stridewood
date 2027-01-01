@@ -21,7 +21,7 @@ _Avoid_: up, visible, shown
 ### Building in the City
 
 **Build mode**:
-What the player is doing on the City tab right now: nothing, holding a **picked card**, having a building selected, moving one, or buying land in **expand mode**.
+What the player is doing on the City tab right now: nothing, holding a **picked card**, having a building selected, moving one, marking a line of tiles to put away, or buying land in **expand mode**.
 _Avoid_: Selection, state
 
 **Expand mode**:
