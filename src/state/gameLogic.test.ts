@@ -56,6 +56,7 @@ import {
   goalEarningsText,
   goalOn,
   raisePastDays,
+  newFoils,
   notInTown,
   packNews,
   packProgress,
@@ -992,8 +993,43 @@ describe('loop feedback (badge, pack summary, goal, next pack)', () => {
       pity,
       { wood: 60, reward },
     );
-    expect(news.foil).toEqual({ before: 1, after: 2, wood: 60, reward });
-    expect(packNews(before, [card('bakery')], set, pity, noFoil).foil).toEqual({ before: 1, after: 1, wood: 0, reward: null });
+    expect(news.foil).toEqual({ before: 1, after: 2, wood: 60, reward, newFoils: new Map([[1, 2]]) });
+    expect(packNews(before, [card('bakery')], set, pity, noFoil).foil).toEqual({
+      before: 1,
+      after: 1,
+      wood: 0,
+      reward: null,
+      newFoils: new Map(),
+    });
+  });
+
+  describe('newFoils', () => {
+    const found = (before: GameData['collection'], cards: Parameters<typeof newFoils>[1]) => [...newFoils(before, cards, cozyDowntown)];
+    const owned = addCards(initialData(), [card('bakery', true), card('lamp-post')]).collection;
+
+    it('marks a foil the player had only as a plain card, or not at all', () => {
+      expect(found(owned, [card('lamp-post', true)])).toEqual([[0, 2]]);
+      expect(found(owned, [card('grand-theater', true)])).toEqual([[0, 2]]);
+    });
+    it('leaves out plain cards and foils the player already had', () => {
+      expect(found(owned, [card('grand-theater'), card('bakery', true)])).toEqual([]);
+    });
+    it('marks only the first of two foils of one item', () => {
+      expect(found(owned, [card('lamp-post'), card('lamp-post', true), card('lamp-post', true)])).toEqual([[1, 2]]);
+    });
+    it('counts up card by card, so no card tells how many follow', () => {
+      const pack = [card('lamp-post', true), card('bakery', true), card('bookshop', true), card('grand-theater', true)];
+      expect(found(owned, pack)).toEqual([[0, 2], [2, 3], [3, 4]]);
+    });
+    it('reaches the whole set with the last missing foil, and nothing after it', () => {
+      const all = cozyDowntown.items.map((item) => ({ item, foil: true }));
+      const almost = addCards(initialData(), all.slice(1)).collection;
+      expect(found(almost, [all[1], all[0]])).toEqual([[1, 13]]);
+      expect(found(addCards(initialData(), all).collection, all)).toEqual([]);
+    });
+    it('ignores a foil from outside the set', () => {
+      expect(found(owned, [card('neon-diner', true)])).toEqual([]);
+    });
   });
 
   it('celebrates the daily goal once per day', () => {

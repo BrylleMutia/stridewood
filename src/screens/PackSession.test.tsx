@@ -169,6 +169,46 @@ it('reads what the card shows', async () => {
   expect(labelOf(2)).toBe(`Bakery, uncommon, foil, plus 20 Wood. ${cards[2].item.flavor}`);
 });
 
+describe('a foil the player still missed', () => {
+  const pity = { before: NO_PITY, after: NO_PITY, guaranteed: null };
+  const tags = (id: RegExp) => root.container.queryAll((node) => id.test(node.props.testID ?? '')).map((n) => n.props.testID);
+  const open = (before: Parameters<typeof packNews>[0]) =>
+    act(async () => {
+      mockTaps = [];
+      const news = packNews(before, cards, cozyDowntown, pity, { wood: 20, reward: null });
+      root.render(
+        <PackSession key="news" set={cozyDowntown} cards={cards} news={news} width={400} height={800} onDone={() => {}} />,
+      );
+    });
+  const flickAll = async () => {
+    for (let i = 0; i < cards.length; i++) await flick(i);
+  };
+
+  it('is read out with the count only once its card is on top, and tagged in the summary', async () => {
+    await open({ bakery: { count: 2, foil: 0 }, 'lamp-post': { count: 1, foil: 1 } });
+    expect(readable(root.container, 'android').join(' ')).not.toMatch(/foil|of 13/i);
+    await takeOut();
+    await flick(0);
+    expect(readable(root.container, 'android').join(' ')).not.toMatch(/foil|of 13/i);
+    await flick(1);
+    expect(labelOf(2)).toBe(`Bakery, uncommon, new foil, 2 of 13, plus 20 Wood. ${cards[2].item.flavor}`);
+    expect(tags(/^new-foil-\d/)).toEqual([]);
+    await flick(2);
+    await flick(3);
+    await flick(4);
+    expect(tags(/^new-foil-\d/)).toEqual(['new-foil-2']);
+    expect(readable(root.container, 'android').join('')).toContain('2/13 foils (+1)');
+  });
+
+  it('gets no tag when the player already had it', async () => {
+    await open({ bakery: { count: 1, foil: 1 } });
+    await takeOut();
+    await flickAll();
+    expect(labelOf(2)).toBe(`Bakery, uncommon, foil, plus 20 Wood. ${cards[2].item.flavor}`);
+    expect(tags(/^new-foil/)).toEqual([]);
+  });
+});
+
 it('never re-renders the cards for it', async () => {
   await takeOut();
   for (let i = 0; i < cards.length; i++) await flick(i);

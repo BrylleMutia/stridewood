@@ -60,6 +60,11 @@ describe('revealA11yLabel', () => {
   it('says the foil and its Wood', () => {
     expect(revealA11yLabel({ ...bakery, foil: true, foilWood: 20 })).toBe('Bakery, uncommon, foil, plus 20 Wood');
   });
+  it('says that a foil is new, and how many the set has with it', () => {
+    expect(revealA11yLabel({ ...bakery, foil: true, foilWood: 20 }, 5, 13)).toBe(
+      'Bakery, uncommon, new foil, 5 of 13, plus 20 Wood',
+    );
+  });
   it('keeps a plain card short', () => {
     expect(revealA11yLabel({ ...bakery, foil: false, foilWood: 0 })).toBe('Bakery, uncommon');
   });
@@ -67,19 +72,22 @@ describe('revealA11yLabel', () => {
 
 describe('foilSummary', () => {
   it('sums up the bonus and the foil set', () => {
-    expect(foilSummary(pack(10, 0, 20), { wood: 30, after: 5 }, 13)).toEqual({
-      count: '5/13 foils',
+    expect(foilSummary(pack(10, 0, 20), { wood: 30, before: 3, after: 5 }, 13)).toEqual({
+      count: '5/13 foils (+2)',
       bonus: 'Foil bonus: +30 Wood',
     });
-    expect(foilSummary(pack(250), { wood: 1250, after: 13 }, 13)).toEqual({
-      count: '13/13 foils',
+    expect(foilSummary(pack(250), { wood: 1250, before: 12, after: 13 }, 13)).toEqual({
+      count: '13/13 foils (+1)',
       bonus: 'Foil bonus: +1,250 Wood',
     });
   });
+  it('claims no progress for foils the player already had', () => {
+    expect(foilSummary(pack(10), { wood: 10, before: 4, after: 4 }, 13)?.count).toBe('4/13 foils');
+  });
   it('says nothing for a pack without foils', () => {
-    expect(foilSummary(pack(0, 0, 0), { wood: 0, after: 4 }, 13)).toBeNull();
+    expect(foilSummary(pack(0, 0, 0), { wood: 0, before: 4, after: 4 }, 13)).toBeNull();
   });
   it('claims no bonus when the server sent none', () => {
-    expect(foilSummary([{ foil: true }], { wood: 0, after: 4 }, 13)).toEqual({ count: '4/13 foils', bonus: null });
+    expect(foilSummary([{ foil: true }], { wood: 0, before: 4, after: 4 }, 13)).toEqual({ count: '4/13 foils', bonus: null });
   });
 });
