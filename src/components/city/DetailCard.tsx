@@ -1,7 +1,8 @@
 import React from 'react';
 import { View } from 'react-native';
 
-import { RARITY_COLOR, RARITY_LABEL } from '../../data/rarity';
+import { isFoilReward, itemColor } from '../../data/items';
+import { RARITY_LABEL } from '../../data/rarity';
 import type { ItemDef } from '../../data/sets/types';
 import { cardShadow, colors } from '../../theme/tokens';
 import { ItemPicture } from '../items/ItemPicture';
@@ -43,7 +44,7 @@ export interface CardAction {
 
 /**
  * The picked item, over the bottom of the city map: a Shop-style card whose picture side has the
- * rarity's colour, and above it how many are left and what can be done with it.
+ * item's colour (`itemColor`), and above it how many are left and what can be done with it.
  */
 export function DetailCard({
   item,
@@ -60,6 +61,7 @@ export function DetailCard({
   /** On a short map: the count and actions move left of the map's round buttons, which they'd cover. */
   clearOfControls?: boolean;
 }) {
+  const kind = isFoilReward(item.id) ? 'foil set reward' : RARITY_LABEL[item.rarity].toLowerCase();
   return (
     // The map shows beside the count and the actions, and has to take the touches there.
     <View pointerEvents="box-none">
@@ -117,15 +119,15 @@ export function DetailCard({
           <View
             className="rounded-l-card overflow-hidden items-center justify-center"
             // Not the `light` shade: a common's would almost vanish on the white card.
-            style={{ width: 88, minHeight: 78, backgroundColor: RARITY_COLOR[item.rarity].main + '66' }}
+            style={{ width: 88, minHeight: 78, backgroundColor: itemColor(item.id).main + '66' }}
           >
             <ItemPicture id={item.id} width={ART} height={ART} />
           </View>
-          {/* Only the colour shows the rarity, so the read-out says it. */}
+          {/* Only the colour shows the rarity, or that it's a foil reward, so the read-out says it. */}
           <View
             className="flex-1 justify-center pl-3 pr-4 py-2.5"
             accessible
-            accessibilityLabel={`${item.name}, ${RARITY_LABEL[item.rarity].toLowerCase()}. ${item.flavor}`}
+            accessibilityLabel={`${item.name}, ${kind}. ${item.flavor}`}
           >
             <AppText weight="strong" className="text-base" numberOfLines={2}>
               {item.name}

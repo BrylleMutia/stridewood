@@ -60,19 +60,29 @@ export const RARITY_LABEL: Record<Rarity, string> = {
   legendary: 'Legendary',
 };
 
-const shades = (c: { DEFAULT: string; dark: string; light: string }) => ({ main: c.DEFAULT, dark: c.dark, light: c.light });
+export interface Shades {
+  main: string;
+  dark: string;
+  light: string;
+}
+
+const shades = (c: { DEFAULT: string; dark: string; light: string }): Shades => ({ main: c.DEFAULT, dark: c.dark, light: c.light });
 
 /**
- * Each rarity's shades, from `tokens.json`. `main` is for art, fills and glitter; `dark` is the only one
+ * Each rarity's shades, from `tokens.json`. For an item's colour use `itemColor`: foil rewards
+ * have their own. `main` is for art, fills and glitter; `dark` is the only one
  * readable on white (dots, text), at 3:1 or more; `light` is for tints. See DESIGN.md → Colour.
  */
-export const RARITY_COLOR: Record<Rarity, { main: string; dark: string; light: string }> = {
+export const RARITY_COLOR: Record<Rarity, Shades> = {
   common: shades(colors.rarity.common),
   uncommon: shades(colors.rarity.uncommon),
   rare: shades(colors.rarity.rare),
   epic: shades(colors.rarity.epic),
   legendary: shades(colors.rarity.legendary),
 };
+
+/** A set's foil reward in the same shades: a legendary by rarity, but no pack holds it. */
+export const FOIL_REWARD_COLOR: Shades = shades(colors.foilReward);
 
 /**
  * How far the pack must be torn (0..1) before glitter of each rarity starts

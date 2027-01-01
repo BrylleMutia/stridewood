@@ -38,6 +38,10 @@ it('says the rarity, which only the colour shows', () => {
   expect(labels(card('ferris-wheel', 1))).toContainEqual(expect.stringMatching(/^Ferris Wheel, legendary\. /));
 });
 
+it('says that a building is a foil reward, which has a colour of its own', () => {
+  expect(labels(card('golden-carousel', 1))).toContainEqual(expect.stringMatching(/^Golden Carousel, foil set reward\. /));
+});
+
 it('says what the number counts', () => {
   expect(count(card('bakery', 2))).toBe('2 left to place');
   expect(count(card('cobblestone-street', 20))).toBe('20 tiles left to place');

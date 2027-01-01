@@ -1,8 +1,7 @@
 import { Canvas, Path, Skia, useCanvasRef, type SkPath, type SkPathBuilder } from '@shopify/react-native-skia';
 import React, { memo, useMemo } from 'react';
 
-import { cellsOf, getItem } from '../../data/items';
-import { RARITY_COLOR } from '../../data/rarity';
+import { cellsOf, getItem, itemColor } from '../../data/items';
 import type { Bounds, Placed } from '../../state/gameLogic';
 import { colors } from '../../theme/tokens';
 import { useRedrawOnReturn } from '../effects/useCanvasReady';
@@ -18,7 +17,7 @@ interface Props {
 
 /**
  * A city at a glance for the switcher: the lawn as a flat iso diamond, every
- * covered lot one colour (paths sandy, everything else by rarity). Lots are
+ * covered lot one colour (paths sandy, everything else by `itemColor`). Lots are
  * merged into one Skia path per colour, so a full city is ~6 draw calls with no
  * item art: cheap enough for a whole list of cities.
  */
@@ -46,7 +45,7 @@ export const MiniMap = memo(function MiniMap({ placed, bounds: b, width, height 
     for (const p of placed ?? []) {
       const item = getItem(p.itemId);
       if (!item) continue;
-      const color = item.kind === 'path' ? colors.butter.deep : RARITY_COLOR[item.rarity].main;
+      const color = item.kind === 'path' ? colors.butter.deep : itemColor(item.id).main;
       let b = byColor.get(color);
       if (!b) byColor.set(color, (b = Skia.PathBuilder.Make()));
       for (const [dx, dy] of cellsOf(p.itemId)) diamond(b, p.x + dx, p.y + dy);

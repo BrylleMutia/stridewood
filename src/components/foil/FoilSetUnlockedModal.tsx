@@ -16,7 +16,7 @@ import Animated, {
 } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
 
-import { RARITY_COLOR } from '../../data/rarity';
+import { itemColor } from '../../data/items';
 import type { CardSet } from '../../data/sets/types';
 import { haptic } from '../../lib/haptics';
 import { sound } from '../../lib/sound';
@@ -260,8 +260,9 @@ function UnlockArt({
     width: ART_W,
     height: ART_H * fill.value,
   }));
+  const won = itemColor(set.reward.id).light;
   const boxStyle = useAnimatedStyle(() => ({
-    backgroundColor: interpolateColor(fill.value, [0, 1], [colors.sky.soft, RARITY_COLOR.legendary.light]),
+    backgroundColor: interpolateColor(fill.value, [0, 1], [colors.sky.soft, won]),
   }));
   const artStyle = useAnimatedStyle(() => ({ transform: [{ scale: 0.94 + 0.06 * pop.value }] }));
   const [mysteryArt, colourArt] = useMemo(() => {

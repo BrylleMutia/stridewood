@@ -1,3 +1,4 @@
+import { FOIL_REWARD_COLOR, RARITY_COLOR, type Shades } from './rarity';
 import { PLAYABLE_SETS } from './sets';
 import type { CardSet, ItemDef, ItemId } from './sets/types';
 
@@ -24,6 +25,11 @@ export function getItem(id: ItemId): ItemDef | undefined {
 export function isFoilReward(id: ItemId): boolean {
   const set = SET_OF.get(id);
   return set !== undefined && set.reward.id === id;
+}
+
+/** The colours an item is shown in: its rarity's, or the foil rewards' own orange. */
+export function itemColor(id: ItemId): Shades {
+  return isFoilReward(id) ? FOIL_REWARD_COLOR : RARITY_COLOR[ITEM_INDEX.get(id)?.rarity ?? 'common'];
 }
 
 export function isWalkable(id: ItemId): boolean {
