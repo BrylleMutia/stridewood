@@ -89,7 +89,6 @@ export const PackProgress = memo(function PackProgress({ news, foils, times, onD
           )}
         </ProgressRow>
       )}
-      <View style={styles.divider} />
       <PackPityMeter pity={news.pity} delayMs={times && times.pity} onDone={onDone} testID="pack-pity-meter" />
     </View>
   );
@@ -159,7 +158,7 @@ function ProgressRow({ icon, iconColor, barColor, before, after, total, delayMs,
 }
 
 const styles = StyleSheet.create({
-  card: { alignSelf: 'stretch', backgroundColor: colors.card, borderRadius: 20, padding: 14, gap: 12 },
+  card: { alignSelf: 'stretch', backgroundColor: colors.card, borderRadius: 20, padding: 12, gap: 8 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   track: { flex: 1, height: 8, borderRadius: 4, backgroundColor: colors.line, overflow: 'hidden' },
   fill: { height: 8, borderRadius: 4 },
@@ -167,5 +166,4 @@ const styles = StyleSheet.create({
   side: { alignItems: 'flex-end' },
   found: { backgroundColor: colors.accent.DEFAULT, borderRadius: 999, paddingHorizontal: 7 },
   wood: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-  divider: { height: 1, backgroundColor: colors.line },
 });

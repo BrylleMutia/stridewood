@@ -24,6 +24,8 @@ import { useGameStore } from '../state/useGameStore';
 const HEADER_HEIGHT = 64;
 const HEADER_SIDE = 24;
 const HEADER_TOP = 10;
+/** The close button; with large text the title is taller. */
+const HEADER_ROW = 44;
 
 export default function OpenPackScreen() {
   const insets = useSafeAreaInsets();
@@ -33,6 +35,7 @@ export default function OpenPackScreen() {
   const buyPack = useGameStore((s) => s.buyPack);
   const [size, setSize] = useState<{ width: number; height: number } | null>(null);
 
+  const [headerRow, setHeaderRow] = useState(HEADER_ROW);
   const onLayout = useCallback((e: LayoutChangeEvent) => {
     const { width, height } = e.nativeEvent.layout;
     setSize((prev) => (prev && prev.width === width && prev.height === height ? prev : { width, height }));
@@ -143,6 +146,7 @@ export default function OpenPackScreen() {
           height={size.height}
           bottomInset={insets.bottom}
           topInset={insets.top + HEADER_HEIGHT}
+          headerBottom={origin.y + headerRow}
           onDone={goToCity}
           news={pending.news}
           onPhase={onPhase}
@@ -157,6 +161,7 @@ export default function OpenPackScreen() {
       <View
         className="absolute flex-row items-center"
         style={{ left: HEADER_SIDE, right: HEADER_SIDE, top: origin.y }}
+        onLayout={(e) => setHeaderRow(e.nativeEvent.layout.height)}
         pointerEvents="box-none"
       >
         <IconButton icon="x" onPress={close} accessibilityLabel="Close" testID="close-pack" />

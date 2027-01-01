@@ -89,7 +89,7 @@ export const PackPityMeter = memo(function PackPityMeter({ pity, delayMs, onDone
   return (
     <View
       className="self-stretch items-center"
-      style={{ gap: 8 }}
+      style={{ gap: 4 }}
       accessible
       accessibilityLabel={`${story.line}. ${pityA11yLabel(pity.after)}`}
       testID={testID}
@@ -110,14 +110,14 @@ export const PackPityMeter = memo(function PackPityMeter({ pity, delayMs, onDone
         {story.tone !== 'soft' && (
           <MaterialCommunityIcons
             name="star-four-points"
-            size={story.tone === 'legendary' ? 14 : 12}
+            size={12}
             color={story.tone === 'legendary' ? GOLD.dark : RARITY_COLOR.epic.dark}
           />
         )}
         <AppText
           weight={story.tone === 'legendary' ? 'heavy' : 'semi'}
           tone={story.tone === 'legendary' ? 'ink' : 'soft'}
-          className={`text-center shrink ${story.tone === 'legendary' ? 'text-sm' : 'text-xs'}`}
+          className="text-center shrink text-xs"
         >
           {story.line}
         </AppText>

@@ -57,7 +57,7 @@ import { summaryGrid } from '../logic/packSummary';
 import { nextPackGuarantee } from '../logic/pity';
 import { FOIL_FX, REVEAL_FX, foilBeatAt, teaseFor, trembleAt } from '../logic/revealFx';
 import type { PackNews } from '../state/gameLogic';
-import { entrance, fadeIn, popIn } from '../theme/motion';
+import { entrance, fadeIn, SPRING } from '../theme/motion';
 import { cardShadow, colors, fonts } from '../theme/tokens';
 
 interface Props {
@@ -69,6 +69,8 @@ interface Props {
   bottomInset?: number;
   /** Space taken by the screen's header; the torn flap must stay below it. */
   topInset?: number;
+  /** Where the header's button or title visibly ends. */
+  headerBottom?: number;
   onDone: () => void;
   /** Omitted when the player can't afford another pack. */
   onOpenAnother?: () => void;
@@ -116,8 +118,6 @@ const CONFETTI = [colors.primary.DEFAULT, colors.accent.DEFAULT, colors.sky.DEFA
 const HUD_BOTTOM = 28;
 /** On a narrower card the NEW chip keeps its size: with large text it would hide the card's name. */
 const CHIP_GROWS_FROM = 80;
-/** Extra air above a lone "Go to my city", so the meter doesn't crowd it. */
-const LONE_BUTTON_SPACE = 30;
 /** How far a card's chips in the summary reach past its right edge. */
 const CHIP_OVERHANG = 14;
 
@@ -160,6 +160,7 @@ export const PackSession = memo(function PackSession({
   height,
   bottomInset = 0,
   topInset = 0,
+  headerBottom = topInset,
   onDone,
   onOpenAnother,
   anotherPrice,
@@ -171,9 +172,10 @@ export const PackSession = memo(function PackSession({
 }: Props) {
   const foils = useMemo(() => (news ? foilSummary(cards, news.foil, news.total) : null), [cards, news]);
   const { geo, packTop, stack } = useLayout(width, height);
-  /** The summary's text and buttons, and their real height: it depends on the pack and the font size. */
-  const summaryBox = useRef<ComponentRef<typeof View>>(null);
-  const [summaryH, setSummaryH] = useState<number | null>(null);
+  /** The summary's progress card and buttons, and their real heights: they depend on the pack and the font size. */
+  const progressBox = useRef<ComponentRef<typeof View>>(null);
+  const buttonsBox = useRef<ComponentRef<typeof View>>(null);
+  const [heights, setHeights] = useState<{ progress: number; buttons: number } | null>(null);
   const grid = useMemo(
     () =>
       summaryGrid({
@@ -182,10 +184,11 @@ export const PackSession = memo(function PackSession({
         cardW: stack.cardW,
         cardH: stack.cardW * CARD_ASPECT,
         count: cards.length,
-        headerBottom: topInset,
-        textTop: height - bottomInset - HUD_BOTTOM - (summaryH ?? 0),
+        headerBottom,
+        progressH: heights?.progress ?? 0,
+        buttonsTop: height - bottomInset - HUD_BOTTOM - (heights?.buttons ?? 0),
       }),
-    [width, height, stack, cards.length, topInset, bottomInset, summaryH],
+    [width, height, stack, cards.length, headerBottom, bottomInset, heights],
   );
   const [phase, setPhase] = useState<Phase>('sealed');
   const [topIndex, setTopIndex] = useState(0);
@@ -417,7 +420,10 @@ export const PackSession = memo(function PackSession({
   // the cards have their places before the first one shows.
   const done = phase === 'done';
   useLayoutEffect(() => {
-    if (done) summaryBox.current?.measure((_x, _y, _w, h) => setSummaryH(h));
+    if (!done) return;
+    let progress = 0;
+    progressBox.current?.measure((_x, _y, _w, h) => (progress = h));
+    buttonsBox.current?.measure((_x, _y, _w, h) => setHeights({ progress, buttons: h }));
   }, [done]);
   useLayoutEffect(() => gridSV.set(grid), [grid, gridSV]);
   useLayoutEffect(() => {
@@ -566,8 +572,6 @@ export const PackSession = memo(function PackSession({
   const current = cards[Math.min(topIndex, cards.length - 1)];
   const cardCount = `Card ${Math.min(topIndex + 1, cards.length)} of ${cards.length}`;
   /** The chips on a small card in the summary, as their card lands. */
-  const chipIn = (i: number) =>
-    reduceMotion ? fadeIn(DEAL_DELAY_MS) : popIn(DEAL_DELAY_MS + i * DEAL_STAGGER_MS + DEAL_CARD_MS * 0.7);
   const mw = stack.cardW * grid.scale;
   const mh = mw * CARD_ASPECT;
   // Where the top card of the revealed stack sits (CardStack centres cards on the screen).
@@ -649,22 +653,19 @@ export const PackSession = memo(function PackSession({
         flashColor={RARITY_COLOR[best].main}
       />
 
-      {/* The chips wait for the measured places, like the deal: a render earlier they'd be ahead of their cards. */}
-      {summaryH !== null &&
+      {heights !== null &&
         cards.map((_, i) => {
           const isNew = newSlots.includes(i);
           const isNewFoil = news?.foil.newFoils.has(i);
           if (!isNew && !isNewFoil) return null;
           const slot = grid.slots[i];
           return (
-            <Animated.View
+            <CardChips
               key={i}
-              pointerEvents="none"
-              entering={chipIn(i)}
-              style={[
-                styles.chips,
-                { right: width / 2 - slot.x - mw / 2 - CHIP_OVERHANG, top: height / 2 + slot.y - mh / 2 - 10 },
-              ]}
+              summary={summary}
+              landed={(i * DEAL_STAGGER_MS + DEAL_CARD_MS * 0.7) / dealMs}
+              right={width / 2 - slot.x - mw / 2 - CHIP_OVERHANG}
+              top={height / 2 + slot.y - mh / 2 - 10}
             >
               {isNew && (
                 <View style={styles.newChip} testID={`new-card-${i}`}>
@@ -679,7 +680,7 @@ export const PackSession = memo(function PackSession({
                 </View>
               )}
               {isNewFoil && <NewFoilChip room={mw + CHIP_OVERHANG} testID={`new-foil-${i}`} />}
-            </Animated.View>
+            </CardChips>
           );
         })}
 
@@ -721,9 +722,9 @@ export const PackSession = memo(function PackSession({
         )}
         {phase === 'done' && (
           // Fades in as the last card lands, so the buttons don't compete with the deal.
-          <Animated.View ref={summaryBox} style={[styles.actions, actionsStyle]}>
+          <Animated.View style={[styles.actions, { gap: grid.space }, actionsStyle]}>
             {news && (
-              <View style={styles.progress} testID="pack-set-progress">
+              <View ref={progressBox} style={styles.progress} testID="pack-set-progress">
                 {news.completed && (
                   <AppText weight="heavy" tone="accent" className="text-base text-center">
                     {set.name} complete!
@@ -738,30 +739,57 @@ export const PackSession = memo(function PackSession({
                 )}
               </View>
             )}
-            {onOpenAnother && (
-              // Secondary on purpose: placing the pulls is the main next step, spending again is optional.
-              <PillButton
-                label="Open another"
-                variant="outline"
-                price={anotherPrice}
-                icon="refresh-cw"
-                onPress={onOpenAnother}
-                testID="open-another"
-              />
-            )}
-            <PillButton
-              label="Go to my city"
-              icon="check"
-              onPress={onDone}
-              style={onOpenAnother ? undefined : styles.loneButton}
-              testID="pack-done"
-            />
+            <View ref={buttonsBox} style={styles.buttons}>
+              {onOpenAnother && (
+                // Secondary on purpose: placing the pulls is the main next step, spending again is optional.
+                <PillButton
+                  label="Open another"
+                  variant="outline"
+                  price={anotherPrice}
+                  icon="refresh-cw"
+                  onPress={onOpenAnother}
+                  testID="open-another"
+                />
+              )}
+              <PillButton label="Go to my city" icon="check" onPress={onDone} testID="pack-done" />
+            </View>
           </Animated.View>
         )}
       </View>
     </View>
   );
 });
+
+interface CardChipsProps {
+  /** The deal's clock, 0 to 1. */
+  summary: SharedValue<number>;
+  /** When on that clock this card has landed. */
+  landed: number;
+  right: number;
+  top: number;
+  children: React.ReactNode;
+}
+
+/** One card's marks in the summary. They pop once the card is there, however late the deal starts. */
+function CardChips({ summary, landed, right, top, children }: CardChipsProps) {
+  const reduceMotion = useReducedMotion();
+  const shown = useSharedValue(0);
+  useAnimatedReaction(
+    () => summary.value >= landed,
+    (is, was) => {
+      if (is && !was) shown.value = reduceMotion ? 1 : withSpring(1, SPRING.pop);
+    },
+  );
+  const style = useAnimatedStyle(() => ({
+    opacity: Math.min(1, shown.value),
+    transform: [{ scale: 0.9 + 0.1 * shown.value }],
+  }));
+  return (
+    <Animated.View pointerEvents="none" style={[styles.chips, { right, top }, style]}>
+      {children}
+    </Animated.View>
+  );
+}
 
 /**
  * A finger-sized guide that glides along the tear line, left to right, when a
@@ -863,7 +891,6 @@ const styles = StyleSheet.create({
   progress: {
     alignItems: 'center',
     gap: 6,
-    marginBottom: 4,
   },
   progressBurst: {
     position: 'absolute',
@@ -894,11 +921,6 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     marginBottom: 4,
   },
-  actions: {
-    alignSelf: 'stretch',
-    gap: 10,
-  },
-  loneButton: {
-    marginTop: LONE_BUTTON_SPACE,
-  },
+  actions: { alignSelf: 'stretch' },
+  buttons: { gap: 10 },
 });
