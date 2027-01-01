@@ -158,7 +158,7 @@ Reuse the kit (`src/components/ui/`) before making anything new; new shared UI g
 | Animated numbers | `AnimatedCounter` | Odometer for balances and totals |
 | Destructive confirm | `DeleteButton` | Confirms in place |
 | A label on artwork | `GlowTag` | `new` orange, `completed` green, `foil-complete` `sky` with ink text and the four-point star (foil's mark everywhere), Legendary meter tags gold. One badge per set: `foil-complete` replaces `completed` |
-| A foil the player still missed | `NewFoilTag`, `NewFoilChip` (`components/card/`) | Pack opening only. Foil's look as above (`sky`, ink text, four-point star) with a white edge like the NEW chip. It stands still, because the card under it already moves |
+| A foil the player still missed | `NewFoilTag`, `NewFoilChip`, `FoilProgress` (`components/card/`) | Pack opening only. Foil's look as above (`sky`, ink text, four-point star) with a white edge like the NEW chip. The tags stand still, because the card under them already moves; only the summary's bar (`FoilProgress`) fills |
 | Feedback | `toast()` | `<Toaster />` is mounted once in the root layout |
 | The picked item, over the city map | `DetailCard` (`components/city/`) | Built like a Shop card, lying down: the picture side is filled with the item's `main` (`itemColor`) at 40%, to the card's edge. Above it on the right float the count (`mint`) and the actions (icon and word on `accent.soft`), both with a white edge, or the mint one is lost against the forest. Only the colour shows the rarity (or a foil reward), so the screen-reader label says it |
 | Tooltip / menu | `Popover` | Above its trigger (`side="below"` for one in a header), caret on the trigger's centre |
