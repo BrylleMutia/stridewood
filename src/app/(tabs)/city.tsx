@@ -6,7 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useShallow } from 'zustand/react/shallow';
 
 import { CityMap, type CityMapHandle, type MapPoint } from '../../components/city/CityMap';
-import { DetailCard, type CardAction } from '../../components/city/DetailCard';
+import { CONTROLS_WIDTH, DetailCard, type CardAction } from '../../components/city/DetailCard';
 import { ExpandConfirm } from '../../components/city/ExpandConfirm';
 import { FootprintShape } from '../../components/city/FootprintShape';
 import { PLACE_BUTTONS } from '../../components/city/PlaceButtons';
@@ -36,8 +36,9 @@ import {
   type Todo,
 } from '../../logic/buildMode';
 import { cardRowRestarts } from '../../logic/cardRow';
+import { ACTION_ROW, actionRows } from '../../logic/detailCard';
 import { expandCardHeight } from '../../logic/expandCard';
-import { buttonArea, type Built, type Lot } from '../../logic/placePreview';
+import { buttonArea, tiles, type Lot } from '../../logic/placePreview';
 import { residentsOf, residentsOut } from '../../logic/residents';
 import {
   activeCityOf,
@@ -65,6 +66,8 @@ const RECENTER_TOP = 12 + 3 * 48 + 2 + 10;
 const EXPAND_TOP = RECENTER_TOP + 48 + 10;
 /** The detail card with its count and actions, at the normal text size. */
 const DETAIL_HEIGHT = 130;
+/** `mx-3` of the map and `left-3 right-3` of the card on it. */
+const CARD_INSET = 4 * 10.5;
 /** `px-6` of the header, and the widest its explanation gets at the normal text size. */
 const HEADER_LEFT = 21;
 const RESIDENTS_WIDTH = 260;
@@ -73,21 +76,22 @@ const RESIDENTS_RULE =
 /** How long the Wood pill stays after buying land, so the balance is seen counting down. */
 const WOOD_AFTER_BUY_MS = 1600;
 
-/** One toast, replaced by the next building: Undo is for the last one built. */
-const BUILT_TOAST = 'city-built';
+/** One toast, replaced by the next building or line put away: Undo is for the last change. */
+const UNDO_TOAST = 'city-built';
 
-function showToast(what: BuildToast, undo: (built: Built) => void) {
+function showToast(what: BuildToast, act: (event: BuildEvent) => void) {
   const { title, description } = toastText(what);
   if (what.about === 'noRoom') {
     toast.warning(title, { id: 'city-fit', description });
     return;
   }
-  toast.success(title, { id: BUILT_TOAST, description, action: { label: 'Undo', onPress: () => undo(what.built) } });
+  const undo: BuildEvent = what.about === 'built' ? { type: 'undo', built: what.built } : { type: 'putBack', taken: what.taken };
+  toast.success(title, { id: UNDO_TOAST, description, action: { label: 'Undo', onPress: () => act(undo) } });
   AccessibilityInfo.announceForAccessibility(description ? `${title}. ${description}` : title);
 }
 
 /** Does one thing build mode asked for. */
-function carryOut(todo: Todo, map: CityMapHandle | null, undo: (built: Built) => void) {
+function carryOut(todo: Todo, map: CityMapHandle | null, act: (event: BuildEvent) => void) {
   const s = useGameStore.getState();
   switch (todo.do) {
     case 'welcome':
@@ -113,9 +117,9 @@ function carryOut(todo: Todo, map: CityMapHandle | null, undo: (built: Built) =>
     case 'say':
       return AccessibilityInfo.announceForAccessibility(hintText(todo.hint));
     case 'toast':
-      return showToast(todo.toast, undo);
+      return showToast(todo.toast, act);
     case 'closeUndo':
-      return dismissToast(BUILT_TOAST);
+      return dismissToast(UNDO_TOAST);
     case 'zoomToBuild':
       return map?.zoomToBuild(todo.at);
     case 'recenter':
@@ -151,12 +155,12 @@ export default function CityScreen() {
     const decision = next(buildNow.current, useGameStore.getState(), event);
     buildNow.current = decision.state;
     setBuild(decision.state);
-    for (const todo of decision.todo) carryOut(todo, map.current, (built) => act({ type: 'undo', built }));
+    for (const todo of decision.todo) carryOut(todo, map.current, act);
   }, []);
   // Read live: another phone may build there, tiles may arrive or the lawn may grow, and the
   // same render must show it. As a string, so the selector's result compares by value.
   const shownKey = useScreenStore((s) => JSON.stringify(shown(build, s)));
-  const { ghost, hint, lot: selectedLot, card, expand, firstHint } = useMemo(() => JSON.parse(shownKey) as Shown, [shownKey]);
+  const { ghost, hint, lot: selectedLot, marked, card, expand, firstHint } = useMemo(() => JSON.parse(shownKey) as Shown, [shownKey]);
   // Its own key: the map must not see a new ghost when only the card's count changes.
   const ghostKey = JSON.stringify(ghost);
   const placing = useMemo(() => JSON.parse(ghostKey) as Shown['ghost'], [ghostKey]);
@@ -305,10 +309,6 @@ export default function CityScreen() {
 
   const focusItem = card ? ITEMS[card.itemId] : undefined;
 
-  // From the map's height, not the card's: that one is only known a frame later, and the pills would jump.
-  const controlsBottom = (sides.length > 0 ? EXPAND_TOP : RECENTER_TOP) + 48;
-  const shortMap = mapHeight - 12 - DETAIL_HEIGHT * fontScale < controlsBottom;
-
   // Large text on a small phone can leave no room between the hint and the card. The card is only hidden,
   // not taken away: without its height there would seem to be room again.
   const area = buttonArea({ w: width, h: mapHeight }, hintBottom, cardHeight + 12);
@@ -318,8 +318,22 @@ export default function CityScreen() {
     recycle: { icon: 'refresh-cw', label: 'Recycle', onPress: () => router.push(`/recycle?item=${card?.itemId}`), testID: 'city-recycle' },
     move: { icon: 'move', label: 'Move', onPress: () => act({ type: 'move' }), testID: 'move-building' },
     putAway: { icon: 'corner-up-left', label: 'Put away', onPress: () => act({ type: 'putAway' }), testID: 'remove-building' },
+    markLine: { icon: 'more-horizontal', label: 'Put away line', onPress: () => act({ type: 'markLine' }), testID: 'mark-line' },
+    putAwayLine: {
+      icon: 'corner-up-left',
+      label: `Put away ${tiles(marked?.length ?? 0)}`,
+      onPress: () => act({ type: 'putAway' }),
+      testID: 'remove-line',
+    },
     cancelMove: { icon: 'x', label: 'Cancel move', onPress: () => act({ type: 'cancelMove' }), testID: 'cancel-move' },
+    cancelLine: { icon: 'x', label: 'Cancel', onPress: () => act({ type: 'cancelLine' }), testID: 'cancel-line' },
   };
+
+  // From the map's height, not the card's: that one is only known a frame later, and the pills would jump.
+  const controlsBottom = (sides.length > 0 ? EXPAND_TOP : RECENTER_TOP) + 48;
+  const actions = card ? card.buttons.map((b) => cardActions[b]) : [];
+  const moreRows = Math.max(0, actionRows(actions, width - CARD_INSET, fontScale).length - 1);
+  const shortMap = mapHeight - 12 - DETAIL_HEIGHT * fontScale - moreRows * ACTION_ROW < controlsBottom;
 
   return (
     <View className="flex-1 bg-canvas">
@@ -376,6 +390,7 @@ export default function CityScreen() {
           placed={state.city}
           bounds={bounds}
           selected={selectedLot}
+          marked={marked}
           view={view}
           onTileTap={onTileTap}
           onMove={onMove}
@@ -542,7 +557,7 @@ export default function CityScreen() {
                 item={focusItem}
                 left={card.left}
                 onPutDown={() => act({ type: 'putDown' })}
-                actions={card.buttons.map((b) => cardActions[b])}
+                actions={actionRows(actions, width - CARD_INSET - (shortMap ? CONTROLS_WIDTH : 0), fontScale)}
                 clearOfControls={shortMap}
               />
             </Animated.View>

@@ -29,7 +29,7 @@ const card = (id: Parameters<typeof getItem>[0], left?: number) =>
     item: getItem(id)!,
     left,
     onPutDown: () => {},
-    actions: [{ icon: 'refresh-cw', label: 'Recycle', onPress: () => {}, testID: 'city-recycle' }],
+    actions: [[{ icon: 'refresh-cw', label: 'Recycle', onPress: () => {}, testID: 'city-recycle' }]],
   }) as El;
 const labels = (el: El) => all(el).map((e) => e.props.accessibilityLabel).filter(Boolean);
 const count = (el: El) => all(el).find((e) => e.props.testID === 'city-left')?.props.accessibilityLabel;

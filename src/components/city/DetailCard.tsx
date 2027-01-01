@@ -24,7 +24,7 @@ const REACH = { borderColor: 'transparent', borderWidth: SLOP, margin: -SLOP } a
 const REACH_Y = { ...REACH, borderLeftWidth: 0, borderRightWidth: 0, marginHorizontal: 0 } as const;
 
 /** The map's round buttons, plus a gap. */
-const CONTROLS_WIDTH = 52;
+export const CONTROLS_WIDTH = 52;
 
 /** Between the count and actions, and the card. */
 const GAP = 7;
@@ -57,7 +57,8 @@ export function DetailCard({
   /** Copies (tiles for a path) still to place; none for an item that stands on the map. */
   left?: number;
   onPutDown: () => void;
-  actions: readonly CardAction[];
+  /** In rows (see `actionRows`). */
+  actions: readonly (readonly CardAction[])[];
   /** On a short map: the count and actions move left of the map's round buttons, which they'd cover. */
   clearOfControls?: boolean;
 }) {
@@ -89,22 +90,26 @@ export function DetailCard({
           </Tap>
         )}
         {actions.length > 0 && (
-          <View className="flex-row flex-wrap bg-accent-soft rounded-tile border-2 border-card px-1" style={cardShadow}>
-            {actions.map((a) => (
-              <Tap
-                key={a.testID}
-                onPress={a.onPress}
-                haptics="tick"
-                style={REACH_Y}
-                testID={a.testID}
-                className="flex-row items-center px-2.5"
-                surfaceStyle={{ minHeight: 36 }}
-              >
-                <Feather name={a.icon} size={14} color={colors.accent.dark} />
-                <AppText weight="strong" className="text-xs ml-1.5" numberOfLines={1}>
-                  {a.label}
-                </AppText>
-              </Tap>
+          <View className="bg-accent-soft rounded-tile border-2 border-card px-1" style={[cardShadow, { gap: 2 * SLOP }]}>
+            {actions.map((row) => (
+              <View key={row[0].testID} className="flex-row">
+                {row.map((a) => (
+                  <Tap
+                    key={a.testID}
+                    onPress={a.onPress}
+                    haptics="tick"
+                    style={REACH_Y}
+                    testID={a.testID}
+                    className="flex-row items-center px-2.5"
+                    surfaceStyle={{ minHeight: 36 }}
+                  >
+                    <Feather name={a.icon} size={14} color={colors.accent.dark} />
+                    <AppText weight="strong" className="text-xs ml-1.5" numberOfLines={1}>
+                      {a.label}
+                    </AppText>
+                  </Tap>
+                ))}
+              </View>
             ))}
           </View>
         )}
