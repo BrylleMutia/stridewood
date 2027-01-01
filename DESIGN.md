@@ -59,6 +59,13 @@ shades of Common and Legendary are only ~1.5:1 on white, so a dot or label there
 | Epic | `#B76BFF` | `#6B2BC4` (7.6:1) | `#E3C6FF` |
 | Legendary | `#FFC73A` | `#C97709` (3.4:1) | `#FFF0B3` |
 
+**Foil rewards** (`foilReward` in `tokens.json`) have a colour of their own, though their rarity is legendary:
+base `#FFA040`, `dark` `#C2500F` (4.7:1 on white), `light` `#FFD9B3`, used like a rarity's shades. An item's colour
+always comes from `itemColor(id)` in `src/data/items.ts`, which knows both. Behind a reward the `light` shade is
+solid, also in Profile's collection, where other items have theirs at half strength: thinner, it would look like
+`accent.soft`. 40% of the base on white (`DetailCard`) is exactly `light`, so change them together. A reward that
+isn't won yet is an `ink` silhouette on `sky.soft`, the foil colour; orange means it's yours.
+
 **Tints for grouping.** Three soft tints mark kinds of things side by side: `primary.soft` (distance, building),
 `accent.soft` (energy, Wood, streak), `sky.soft` (time). A tinted tile has no shadow (§5).
 
@@ -152,7 +159,7 @@ Reuse the kit (`src/components/ui/`) before making anything new; new shared UI g
 | Destructive confirm | `DeleteButton` | Confirms in place |
 | A label on artwork | `GlowTag` | `new` orange, `completed` green, `foil-complete` `sky` with ink text and the four-point star (foil's mark everywhere), Legendary meter tags gold. One badge per set: `foil-complete` replaces `completed` |
 | Feedback | `toast()` | `<Toaster />` is mounted once in the root layout |
-| The picked item, over the city map | `DetailCard` (`components/city/`) | Built like a Shop card, lying down: the picture side is filled with the rarity's `main` at 40%, to the card's edge. Above it on the right float the count (`mint`) and the actions (icon and word on `accent.soft`), both with a white edge, or the mint one is lost against the forest. Only the colour shows the rarity, so the screen-reader label says it |
+| The picked item, over the city map | `DetailCard` (`components/city/`) | Built like a Shop card, lying down: the picture side is filled with the item's `main` (`itemColor`) at 40%, to the card's edge. Above it on the right float the count (`mint`) and the actions (icon and word on `accent.soft`), both with a white edge, or the mint one is lost against the forest. Only the colour shows the rarity (or a foil reward), so the screen-reader label says it |
 | Tooltip / menu | `Popover` | Above its trigger (`side="below"` for one in a header), caret on the trigger's centre |
 
 **Chips and pills keep labels on one line** (`numberOfLines={1}`): Android can measure a label a hair narrower
