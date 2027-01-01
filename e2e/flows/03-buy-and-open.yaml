@@ -143,7 +143,7 @@ tags:
     timeout: 5000
 - waitForAnimationToEnd:
     timeout: 3000
-# The set's Legendary meter fills under the set progress (#123).
+# The set's Legendary meter fills at the bottom of the summary's card (#123, #440).
 - assertVisible:
     id: pack-pity-meter
 - takeScreenshot: 03-summary

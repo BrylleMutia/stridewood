@@ -19,12 +19,13 @@ const SWEEP_MS = 650;
 const LINE_MS = 220;
 const READ_MS = 600;
 const BAND_W = 34;
+const BAND_ROOM = 6;
 const GOLD = RARITY_COLOR.legendary;
 
 export interface PackPityMeterProps {
   pity: PackPity;
-  /** When to start, from mount: the summary's deal (and a "Set complete!" confetti) go first. */
-  delayMs: number;
+  /** When to start, from the moment this isn't null: the deal and what stands above the meter go first. */
+  delayMs: number | null;
   /** The meter's story is told: nothing else in the summary moves after it. Keep it stable. */
   onDone?: () => void;
   testID?: string;
@@ -45,6 +46,7 @@ export const PackPityMeter = memo(function PackPityMeter({ pity, delayMs, onDone
   const [w, setW] = useState(0);
 
   useEffect(() => {
+    if (delayMs === null) return;
     const timers: ReturnType<typeof setTimeout>[] = [];
     const at = (ms: number, fn: () => void) => timers.push(setTimeout(fn, ms));
     story.steps.forEach((n, i) => {
@@ -86,14 +88,14 @@ export const PackPityMeter = memo(function PackPityMeter({ pity, delayMs, onDone
 
   return (
     <View
-      className="self-center w-full items-center"
-      style={{ maxWidth: 280, gap: 6 }}
+      className="self-stretch items-center"
+      style={{ gap: 4 }}
       accessible
       accessibilityLabel={`${story.line}. ${pityA11yLabel(pity.after)}`}
       testID={testID}
     >
-      {/* On white, like the set page's card: empty pips are `line`, which vanishes on the pack screen's mint. */}
-      <View className="self-stretch bg-card rounded-full overflow-hidden px-3 py-2">
+      {/* Cuts the gold band off just outside the pips. */}
+      <View className="self-stretch overflow-hidden" style={{ margin: -BAND_ROOM, padding: BAND_ROOM }}>
         <View onLayout={(e) => setW(e.nativeEvent.layout.width)}>
           <PityMeter pity={meterPity} compact animateFill drain={drain} epicAt={summaryEpicPip(pity, story, shown)} />
           <Animated.View
@@ -108,14 +110,14 @@ export const PackPityMeter = memo(function PackPityMeter({ pity, delayMs, onDone
         {story.tone !== 'soft' && (
           <MaterialCommunityIcons
             name="star-four-points"
-            size={story.tone === 'legendary' ? 14 : 12}
+            size={12}
             color={story.tone === 'legendary' ? GOLD.dark : RARITY_COLOR.epic.dark}
           />
         )}
         <AppText
           weight={story.tone === 'legendary' ? 'heavy' : 'semi'}
           tone={story.tone === 'legendary' ? 'ink' : 'soft'}
-          className={story.tone === 'legendary' ? 'text-sm' : 'text-xs'}
+          className="text-center shrink text-xs"
         >
           {story.line}
         </AppText>
