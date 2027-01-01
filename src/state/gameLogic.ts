@@ -941,7 +941,29 @@ export interface PackNews {
   /** The set's Legendary meter before and after this pack (the summary's meter, #123). */
   pity: PackPity;
   /** Different foils of the set owned before and after this pack, and what its foils earned. */
-  foil: FoilPayout & { before: number; after: number };
+  foil: FoilPayout & { before: number; after: number; newFoils: NewFoils };
+}
+
+/** Cards that raised their set's foil count: place in the pack → the count with that card. */
+export type NewFoils = ReadonlyMap<number, number>;
+
+/**
+ * Which of `cards` are foils the player still missed. Owning the item as a plain card
+ * doesn't matter, and of two foils of one item only the first is new. The count is the one
+ * at that card, so showing it gives no later card away.
+ */
+export function newFoils(
+  collectionBefore: GameData['collection'],
+  cards: readonly { item: { id: ItemId }; foil: boolean }[],
+  set: Pick<CardSet, 'items'>,
+): NewFoils {
+  const missing = new Set(set.items.filter((i) => (collectionBefore[i.id]?.foil ?? 0) <= 0).map((i) => i.id));
+  const found = new Map<number, number>();
+  let count = set.items.length - missing.size;
+  cards.forEach((c, i) => {
+    if (c.foil && missing.delete(c.item.id)) found.set(i, ++count);
+  });
+  return found;
 }
 
 export function packNews(
@@ -959,9 +981,7 @@ export function packNews(
   const after = before + set.items.filter((i) => newIds.has(i.id)).length;
   const total = set.items.length;
   const foilsBefore = foilCount({ collection: collectionBefore }, set);
-  const newFoils = set.items.filter(
-    (i) => (collectionBefore[i.id]?.foil ?? 0) <= 0 && cards.some((c) => c.foil && c.item.id === i.id),
-  ).length;
+  const found = newFoils(collectionBefore, cards, set);
   return {
     newIds,
     before,
@@ -969,7 +989,7 @@ export function packNews(
     total,
     completed: total > 0 && before < total && after === total,
     pity,
-    foil: { ...payout, before: foilsBefore, after: foilsBefore + newFoils },
+    foil: { ...payout, before: foilsBefore, after: foilsBefore + found.size, newFoils: found },
   };
 }
 

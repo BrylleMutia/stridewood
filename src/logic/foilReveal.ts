@@ -37,22 +37,27 @@ export function bestToPlace(
   return cards.findLast((c) => getItem(c.item.id)?.kind !== 'path')?.item.id;
 }
 
-/** What a screen reader says for the card on top: "Bakery, uncommon, foil, plus 20 Wood". */
-export function revealA11yLabel(card: PackCard): string {
-  return [card.item.name, card.rarity, card.foil && 'foil', card.foilWood > 0 && `plus ${card.foilWood} Wood`]
+/**
+ * What a screen reader says for the card on top: "Bakery, uncommon, foil, plus 20 Wood", or
+ * "… new foil, 5 of 13, …" when it raised the set's foil count (`newFoil` = the count with it).
+ */
+export function revealA11yLabel(card: PackCard, newFoil?: number, total?: number): string {
+  const foil = newFoil ? `new foil, ${newFoil} of ${total}` : card.foil && 'foil';
+  return [card.item.name, card.rarity, foil, card.foilWood > 0 && `plus ${card.foilWood} Wood`]
     .filter(Boolean)
     .join(', ');
 }
 
-/** The summary's foil texts, "5/13 foils" and "Foil bonus: +30 Wood", or null for a pack without foils. */
+/** The summary's foil texts, "5/13 foils (+1)" and "Foil bonus: +30 Wood", or null for a pack without foils. */
 export function foilSummary(
   cards: readonly Pick<PackCard, 'foil'>[],
-  foil: { wood: number; after: number },
+  foil: { wood: number; before: number; after: number },
   total: number,
 ): { count: string; bonus: string | null } | null {
   if (!cards.some((c) => c.foil)) return null;
+  const found = foil.after - foil.before;
   return {
-    count: `${foil.after}/${total} foils`,
+    count: `${foil.after}/${total} foils${found > 0 ? ` (+${found})` : ''}`,
     // An older server says nothing about foil Wood: don't claim a bonus of 0.
     bonus: foil.wood > 0 ? `Foil bonus: +${foil.wood.toLocaleString('en-US')} Wood` : null,
   };

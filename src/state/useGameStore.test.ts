@@ -2629,7 +2629,7 @@ describe('foil Wood and foil sets', () => {
     const s = useGameStore.getState();
     expect(s.balance).toBe(310);
     expect(s.pendingPack?.cards.map((c) => c.foilWood)).toEqual([10, 0]);
-    expect(s.pendingPack?.news.foil).toEqual({ before: 0, after: 1, wood: 10, reward: null });
+    expect(s.pendingPack?.news.foil).toEqual({ before: 0, after: 1, wood: 10, reward: null, newFoils: new Map([[0, 1]]) });
     expect(s.collection['golden-carousel']).toBeUndefined();
   });
 
@@ -2655,7 +2655,7 @@ describe('foil Wood and foil sets', () => {
     await expect(useGameStore.getState().buyPack('cozy-downtown')).resolves.toEqual({ ok: true });
     const s = useGameStore.getState();
     expect(s.pendingPack?.cards.map((c) => c.foilWood)).toEqual([0, 0]);
-    expect(s.pendingPack?.news.foil).toEqual({ before: 0, after: 1, wood: 0, reward: null });
+    expect(s.pendingPack?.news.foil).toEqual({ before: 0, after: 1, wood: 0, reward: null, newFoils: new Map([[0, 1]]) });
   });
 });
 
