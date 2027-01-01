@@ -1141,9 +1141,10 @@ const MeasuredMap = memo(
 
     // Top view only: hold still on an object to pick it up, then drag. Moving
     // before the hold lets the camera pan win instead (competing gestures). Off while a
-    // building's ghost is up, which has its own, longer hold.
+    // building's ghost is up, which has its own, longer hold. A second finger puts the object back.
     const drag = usePanGesture({
       enabled: view === 'top' && ghostBody === null,
+      maxPointers: 1,
       activateAfterLongPress: 280,
       onActivate: (e) => {
         'worklet';
