@@ -30,6 +30,7 @@ import {
   type StackValues,
 } from '../components/card/CardStack';
 import { CHIP_CENTRE } from '../components/card/FoilWoodChip';
+import { NewFoilChip } from '../components/card/NewFoilTag';
 import type { Payout } from '../components/card/PackWood';
 import { DEAL_CARD_MS, DEAL_STAGGER_MS, dealDurationMs } from '../components/card/summaryDeal';
 import { ChipBurst } from '../components/effects/ChipBurst';
@@ -524,6 +525,11 @@ export const PackSession = memo(function PackSession({
   const hasFoil = cards.some((c) => c.foil);
   const current = cards[Math.min(topIndex, cards.length - 1)];
   const cardCount = `Card ${Math.min(topIndex + 1, cards.length)} of ${cards.length}`;
+  /** A chip on a small card in the summary, as its card lands. */
+  const chipIn = (i: number) =>
+    reduceMotion ? fadeIn(DEAL_DELAY_MS) : popIn(DEAL_DELAY_MS + i * DEAL_STAGGER_MS + DEAL_CARD_MS * 0.7);
+  const mw = stack.cardW * stack.miniScale;
+  const mh = mw * CARD_ASPECT;
   // Where the top card of the revealed stack sits (CardStack centres cards on the screen).
   const fxLayout = {
     width,
@@ -559,6 +565,8 @@ export const PackSession = memo(function PackSession({
             cards={cards}
             layout={stack}
             values={values}
+            newFoils={news?.foil.newFoils}
+            foilTotal={set.items.length}
             onPullOut={pullOut}
             onDismiss={handleDismiss}
             onLand={handleLand}
@@ -604,17 +612,11 @@ export const PackSession = memo(function PackSession({
       {phase === 'done' &&
         newSlots.map((i) => {
           const slot = stack.slots[i];
-          const mw = stack.cardW * stack.miniScale;
-          const mh = stack.cardW * CARD_ASPECT * stack.miniScale;
           return (
             <Animated.View
               key={i}
               pointerEvents="none"
-              entering={
-                reduceMotion
-                  ? fadeIn(DEAL_DELAY_MS)
-                  : popIn(DEAL_DELAY_MS + i * DEAL_STAGGER_MS + DEAL_CARD_MS * 0.7)
-              }
+              entering={chipIn(i)}
               style={[
                 styles.newChip,
                 { left: width / 2 + slot.x + mw / 2 - 34, top: height / 2 + slot.y - mh / 2 - 10 },
@@ -627,6 +629,28 @@ export const PackSession = memo(function PackSession({
             </Animated.View>
           );
         })}
+      {/* Inside the card: on its bottom edge it would touch the next row's NEW chips. */}
+      {phase === 'done' &&
+        [...(news?.foil.newFoils.keys() ?? [])].map((i) => (
+          <Animated.View
+            key={i}
+            pointerEvents="none"
+            importantForAccessibility="no-hide-descendants"
+            accessibilityElementsHidden
+            entering={chipIn(i)}
+            style={[
+              styles.newFoil,
+              {
+                left: width / 2 + stack.slots[i].x - mw / 2,
+                top: height / 2 + stack.slots[i].y - mh / 2,
+                width: mw,
+                height: mh,
+              },
+            ]}
+          >
+            <NewFoilChip testID={`new-foil-${i}`} />
+          </Animated.View>
+        ))}
 
       <View style={[styles.hud, { bottom: bottomInset + 28 }]} pointerEvents="box-none">
         {phase === 'sealed' && packShown && (
@@ -814,6 +838,12 @@ const styles = StyleSheet.create({
     paddingVertical: 3,
     borderWidth: 2,
     borderColor: colors.card,
+  },
+  newFoil: {
+    position: 'absolute',
+    alignItems: 'center',
+    justifyContent: 'flex-end',
+    paddingBottom: 6,
   },
   progress: {
     alignItems: 'center',

@@ -23,6 +23,7 @@ import { scheduleOnRN } from 'react-native-worklets';
 import { revealA11yLabel } from '../../logic/foilReveal';
 import type { PackCard } from '../../logic/openPack';
 import { REVEAL_FX } from '../../logic/revealFx';
+import type { NewFoils } from '../../state/gameLogic';
 import {
   MAX_TILT_DEG,
   TILT_RELEASE_SPRING,
@@ -32,6 +33,7 @@ import {
 } from '../effects/tilt';
 import { CARD_ASPECT, Card } from './Card';
 import { FoilWoodChip } from './FoilWoodChip';
+import { NewFoilTag } from './NewFoilTag';
 import {
   DEAL_LANDED,
   DEAL_LEAN,
@@ -99,11 +101,11 @@ export const ReadableCardsContext = createContext<ReadableCards>('none');
  * pack away (#308). No `accessibilityRole` or action on purpose: a double tap
  * then reaches the card as a normal touch, which its tap gesture takes as "next".
  */
-function CardLabel({ card, index }: { card: PackCard; index: number }) {
+function CardLabel({ card, index, newFoil, foilTotal }: Pick<StackCardProps, 'card' | 'index' | 'newFoil' | 'foilTotal'>) {
   const readable = useContext(ReadableCardsContext);
   if (readable !== 'all' && readable !== index) return null;
   const tiles = card.item.tilesPerCard ?? 1;
-  const facts = [revealA11yLabel(card), tiles > 1 && `${tiles} tiles`].filter(Boolean).join(', ');
+  const facts = [revealA11yLabel(card, newFoil, foilTotal), tiles > 1 && `${tiles} tiles`].filter(Boolean).join(', ');
   return (
     <View
       style={StyleSheet.absoluteFill}
@@ -126,6 +128,9 @@ interface StackCardProps {
   count: number;
   layout: StackLayout;
   values: StackValues;
+  /** This foil is new: how many of the set's `foilTotal` foils the player has with it. */
+  newFoil?: number;
+  foilTotal: number;
   onPullOut: () => void;
   onDismiss: (index: number) => void;
   onLand: (index: number) => void;
@@ -145,6 +150,8 @@ const StackCard = memo(function StackCard({
   count,
   layout: L,
   values: V,
+  newFoil,
+  foilTotal,
   onPullOut,
   onDismiss,
   onLand,
@@ -337,8 +344,11 @@ const StackCard = memo(function StackCard({
           {card.foilWood > 0 && (
             <FoilWoodChip wood={card.foilWood} index={index} foilBeat={V.foilBeat} summary={V.summary} />
           )}
+          {newFoil !== undefined && (
+            <NewFoilTag count={newFoil} total={foilTotal} index={index} foilBeat={V.foilBeat} summary={V.summary} />
+          )}
         </View>
-        <CardLabel card={card} index={index} />
+        <CardLabel card={card} index={index} newFoil={newFoil} foilTotal={foilTotal} />
       </Animated.View>
     </GestureDetector>
   );
@@ -348,6 +358,10 @@ interface Props {
   cards: PackCard[];
   layout: StackLayout;
   values: StackValues;
+  /** The cards that raised the set's foil count; none when the pack's news is missing. */
+  newFoils?: NewFoils;
+  /** How many foils the set has. */
+  foilTotal: number;
   onPullOut: () => void;
   onDismiss: (index: number) => void;
   /** A card has landed in the summary grid (for its haptic). */
@@ -363,6 +377,8 @@ export const CardStack = memo(function CardStack({
   cards,
   layout,
   values,
+  newFoils,
+  foilTotal,
   onPullOut,
   onDismiss,
   onLand,
@@ -379,6 +395,8 @@ export const CardStack = memo(function CardStack({
           count={cards.length}
           layout={layout}
           values={values}
+          newFoil={newFoils?.get(i)}
+          foilTotal={foilTotal}
           onPullOut={onPullOut}
           onDismiss={onDismiss}
           onLand={onLand}
