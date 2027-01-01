@@ -1,6 +1,6 @@
-import { cellsOf } from '../data/items';
+import { cellsOf, getItem } from '../data/items';
 import type { ItemId } from '../data/sets/types';
-import { activeCityOf, available, fits, tileAt, type Bounds, type CityScope, type GameData, type Placed } from '../state/gameLogic';
+import { activeCityOf, available, fits, placeItems, tileAt, type Bounds, type CityScope, type GameData, type Placed } from '../state/gameLogic';
 import { lotKey } from './cityGeometry';
 
 /**
@@ -55,6 +55,23 @@ export function pathTap(shown: PathLine | null, lot: Lot): 'start' | 'end' | 'bu
   if (!shown) return 'start';
   if (!shown.end) return sameLot(shown.start, lot) ? 'build-one' : 'end';
   return lineLots(shown.start, shown.end).some((l) => sameLot(l, lot)) ? 'build' : 'start';
+}
+
+/**
+ * What a tap on `lot` does while a line of tiles is marked to put away: give up (the start), set
+ * or move its end, or put the line away (any other lot on it). The start wins over the line.
+ */
+export function markTap({ start, end }: PathLine, lot: Lot): 'cancel' | 'end' | 'putAway' {
+  if (sameLot(start, lot)) return 'cancel';
+  return end && lineLots(start, end).some((l) => sameLot(l, lot)) ? 'putAway' : 'end';
+}
+
+/** The path tiles standing on a line, of any type. Everything else on it is left out. */
+export function tilesOnLine(s: Pick<GameData, 'city'>, { start, end }: PathLine): Placed[] {
+  return lineLots(start, end ?? start).flatMap(({ x, y }) => {
+    const tile = tileAt(s, x, y);
+    return tile && getItem(tile.itemId)?.kind === 'path' ? [tile] : [];
+  });
 }
 
 /** A ghost on the lawn: `build` lots are drawn green, `missing` ones red. */
@@ -194,7 +211,7 @@ export function confirmLabel(name: string, kind: 'path' | 'building', plan: Ghos
   return kind === 'path' && n > 1 ? `Build ${n} ${name} tiles` : `Build ${name} here`;
 }
 
-const tiles = (n: number) => (n === 1 ? '1 tile' : `${n} tiles`);
+export const tiles = (n: number) => (n === 1 ? '1 tile' : `${n} tiles`);
 
 /** What the hint bubble (and the screen reader) says while a ghost is up. */
 export function ghostHint(kind: 'path' | 'building', plan: GhostPlan, line: boolean): string {
@@ -218,6 +235,23 @@ export interface Built {
 export function undoLots(s: Pick<GameData, 'city' | 'cities' | 'activeCityId'>, built: Built): Lot[] {
   if (activeCityOf(s) !== built.cityId) return [];
   return built.lots.filter((l) => tileAt(s, l.x, l.y)?.itemId === built.itemId);
+}
+
+/** A line of tiles that was put away. They can be of different types. */
+export interface TakenUp {
+  cityId: string | null;
+  tiles: Placed[];
+}
+
+/**
+ * What Undo can still put back, per item: only in the same city, on lots that are still free and
+ * while there are copies left.
+ */
+export function tilesToPutBack(s: GameData, taken: TakenUp): { itemId: ItemId; lots: Lot[] }[] {
+  if (activeCityOf(s) !== taken.cityId) return [];
+  return [...new Set(taken.tiles.map((t) => t.itemId))]
+    .map((itemId) => ({ itemId, lots: placeItems(s, itemId, taken.tiles.filter((t) => t.itemId === itemId)).placed }))
+    .filter(({ lots }) => lots.length > 0);
 }
 
 /**
