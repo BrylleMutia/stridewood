@@ -73,7 +73,8 @@ tags:
 
 # A path line (when a path card is in hand): start at lot (3,7) ≈ 26%, 47%,
 # end at (5,7) ≈ 36%, 47%, then a tap on its middle builds it; Undo takes all
-# of it back, so the city is left as it was.
+# of it back. Then the same line once more, put away in one go, so the city is
+# left as it was.
 - runFlow:
     when:
       visible:
@@ -109,12 +110,47 @@ tags:
           retryTapIfNoChange: false
           waitToSettleTimeoutMs: 500
       - assertVisible: ${output.lotsBefore}
+      # Undo put the last tiles back in hand, but a card that ran out was put down.
+      - runFlow:
+          when:
+            notVisible: ".* tiles? left to place"
+          commands:
+            - tapOn:
+                id: "inventory-(cobblestone-street|brick-sidewalk|pocket-lawn|boardwalk-planks|quay-stones|sandy-strip|stepping-stones|raked-gravel|moss-lawn)"
+                enabled: true
+                index: 0
+      - tapOn:
+          point: 26%, 47%
+          retryTapIfNoChange: false
+      - tapOn:
+          point: 36%, 47%
+          retryTapIfNoChange: false
+      - tapOn:
+          point: 31%, 47%
+          retryTapIfNoChange: false
       # Put the card down again (its chip), if it is still in hand.
       - runFlow:
           when:
             visible: ".* tiles left to place"
           commands:
             - tapOn: ".* tiles left to place"
+      # The line goes: from its first tile to the same end.
+      - tapOn:
+          point: 26%, 47%
+          retryTapIfNoChange: false
+      - tapOn:
+          id: mark-line
+          retryTapIfNoChange: false
+      - assertVisible: "Tap where the line ends"
+      - tapOn:
+          point: 36%, 47%
+          retryTapIfNoChange: false
+      - assertVisible: "Tap the line to put away [23] tiles"
+      - takeScreenshot: 08-line-marked
+      - tapOn:
+          id: remove-line
+          retryTapIfNoChange: false
+      - assertVisible: ${output.lotsBefore}
 
 # Back to the 3D view.
 - tapOn:
