@@ -98,6 +98,7 @@ jest.mock('../components/effects/Glitter', () => ({ Glitter: () => null }));
 jest.mock('../components/effects/ChipBurst', () => ({ ChipBurst: () => null }));
 jest.mock('../components/effects/RevealFx', () => ({ RevealBackdrop: () => null, RevealOverlay: () => null }));
 jest.mock('../components/pity/PackPityMeter', () => ({ PackPityMeter: () => null }));
+jest.mock('../components/ui/AnimatedCounter', () => ({ AnimatedCounter: () => null }));
 jest.mock('../components/ui/GlowTag', () => ({ GlowTag: () => null }));
 jest.mock('../components/ui/WoodIcon', () => ({ WoodChip: () => null }));
 jest.mock('../components/ui/kit', () => ({ PillButton: () => null }));
@@ -203,7 +204,7 @@ describe('a foil the player still missed', () => {
     await flick(3);
     await flick(4);
     expect(tags(/^new-foil-\d/)).toEqual(['new-foil-2']);
-    expect(readable(root.container, 'android').join('')).toContain('2/13 foils (+1)');
+    expect(readable(root.container, 'android').join(' ')).toContain('2 of 13 foils, 1 new');
   });
 
   it('gets no tag when the player already had it', async () => {

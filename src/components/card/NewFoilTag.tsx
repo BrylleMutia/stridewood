@@ -1,26 +1,19 @@
-import React, { memo } from 'react';
+import React, { memo, useEffect, useState } from 'react';
 import { StyleSheet, View, useWindowDimensions } from 'react-native';
-import Animated, {
-  Easing,
-  useAnimatedReaction,
-  useAnimatedStyle,
-  useSharedValue,
-  withDelay,
-  withTiming,
-  type SharedValue,
-} from 'react-native-reanimated';
+import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming, type SharedValue } from 'react-native-reanimated';
 
+import { REDUCE_MOTION } from '../../theme/motion';
 import { cardShadow, colors } from '../../theme/tokens';
+import { AnimatedCounter } from '../ui/AnimatedCounter';
 import { AppText } from '../ui/AppText';
 import { Feather, MaterialCommunityIcons } from '../ui/icons';
 import { useFoilPop } from './useFoilPop';
 
 /** The tag must fit a small phone's card; its label reads out the same. */
 const MAX_SCALE = 1.2;
-const BAR_W = 46;
-/** The bar fills once the tag can be seen, and is done before the Wood flies (`PAYOUT_DELAY_MS`). */
-const FILL_DELAY_MS = 140;
-const FILL_MS = 280;
+const BAR_W = 84;
+/** How long `FoilProgress` takes to fill; the Legendary meter waits for it. */
+export const FOIL_FILL_MS = 600;
 
 interface Props {
   /** Different foils of the set, with this card. */
@@ -35,32 +28,20 @@ interface Props {
 }
 
 /**
- * On the bottom edge of a foil the player still missed: "New foil", the set's foil count
- * going up by one, and the gift all of them win. Part of the card's own view, like
- * `FoilWoodChip` in the corner above. The building isn't named: it's a mystery until it's won.
+ * On the bottom edge of a foil the player still missed: "New foil" and the set's foil count
+ * with this card. Part of the card's own view, like `FoilWoodChip` in the corner above.
  */
 export const NewFoilTag = memo(function NewFoilTag({ count, total, index, foilBeat, summary }: Props) {
   const style = useFoilPop(index, foilBeat, summary);
-  const shown = useSharedValue(count - 1);
-  useAnimatedReaction(
-    () => foilBeat.value === index,
-    (landed, before) => {
-      if (!landed || before) return;
-      shown.set(withDelay(FILL_DELAY_MS, withTiming(count, { duration: FILL_MS, easing: Easing.out(Easing.cubic) })));
-    },
-  );
-  const fill = useAnimatedStyle(() => ({ width: (BAR_W * shown.value) / total }));
   return (
     <Animated.View style={[styles.edge, style]} pointerEvents="none" importantForAccessibility="no-hide-descendants">
       <View style={[styles.tag, styles.big, cardShadow]} testID="new-foil-tag">
-        <NewFoilLabel className="text-sm" icon={13} />
-        <View style={styles.track}>
-          <Animated.View style={[styles.fill, fill]} />
-        </View>
+        <FoilLabel className="text-sm" icon={13}>
+          New foil
+        </FoilLabel>
         <AppText weight="heavy" className="text-sm" numberOfLines={1} maxFontSizeMultiplier={MAX_SCALE}>
           {count}/{total}
         </AppText>
-        <Feather name="gift" size={14} color={colors.ink.DEFAULT} />
       </View>
     </Animated.View>
   );
@@ -71,16 +52,18 @@ const CHIP_TEXT = 52;
 const CHIP_FIXED = 32;
 
 /**
- * The same mark on a small card in the summary; the set's line there has the count. Only its
- * star on a card (`cardW` wide) too narrow for the words, as on a short phone with large text.
+ * The same mark on a small card in the summary; `FoilProgress` has the count there. Only its star
+ * where the words don't fit in `room`, as on a short phone: they'd lie over the next card.
  */
-export function NewFoilChip({ cardW, testID }: { cardW: number; testID?: string }) {
+export function NewFoilChip({ room, testID }: { room: number; testID?: string }) {
   const { fontScale } = useWindowDimensions();
-  const fits = CHIP_TEXT * Math.min(fontScale, MAX_SCALE) + CHIP_FIXED <= cardW;
+  const fits = CHIP_TEXT * Math.min(fontScale, MAX_SCALE) + CHIP_FIXED <= room;
   return (
-    <View style={[styles.tag, styles.small]} testID={testID}>
+    <View style={[styles.tag, styles.small]} testID={testID} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
       {fits ? (
-        <NewFoilLabel className="text-xs" icon={11} />
+        <FoilLabel className="text-xs" icon={11}>
+          New foil
+        </FoilLabel>
       ) : (
         <MaterialCommunityIcons name="star-four-points" size={13} color={colors.ink.DEFAULT} />
       )}
@@ -88,12 +71,54 @@ export function NewFoilChip({ cardW, testID }: { cardW: number; testID?: string 
   );
 }
 
-function NewFoilLabel({ className, icon }: { className: string; icon: number }) {
+interface ProgressProps {
+  /** "3 new foils", or "Foils" when the pack only had ones the player owned. */
+  label: string;
+  accessibilityLabel: string;
+  /** Different foils of the set owned before and after the pack. */
+  before: number;
+  after: number;
+  total: number;
+  /** When the bar starts to fill, from mount. */
+  delayMs: number;
+}
+
+/**
+ * The summary's foil bar: the set's foil count goes up by what this pack found, toward the
+ * gift all of them win. The building isn't named: it's a mystery until it's won.
+ */
+export const FoilProgress = memo(function FoilProgress({ label, accessibilityLabel, before, after, total, delayMs }: ProgressProps) {
+  const [count, setCount] = useState(REDUCE_MOTION ? after : before);
+  const fill = useSharedValue(count);
+  useEffect(() => {
+    if (REDUCE_MOTION || after === before) return;
+    const timer = setTimeout(() => {
+      setCount(after);
+      fill.set(withTiming(after, { duration: FOIL_FILL_MS, easing: Easing.inOut(Easing.cubic) }));
+    }, delayMs);
+    return () => clearTimeout(timer);
+  }, [after, before, delayMs, fill]);
+  const fillStyle = useAnimatedStyle(() => ({ width: (BAR_W * fill.value) / total }));
+  return (
+    <View style={[styles.tag, styles.big]} accessible accessibilityLabel={accessibilityLabel} testID="pack-foil-progress">
+      <FoilLabel className="text-sm" icon={13}>
+        {label}
+      </FoilLabel>
+      <View style={styles.track}>
+        <Animated.View style={[styles.fill, fillStyle]} />
+      </View>
+      <AnimatedCounter value={count} suffix={`/${total}`} size={14} weight="heavy" accessible={false} />
+      <Feather name="gift" size={14} color={colors.ink.DEFAULT} />
+    </View>
+  );
+});
+
+function FoilLabel({ className, icon, children }: { className: string; icon: number; children: string }) {
   return (
     <>
       <MaterialCommunityIcons name="star-four-points" size={icon} color={colors.ink.DEFAULT} />
       <AppText weight="heavy" className={className} numberOfLines={1} maxFontSizeMultiplier={MAX_SCALE}>
-        New foil
+        {children}
       </AppText>
     </>
   );

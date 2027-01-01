@@ -30,7 +30,7 @@ import {
   type StackValues,
 } from '../components/card/CardStack';
 import { CHIP_CENTRE } from '../components/card/FoilWoodChip';
-import { NewFoilChip } from '../components/card/NewFoilTag';
+import { FOIL_FILL_MS, FoilProgress, NewFoilChip } from '../components/card/NewFoilTag';
 import type { Payout } from '../components/card/PackWood';
 import { DEAL_CARD_MS, DEAL_STAGGER_MS, dealDurationMs } from '../components/card/summaryDeal';
 import { ChipBurst } from '../components/effects/ChipBurst';
@@ -118,6 +118,8 @@ const HUD_BOTTOM = 28;
 const CHIP_GROWS_FROM = 80;
 /** Extra air above a lone "Go to my city", so the meter doesn't crowd it. */
 const LONE_BUTTON_SPACE = 30;
+/** How far a card's chips in the summary reach past its right edge. */
+const CHIP_OVERHANG = 14;
 
 function useLayout(width: number, height: number) {
   return useMemo(() => {
@@ -538,13 +540,14 @@ export const PackSession = memo(function PackSession({
   const packLeft = (width - geo.width) / 2;
   // This pack was bought with its set's guarantee due: the sealed pack says so.
   const guarantee = news ? nextPackGuarantee(news.pity.before) : null;
-  // The meter fills once the deal is over, and after "Set complete!"'s confetti when there is one.
-  const pityDelayMs = DEAL_DELAY_MS + (reduceMotion ? 0 : dealMs + (news?.completed ? COMPLETE_MS : 0));
+  // One thing at a time: the deal, "Set complete!"'s confetti when there is one, the foil bar, the meter.
+  const foilDelayMs = DEAL_DELAY_MS + (reduceMotion ? 0 : dealMs + (news?.completed ? COMPLETE_MS : 0));
+  const pityDelayMs = foilDelayMs + (!reduceMotion && news?.foil.newFoils.size ? FOIL_FILL_MS : 0);
   const best = cards[cards.length - 1].rarity;
   const hasFoil = cards.some((c) => c.foil);
   const current = cards[Math.min(topIndex, cards.length - 1)];
   const cardCount = `Card ${Math.min(topIndex + 1, cards.length)} of ${cards.length}`;
-  /** A chip on a small card in the summary, as its card lands. */
+  /** The chips on a small card in the summary, as their card lands. */
   const chipIn = (i: number) =>
     reduceMotion ? fadeIn(DEAL_DELAY_MS) : popIn(DEAL_DELAY_MS + i * DEAL_STAGGER_MS + DEAL_CARD_MS * 0.7);
   const mw = stack.cardW * grid.scale;
@@ -630,7 +633,10 @@ export const PackSession = memo(function PackSession({
 
       {/* The chips wait for the measured places, like the deal: a render earlier they'd be ahead of their cards. */}
       {summaryH !== null &&
-        newSlots.map((i) => {
+        cards.map((_, i) => {
+          const isNew = newSlots.includes(i);
+          const isNewFoil = news?.foil.newFoils.has(i);
+          if (!isNew && !isNewFoil) return null;
           const slot = grid.slots[i];
           return (
             <Animated.View
@@ -638,44 +644,26 @@ export const PackSession = memo(function PackSession({
               pointerEvents="none"
               entering={chipIn(i)}
               style={[
-                styles.newChip,
-                { left: width / 2 + slot.x + mw / 2 - 34, top: height / 2 + slot.y - mh / 2 - 10 },
+                styles.chips,
+                { right: width / 2 - slot.x - mw / 2 - CHIP_OVERHANG, top: height / 2 + slot.y - mh / 2 - 10 },
               ]}
-              testID={`new-card-${i}`}
             >
-              <AppText
-                weight="heavy"
-                tone="white"
-                className="text-xs"
-                maxFontSizeMultiplier={mw < CHIP_GROWS_FROM ? 1 : undefined}
-              >
-                NEW
-              </AppText>
+              {isNew && (
+                <View style={styles.newChip} testID={`new-card-${i}`}>
+                  <AppText
+                    weight="heavy"
+                    tone="white"
+                    className="text-xs"
+                    maxFontSizeMultiplier={mw < CHIP_GROWS_FROM ? 1 : undefined}
+                  >
+                    NEW
+                  </AppText>
+                </View>
+              )}
+              {isNewFoil && <NewFoilChip room={mw + CHIP_OVERHANG} testID={`new-foil-${i}`} />}
             </Animated.View>
           );
         })}
-      {/* Inside the card: on its bottom edge it would touch the next row's NEW chips. */}
-      {summaryH !== null &&
-        [...(news?.foil.newFoils.keys() ?? [])].map((i) => (
-          <Animated.View
-            key={i}
-            pointerEvents="none"
-            importantForAccessibility="no-hide-descendants"
-            accessibilityElementsHidden
-            entering={chipIn(i)}
-            style={[
-              styles.newFoil,
-              {
-                left: width / 2 + grid.slots[i].x - mw / 2,
-                top: height / 2 + grid.slots[i].y - mh / 2,
-                width: mw,
-                height: mh,
-              },
-            ]}
-          >
-            <NewFoilChip cardW={mw} testID={`new-foil-${i}`} />
-          </Animated.View>
-        ))}
 
       <View style={[styles.hud, { bottom: bottomInset + HUD_BOTTOM }]} pointerEvents="box-none">
         {phase === 'sealed' && packShown && (
@@ -733,8 +721,19 @@ export const PackSession = memo(function PackSession({
                 <AppText tone="soft" className="text-sm text-center">
                   {news.after}/{news.total} collected
                   {news.after > news.before ? ` · +${news.after - news.before} new` : ''}
-                  {foils ? ` · ${foils.count}` : ''}
                 </AppText>
+                {foils && (
+                  <View style={styles.foilBar}>
+                    <FoilProgress
+                      label={foils.label}
+                      accessibilityLabel={foils.a11y}
+                      before={news.foil.before}
+                      after={news.foil.after}
+                      total={news.total}
+                      delayMs={foilDelayMs}
+                    />
+                  </View>
+                )}
                 {foils?.bonus && (
                   <AppText weight="strong" className="text-sm text-center" testID="pack-foil-bonus">
                     {foils.bonus}
@@ -856,8 +855,10 @@ const styles = StyleSheet.create({
   hintLines: {
     lineHeight: 21,
   },
+  /** One card's marks, in its top right corner: NEW, and "New foil" under it or in its place. */
+  // The gap keeps the lower one clear of the card's name.
+  chips: { position: 'absolute', alignItems: 'flex-end', gap: 6 },
   newChip: {
-    position: 'absolute',
     backgroundColor: colors.accent.DEFAULT,
     borderRadius: 999,
     paddingHorizontal: 8,
@@ -865,16 +866,11 @@ const styles = StyleSheet.create({
     borderWidth: 2,
     borderColor: colors.card,
   },
-  newFoil: {
-    position: 'absolute',
-    alignItems: 'center',
-    justifyContent: 'flex-end',
-    paddingBottom: 6,
-  },
   progress: {
     alignItems: 'center',
     marginBottom: 4,
   },
+  foilBar: { marginVertical: 3 },
   progressBurst: {
     position: 'absolute',
     top: -40,

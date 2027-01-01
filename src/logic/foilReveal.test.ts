@@ -73,21 +73,23 @@ describe('revealA11yLabel', () => {
 describe('foilSummary', () => {
   it('sums up the bonus and the foil set', () => {
     expect(foilSummary(pack(10, 0, 20), { wood: 30, before: 3, after: 5 }, 13)).toEqual({
-      count: '5/13 foils (+2)',
+      label: '2 new foils',
+      a11y: '5 of 13 foils, 2 new',
       bonus: 'Foil bonus: +30 Wood',
     });
     expect(foilSummary(pack(250), { wood: 1250, before: 12, after: 13 }, 13)).toEqual({
-      count: '13/13 foils (+1)',
+      label: '1 new foil',
+      a11y: '13 of 13 foils, 1 new',
       bonus: 'Foil bonus: +1,250 Wood',
     });
   });
   it('claims no progress for foils the player already had', () => {
-    expect(foilSummary(pack(10), { wood: 10, before: 4, after: 4 }, 13)?.count).toBe('4/13 foils');
+    expect(foilSummary(pack(10), { wood: 10, before: 4, after: 4 }, 13)).toMatchObject({ label: 'Foils', a11y: '4 of 13 foils' });
   });
   it('says nothing for a pack without foils', () => {
     expect(foilSummary(pack(0, 0, 0), { wood: 0, before: 4, after: 4 }, 13)).toBeNull();
   });
   it('claims no bonus when the server sent none', () => {
-    expect(foilSummary([{ foil: true }], { wood: 0, before: 4, after: 4 }, 13)).toEqual({ count: '4/13 foils', bonus: null });
+    expect(foilSummary([{ foil: true }], { wood: 0, before: 4, after: 4 }, 13)?.bonus).toBeNull();
   });
 });
