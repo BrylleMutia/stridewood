@@ -22,6 +22,7 @@ import { scheduleOnRN } from 'react-native-worklets';
 
 import { revealA11yLabel } from '../../logic/foilReveal';
 import type { PackCard } from '../../logic/openPack';
+import type { SummaryGrid } from '../../logic/packSummary';
 import { REVEAL_FX } from '../../logic/revealFx';
 import type { NewFoils } from '../../state/gameLogic';
 import {
@@ -59,9 +60,6 @@ export interface StackLayout {
   peekRise: number;
   /** Card centre offset from screen centre once revealed. */
   stackDy: number;
-  /** Scale and positions for the end-of-pack summary grid. */
-  miniScale: number;
-  slots: { x: number; y: number }[];
 }
 
 export interface StackValues {
@@ -84,6 +82,11 @@ export interface StackValues {
   foilBeat: SharedValue<number>;
   /** Degrees the whole stack wobbles while a legendary waits underneath (0 otherwise). */
   tremble: SharedValue<number>;
+  /**
+   * The summary's small cards. Shared, not part of the layout: it's only known once the summary's
+   * text has been measured, and a new layout would re-render every card right before the deal.
+   */
+  grid: SharedValue<SummaryGrid>;
 }
 
 /** What a screen reader may read: nothing while the cards are in the pack, then the card on top, then all of them. */
@@ -291,7 +294,7 @@ const StackCard = memo(function StackCard({
     // back from wherever it was flicked, which crossed the whole screen. The
     // jump to the slot happens while it's invisible (t = 0).
     if (s > 0) {
-      const slot = L.slots[index];
+      const slot = V.grid.value.slots[index];
       const t = dealProgress(s, index, count);
       const calm = V.reduceMotion ? 1 : t;
       x = slot.x;
@@ -299,7 +302,7 @@ const StackCard = memo(function StackCard({
       rot = (index % 2 === 0 ? -DEAL_LEAN : DEAL_LEAN) * (1 - calm);
       // The last card is the pack's best (cards are sorted by rarity): it swells a touch.
       const pop = index === count - 1 && !V.reduceMotion ? dealPop(t) : 1;
-      scale = L.miniScale * (DEAL_START_SCALE + (1 - DEAL_START_SCALE) * calm) * pop;
+      scale = V.grid.value.scale * (DEAL_START_SCALE + (1 - DEAL_START_SCALE) * calm) * pop;
       opacity = t;
     }
 

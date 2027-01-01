@@ -1,5 +1,5 @@
 import React, { memo } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { StyleSheet, View, useWindowDimensions } from 'react-native';
 import Animated, {
   Easing,
   useAnimatedReaction,
@@ -66,11 +66,24 @@ export const NewFoilTag = memo(function NewFoilTag({ count, total, index, foilBe
   );
 });
 
-/** The same mark on a small card in the summary; the set's line there has the count. */
-export function NewFoilChip({ testID }: { testID?: string }) {
+/** The chip's words at font scale 1, and its star, gap, padding and border. */
+const CHIP_TEXT = 52;
+const CHIP_FIXED = 32;
+
+/**
+ * The same mark on a small card in the summary; the set's line there has the count. Only its
+ * star on a card (`cardW` wide) too narrow for the words, as on a short phone with large text.
+ */
+export function NewFoilChip({ cardW, testID }: { cardW: number; testID?: string }) {
+  const { fontScale } = useWindowDimensions();
+  const fits = CHIP_TEXT * Math.min(fontScale, MAX_SCALE) + CHIP_FIXED <= cardW;
   return (
     <View style={[styles.tag, styles.small]} testID={testID}>
-      <NewFoilLabel className="text-xs" icon={11} />
+      {fits ? (
+        <NewFoilLabel className="text-xs" icon={11} />
+      ) : (
+        <MaterialCommunityIcons name="star-four-points" size={13} color={colors.ink.DEFAULT} />
+      )}
     </View>
   );
 }

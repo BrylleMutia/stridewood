@@ -1,4 +1,4 @@
-import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
 import { StyleSheet, View } from 'react-native';
 import Animated, {
   Easing,
@@ -52,6 +52,7 @@ import { PAYOUT_DELAY_MS } from '../logic/foilPayout';
 import { foilSummary, type FoilsShown } from '../logic/foilReveal';
 import { rarityFlags, type PackCard } from '../logic/openPack';
 import { packSounds } from '../logic/packSounds';
+import { summaryGrid } from '../logic/packSummary';
 import { nextPackGuarantee } from '../logic/pity';
 import { FOIL_FX, REVEAL_FX, foilBeatAt, teaseFor, trembleAt } from '../logic/revealFx';
 import type { PackNews } from '../state/gameLogic';
@@ -111,13 +112,14 @@ const HUD_SPACE = 110;
 const TEAR_HINT_DELAY_MS = 5000;
 const CONFETTI = [colors.primary.DEFAULT, colors.accent.DEFAULT, colors.sky.DEFAULT, colors.butter.deep, colors.petal.deep];
 
-/** Height of the summary's text and buttons above the safe area, and of its foil bonus line. */
-const SUMMARY_SPACE = 270;
-const FOIL_LINE_SPACE = 20;
+/** Between the hint text / buttons and the safe area. */
+const HUD_BOTTOM = 28;
+/** On a narrower card the NEW chip keeps its size: with large text it would hide the card's name. */
+const CHIP_GROWS_FROM = 80;
 /** Extra air above a lone "Go to my city", so the meter doesn't crowd it. */
 const LONE_BUTTON_SPACE = 30;
 
-function useLayout(width: number, height: number, count: number, summaryTop: number, topInset: number) {
+function useLayout(width: number, height: number) {
   return useMemo(() => {
     const cy = height / 2;
     // Big pack (~70% of the width), centred while sealed. Room for the torn flap
@@ -132,25 +134,6 @@ function useLayout(width: number, height: number, count: number, summaryTop: num
     const packScale = (packW * 0.86) / cardW;
     const hiddenTop = packTop + geo.tearY + 10;
 
-    const miniScale = Math.min(0.42, (width - 60) / (3 * cardW));
-    const mw = cardW * miniScale;
-    const mh = cardH * miniScale;
-    const gap = 10;
-    const perRow = 3;
-    const rows = Math.ceil(count / perRow);
-    const gridH = rows * mh + (rows - 1) * gap;
-    // A little above the middle; on a short phone, up as far as the text under it needs.
-    const gridDy = Math.max(topInset + 8 + gridH / 2 - cy, Math.min(-height * 0.03, summaryTop - 12 - gridH / 2 - cy));
-    const slots = Array.from({ length: count }, (_, i) => {
-      const row = Math.floor(i / perRow);
-      const inRow = Math.min(perRow, count - row * perRow);
-      const col = i - row * perRow;
-      return {
-        x: (col - (inRow - 1) / 2) * (mw + gap),
-        y: (row - (rows - 1) / 2) * (mh + gap) + gridDy,
-      };
-    });
-
     const stack: StackLayout = {
       screenW: width,
       screenH: height,
@@ -159,11 +142,9 @@ function useLayout(width: number, height: number, count: number, summaryTop: num
       hiddenDy: hiddenTop + (cardH * packScale) / 2 - cy,
       peekRise: cardH * packScale * 0.42,
       stackDy: -height * 0.02,
-      miniScale,
-      slots,
     };
     return { geo, packTop, stack };
-  }, [width, height, count, summaryTop, topInset]);
+  }, [width, height]);
 }
 
 /**
@@ -187,8 +168,23 @@ export const PackSession = memo(function PackSession({
   onSummaryDone,
 }: Props) {
   const foils = news ? foilSummary(cards, news.foil, news.total) : null;
-  const summaryTop = height - bottomInset - SUMMARY_SPACE - (foils?.bonus ? FOIL_LINE_SPACE : 0);
-  const { geo, packTop, stack } = useLayout(width, height, cards.length, summaryTop, topInset);
+  const { geo, packTop, stack } = useLayout(width, height);
+  /** The summary's text and buttons, and their real height: it depends on the pack and the font size. */
+  const summaryBox = useRef<ComponentRef<typeof View>>(null);
+  const [summaryH, setSummaryH] = useState<number | null>(null);
+  const grid = useMemo(
+    () =>
+      summaryGrid({
+        width,
+        height,
+        cardW: stack.cardW,
+        cardH: stack.cardW * CARD_ASPECT,
+        count: cards.length,
+        headerBottom: topInset,
+        textTop: height - bottomInset - HUD_BOTTOM - (summaryH ?? 0),
+      }),
+    [width, height, stack, cards.length, topInset, bottomInset, summaryH],
+  );
   const [phase, setPhase] = useState<Phase>('sealed');
   const [topIndex, setTopIndex] = useState(0);
   useEffect(() => onPhase?.(phase), [phase, onPhase]);
@@ -236,6 +232,7 @@ export const PackSession = memo(function PackSession({
   const teaseTier = useSharedValue(0);
   const trembleAmt = useSharedValue(0);
   const tremble = useSharedValue(0);
+  const gridSV = useSharedValue(grid);
   const fxClock = useSharedValue(0);
   // A foil's own layer: one timer fires all of it (haptic, shimmer, band, sparkles,
   // chip), so it lands as one beat, then waits to start the payout. A flick can call
@@ -247,8 +244,22 @@ export const PackSession = memo(function PackSession({
 
   const packTilt = useMemo(() => ({ x: tiltX, y: tiltY }), [tiltX, tiltY]);
   const values: StackValues = useMemo(
-    () => ({ progress, reveal, summary, phase: phaseSV, top, topAnim, packTilt, reduceMotion, burst, foil, foilBeat, tremble }),
-    [progress, reveal, summary, phaseSV, top, topAnim, packTilt, reduceMotion, burst, foil, foilBeat, tremble],
+    () => ({
+      progress,
+      reveal,
+      summary,
+      phase: phaseSV,
+      top,
+      topAnim,
+      packTilt,
+      reduceMotion,
+      burst,
+      foil,
+      foilBeat,
+      tremble,
+      grid: gridSV,
+    }),
+    [progress, reveal, summary, phaseSV, top, topAnim, packTilt, reduceMotion, burst, foil, foilBeat, tremble, gridSV],
   );
   const fxValues: RevealFxValues = useMemo(
     () => ({ burst, tier: burstTier, persist, foil, tease, teaseTier, clock: fxClock }),
@@ -377,14 +388,6 @@ export const PackSession = memo(function PackSession({
       setTopIndex(next);
       if (next >= cards.length) {
         phaseSV.set(PHASE_DONE);
-        // A linear clock; each card eases its own landing on it (summaryDeal.ts).
-        // No spring: an overshoot here used to throw cards past their slots.
-        summary.set(
-          withDelay(
-            DEAL_DELAY_MS,
-            withTiming(1, { duration: reduceMotion ? 0 : dealMs, easing: Easing.linear }),
-          ),
-        );
         setPhase('done');
         if (news?.completed) {
           // The set's last missing item just landed: its own beat once the deal is over.
@@ -408,8 +411,24 @@ export const PackSession = memo(function PackSession({
         celebrate(next);
       }
     },
-    [cards, phaseSV, summary, reduceMotion, dealMs, celebrate, persist, foil, tease, trembleAmt, news, completeClock, onFoilsShown],
+    [cards, phaseSV, reduceMotion, dealMs, celebrate, persist, foil, tease, trembleAmt, news, completeClock, onFoilsShown],
   );
+
+  // The deal starts here, not with the last flick: only now is the text there to be measured, so
+  // the cards have their places before the first one shows.
+  const done = phase === 'done';
+  useLayoutEffect(() => {
+    if (done) summaryBox.current?.measure((_x, _y, _w, h) => setSummaryH(h));
+  }, [done]);
+  useLayoutEffect(() => gridSV.set(grid), [grid, gridSV]);
+  useLayoutEffect(() => {
+    if (!done) return;
+    // A linear clock; each card eases its own landing on it (summaryDeal.ts).
+    // No spring: an overshoot here used to throw cards past their slots.
+    summary.set(
+      withDelay(DEAL_DELAY_MS, withTiming(1, { duration: reduceMotion ? 0 : dealMs, easing: Easing.linear })),
+    );
+  }, [done, summary, reduceMotion, dealMs]);
 
   /** A soft tick per card landing in the grid; the best (last) one gets its rarity's haptic. */
   const handleLand = useCallback(
@@ -528,7 +547,7 @@ export const PackSession = memo(function PackSession({
   /** A chip on a small card in the summary, as its card lands. */
   const chipIn = (i: number) =>
     reduceMotion ? fadeIn(DEAL_DELAY_MS) : popIn(DEAL_DELAY_MS + i * DEAL_STAGGER_MS + DEAL_CARD_MS * 0.7);
-  const mw = stack.cardW * stack.miniScale;
+  const mw = stack.cardW * grid.scale;
   const mh = mw * CARD_ASPECT;
   // Where the top card of the revealed stack sits (CardStack centres cards on the screen).
   const fxLayout = {
@@ -609,9 +628,10 @@ export const PackSession = memo(function PackSession({
         flashColor={RARITY_COLOR[best].main}
       />
 
-      {phase === 'done' &&
+      {/* The chips wait for the measured places, like the deal: a render earlier they'd be ahead of their cards. */}
+      {summaryH !== null &&
         newSlots.map((i) => {
-          const slot = stack.slots[i];
+          const slot = grid.slots[i];
           return (
             <Animated.View
               key={i}
@@ -623,14 +643,19 @@ export const PackSession = memo(function PackSession({
               ]}
               testID={`new-card-${i}`}
             >
-              <AppText weight="heavy" tone="white" className="text-xs">
+              <AppText
+                weight="heavy"
+                tone="white"
+                className="text-xs"
+                maxFontSizeMultiplier={mw < CHIP_GROWS_FROM ? 1 : undefined}
+              >
                 NEW
               </AppText>
             </Animated.View>
           );
         })}
       {/* Inside the card: on its bottom edge it would touch the next row's NEW chips. */}
-      {phase === 'done' &&
+      {summaryH !== null &&
         [...(news?.foil.newFoils.keys() ?? [])].map((i) => (
           <Animated.View
             key={i}
@@ -641,18 +666,18 @@ export const PackSession = memo(function PackSession({
             style={[
               styles.newFoil,
               {
-                left: width / 2 + stack.slots[i].x - mw / 2,
-                top: height / 2 + stack.slots[i].y - mh / 2,
+                left: width / 2 + grid.slots[i].x - mw / 2,
+                top: height / 2 + grid.slots[i].y - mh / 2,
                 width: mw,
                 height: mh,
               },
             ]}
           >
-            <NewFoilChip testID={`new-foil-${i}`} />
+            <NewFoilChip cardW={mw} testID={`new-foil-${i}`} />
           </Animated.View>
         ))}
 
-      <View style={[styles.hud, { bottom: bottomInset + 28 }]} pointerEvents="box-none">
+      <View style={[styles.hud, { bottom: bottomInset + HUD_BOTTOM }]} pointerEvents="box-none">
         {phase === 'sealed' && packShown && (
           <Animated.View entering={fadeIn()}>
             <AppText tone="soft" className="text-sm text-center" style={styles.hintLines}>
@@ -691,6 +716,7 @@ export const PackSession = memo(function PackSession({
         {phase === 'done' && (
           // Fades in as the last card lands, so the buttons don't compete with the deal.
           <Animated.View
+            ref={summaryBox}
             style={styles.actions}
             entering={entrance(FadeIn.delay(reduceMotion ? 0 : DEAL_DELAY_MS + dealMs - 120).duration(200))}
           >
