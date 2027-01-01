@@ -27,8 +27,7 @@ import {
 } from 'react-native-reanimated';
 import { scheduleOnRN, scheduleOnUI } from 'react-native-worklets';
 
-import { cellsOf, getItem, type Cell } from '../../data/items';
-import { RARITY_COLOR } from '../../data/rarity';
+import { cellsOf, itemColor, type Cell } from '../../data/items';
 import type { ItemId } from '../../data/sets/types';
 import { haptic } from '../../lib/haptics';
 import {
@@ -451,11 +450,11 @@ const Building = memo(function Building({
 });
 
 /**
- * The tile behind a token: a rarity-tinted rounded shape covering the item's
+ * The tile behind a token: a rounded shape in the item's colour covering the item's
  * footprint, with a soft drop shadow. Drawn from the anchor lot's top-left corner.
  */
 function TokenFace({ itemId }: { itemId: ItemId }) {
-  const tint = RARITY_COLOR[getItem(itemId)?.rarity ?? 'common'];
+  const tint = itemColor(itemId);
   const shape = tokenPath(itemId);
   const [w, d] = getItemArt(itemId).size;
   const bw = w * TILE * K;

@@ -1,7 +1,8 @@
 import React from 'react';
 import { View } from 'react-native';
 
-import { FOIL_SET_WOOD, RARITY_COLOR } from '../../data/rarity';
+import { itemColor } from '../../data/items';
+import { FOIL_SET_WOOD } from '../../data/rarity';
 import type { CardSet } from '../../data/sets/types';
 import { foilCount, foilSetA11yLabel, isFoilComplete, type GameData } from '../../state/gameLogic';
 import { colors } from '../../theme/tokens';
@@ -49,7 +50,7 @@ export function FoilSetCard({ set, collection, testID = 'foil-set' }: Props) {
           style={{
             width: ART_BOX,
             height: ART_BOX,
-            backgroundColor: unlocked ? RARITY_COLOR.legendary.light : colors.sky.soft,
+            backgroundColor: unlocked ? itemColor(set.reward.id).light : colors.sky.soft,
           }}
         >
           <ItemPicture

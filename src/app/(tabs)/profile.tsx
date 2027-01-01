@@ -16,7 +16,7 @@ import { StepButton } from '../../components/ui/StepButton';
 import { Tap } from '../../components/ui/Tap';
 import { toast } from '../../components/ui/toast';
 import { LINKS } from '../../data/links';
-import { RARITY_COLOR } from '../../data/rarity';
+import { itemColor } from '../../data/items';
 import { PLAYABLE_SETS } from '../../data/sets';
 import { haptic } from '../../lib/haptics';
 import { formatReminderTime } from '../../logic/reminders';
@@ -198,7 +198,7 @@ export default function ProfileScreen() {
             {isFoilComplete(s, set) && (
               <View
                 className="rounded-chip items-center justify-center"
-                style={{ width: tile, height: tile, backgroundColor: colors.sky.soft }}
+                style={{ width: tile, height: tile, backgroundColor: itemColor(set.reward.id).light }}
                 accessible
                 accessibilityLabel={`${set.reward.name}, foil set reward`}
                 testID={`collection-reward-${set.id}`}
@@ -219,7 +219,7 @@ export default function ProfileScreen() {
                       {/* The tint lies on white: straight on the page's mint a common's pale tint can't be seen. */}
                       <View
                         className="absolute inset-0"
-                        style={{ backgroundColor: RARITY_COLOR[item.rarity].light + '88' }}
+                        style={{ backgroundColor: itemColor(item.id).light + '88' }}
                       />
                       <ItemPicture id={item.id} width={tile} height={tile} pad={4} />
                     </>

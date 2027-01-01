@@ -7,7 +7,7 @@ import { CityMap } from '../../components/city/CityMap';
 import { FoilSetCard } from '../../components/foil/FoilSetCard';
 import { FoilSetUnlockedModal } from '../../components/foil/FoilSetUnlockedModal';
 import { StreakPopup } from '../../components/home/StreakModal';
-import { ItemArt } from '../../components/items/ItemArt';
+import { ItemPicture } from '../../components/items/ItemPicture';
 import { PityMeter } from '../../components/pity/PityMeter';
 import { makeDayPicture } from '../../components/share/makeDayPicture';
 import { SAMPLE_DAYS } from '../../components/share/sampleDays';
@@ -21,7 +21,7 @@ import { PasswordInput } from '../../components/ui/PasswordInput';
 import { Screen } from '../../components/ui/Screen';
 import { Tap } from '../../components/ui/Tap';
 import { toast } from '../../components/ui/toast';
-import { footprintLabel } from '../../data/items';
+import { footprintLabel, itemColor } from '../../data/items';
 import { FOIL_SET_WOOD } from '../../data/rarity';
 import { PLAYABLE_SETS } from '../../data/sets';
 import type { CardSet } from '../../data/sets/types';
@@ -211,10 +211,14 @@ export default function ComponentGallery() {
             <AppText tone="soft" className="text-xs">
               {footprintLabel(item.id)} · {item.flavor}
             </AppText>
-            <Canvas style={{ width: REWARD_ART * 2, height: REWARD_ART, alignSelf: 'center', marginTop: 8 }}>
-              <ItemArt id={item.id} x={0} y={0} width={REWARD_ART} height={REWARD_ART} />
-              <ItemArt id={item.id} x={REWARD_ART} y={0} width={REWARD_ART} height={REWARD_ART} silhouette={colors.muted} />
-            </Canvas>
+            <View className="flex-row justify-center mt-2" style={{ gap: 8 }}>
+              <View className="rounded-chip overflow-hidden" style={{ backgroundColor: itemColor(item.id).light }}>
+                <ItemPicture id={item.id} width={REWARD_ART} height={REWARD_ART} pad={8} />
+              </View>
+              <View className="rounded-chip overflow-hidden bg-sky-soft">
+                <ItemPicture id={item.id} width={REWARD_ART} height={REWARD_ART} pad={8} silhouette={colors.ink.DEFAULT} />
+              </View>
+            </View>
           </View>
         ))}
         {/* No touches: the map's pan would catch the page's scroll. */}

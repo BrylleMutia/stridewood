@@ -19,8 +19,7 @@ import { Popover } from '../../components/ui/Popover';
 import { Tap } from '../../components/ui/Tap';
 import { WalletSpot } from '../../components/ui/WalletSpot';
 import { dismissToast, toast } from '../../components/ui/toast';
-import { ALL_ITEMS, footprintLabel } from '../../data/items';
-import { RARITY_COLOR } from '../../data/rarity';
+import { ALL_ITEMS, footprintLabel, itemColor } from '../../data/items';
 import type { ItemDef, ItemId } from '../../data/sets/types';
 import { haptic } from '../../lib/haptics';
 import { sound } from '../../lib/sound';
@@ -589,7 +588,7 @@ export default function CityScreen() {
                 <ItemPicture id={item.id} width={58} height={58} pad={2} />
                 <View
                   className="absolute -top-1 -right-1 rounded-full px-1.5 border-2 border-card"
-                  style={{ backgroundColor: free > 0 ? RARITY_COLOR[item.rarity].dark : colors.muted }}
+                  style={{ backgroundColor: free > 0 ? itemColor(item.id).dark : colors.muted }}
                 >
                   <AppText weight="heavy" tone="white" className="text-xs">
                     {free}

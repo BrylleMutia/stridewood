@@ -1,4 +1,5 @@
-import { cellsOf, footprintLabel, isFoilReward, sameFootprint, sizeOf } from './items';
+import { cellsOf, footprintLabel, isFoilReward, itemColor, sameFootprint, sizeOf } from './items';
+import { FOIL_REWARD_COLOR, RARITY_COLOR } from './rarity';
 import { PLAYABLE_SETS } from './sets';
 
 // Must match the server's items.cells (migration item_footprints).
@@ -44,6 +45,14 @@ describe('foil rewards', () => {
     expect(PLAYABLE_SETS.flatMap((s) => s.items).some((i) => isFoilReward(i.id))).toBe(false);
     expect(isFoilReward('not-in-this-app-version' as never)).toBe(false);
     expect(isFoilReward(undefined as never)).toBe(false);
+  });
+
+  it("have a colour of their own, and every other item its rarity's", () => {
+    for (const set of PLAYABLE_SETS) {
+      expect(itemColor(set.reward.id)).toBe(FOIL_REWARD_COLOR);
+      for (const item of set.items) expect(itemColor(item.id)).toBe(RARITY_COLOR[item.rarity]);
+    }
+    expect(itemColor('not-in-this-app-version' as never)).toBe(RARITY_COLOR.common);
   });
 
   it('pins their footprints (must match the server)', () => {
