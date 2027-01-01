@@ -3,6 +3,7 @@ import { View } from 'react-native';
 import { createRoot, type Root, type TestInstance } from 'test-renderer';
 
 import { dealDurationMs } from '../components/card/summaryDeal';
+import { BAR_MS } from '../logic/packProgress';
 import { cozyDowntown } from '../data/sets/cozyDowntown';
 import type { PackCard } from '../logic/openPack';
 import { NO_PITY } from '../logic/pity';
@@ -15,6 +16,7 @@ import { PackSession } from './PackSession';
 let mockTakeCards = () => {};
 let mockTaps: (() => void)[] = [];
 let mockReduceMotion = false;
+let mockEnding: { end: () => void; ms: number; timer: ReturnType<typeof setTimeout> } | null = null;
 /** Every vibration and sound asked for, in order. */
 let mockPlayed: string[] = [];
 
@@ -58,11 +60,23 @@ jest.mock('react-native-reanimated', () => {
     useFrameCallback: nothing,
     useReducedMotion: () => mockReduceMotion,
     useSharedValue: (initial: unknown) => useState(() => sharedValue(initial))[0],
-    withDelay: (_ms: number, animation: unknown) => animation,
+    // Only what an animation calls at its end comes later, on Jest's clock.
+    withDelay: (ms: number, animation: unknown) => {
+      if (mockEnding) {
+        clearTimeout(mockEnding.timer);
+        setTimeout(mockEnding.end, mockEnding.ms + ms);
+      }
+      mockEnding = null;
+      return animation;
+    },
     withRepeat: toEnd,
     withSequence: nothing,
     withSpring: toEnd,
-    withTiming: toEnd,
+    withTiming: (to: unknown, { duration }: { duration: number }, onEnd?: (finished: boolean) => void) => {
+      const end = () => onEnd?.(true);
+      mockEnding = onEnd ? { end, ms: duration, timer: setTimeout(end, duration) } : null;
+      return to;
+    },
   };
 });
 jest.mock('react-native-gesture-handler', () => ({
@@ -100,7 +114,7 @@ jest.mock('../components/effects/RevealFx', () => ({ RevealBackdrop: () => null,
 jest.mock('../components/pity/PackPityMeter', () => ({ PackPityMeter: () => null }));
 jest.mock('../components/ui/AnimatedCounter', () => ({ AnimatedCounter: () => null }));
 jest.mock('../components/ui/GlowTag', () => ({ GlowTag: () => null }));
-jest.mock('../components/ui/WoodIcon', () => ({ WoodChip: () => null }));
+jest.mock('../components/ui/WoodIcon', () => ({ WoodChip: () => null, WoodIcon: () => null }));
 jest.mock('../components/ui/kit', () => ({ PillButton: () => null }));
 
 const ids = ['cobblestone-street', 'lamp-post', 'bakery', 'fountain-plaza', 'grand-theater'];
@@ -204,7 +218,7 @@ describe('a foil the player still missed', () => {
     await flick(3);
     await flick(4);
     expect(tags(/^new-foil-\d/)).toEqual(['new-foil-2']);
-    expect(readable(root.container, 'android').join(' ')).toContain('2 of 13 foils, 1 new');
+    expect(readable(root.container, 'android').join(' ')).toContain('2 of 13 foils, 1 new, plus 20 Wood');
   });
 
   it('gets no tag when the player already had it', async () => {
@@ -213,6 +227,41 @@ describe('a foil the player still missed', () => {
     await flickAll();
     expect(labelOf(2)).toBe(`Bakery, uncommon, foil, plus 20 Wood. ${cards[2].item.flavor}`);
     expect(tags(/^new-foil/)).toEqual([]);
+  });
+});
+
+describe('the summary’s card', () => {
+  const pity = { before: NO_PITY, after: NO_PITY, guaranteed: null };
+  const byId = (id: string) => root.container.queryAll((node) => node.props.testID === id)[0];
+  const textOf = (id: string) => byId(id) && readable(byId(id), 'android').join('');
+  const open = async (before: Parameters<typeof packNews>[0], pack: PackCard[], wood: number) => {
+    const news = packNews(before, pack, cozyDowntown, pity, { wood, reward: null });
+    await act(async () => {
+      mockTaps = [];
+      root.render(
+        <PackSession key="card" set={cozyDowntown} cards={pack} news={news} width={400} height={800} onDone={() => {}} />,
+      );
+    });
+    await takeOut();
+    for (let i = 0; i < pack.length; i++) await flick(i);
+  };
+  const plain = cards.map((c) => ({ ...c, foil: false, foilWood: 0 }));
+
+  it('counts the new cards and shows the foil Wood', async () => {
+    await open({ bakery: { count: 1, foil: 0 } }, cards, 20);
+    expect(textOf('pack-collection-progress')).toBe('5 of 13 collected, 4 new');
+    expect(textOf('pack-new-count')).toBe('+4');
+    expect(textOf('pack-foil-bonus')).toBe('+20');
+    // The header has the set's name.
+    expect(readable(root.container, 'android')).not.toContain(cozyDowntown.name);
+  });
+
+  it('has no foil row for a pack without foils, and no count when nothing was new', async () => {
+    const all = Object.fromEntries(ids.map((id) => [id, { count: 1, foil: 0 }]));
+    await open(all, plain, 0);
+    expect(textOf('pack-collection-progress')).toBe('5 of 13 collected');
+    expect(byId('pack-new-count')).toBeUndefined();
+    expect(byId('pack-foil-progress')).toBeUndefined();
   });
 });
 
@@ -244,14 +293,16 @@ describe('"Set complete!"', () => {
   };
 
   it.each([
-    ['full motion', false, 380 + dealDurationMs(cards.length)],
-    ['reduced motion', true, 380],
-  ])('plays once when the deal is over, with %s', async (_, reduceMotion, at) => {
+    ['full motion', false, 380 + dealDurationMs(cards.length), BAR_MS],
+    ['reduced motion', true, 380, 0],
+  ])('plays once when the collection bar is full, with %s', async (_, reduceMotion, dealt, bar) => {
     mockReduceMotion = reduceMotion;
     await flickAll();
-    await wait(at - 1);
+    await wait(dealt - 1);
     expect(mockPlayed).toEqual([]);
     await wait(1);
+    expect(mockPlayed).toEqual([]);
+    await wait(bar);
     expect(mockPlayed).toEqual(CELEBRATION);
     await wait(10_000);
     expect(mockPlayed).toEqual(CELEBRATION);
@@ -259,6 +310,7 @@ describe('"Set complete!"', () => {
 
   it('plays nothing once the pack is closed', async () => {
     await flickAll();
+    await wait(380 + dealDurationMs(cards.length));
     await wait(100);
     await act(async () => root.render(<></>));
     await wait(10_000);
@@ -267,6 +319,7 @@ describe('"Set complete!"', () => {
 
   it('doesn’t play over the next pack', async () => {
     await flickAll();
+    await wait(380 + dealDurationMs(cards.length));
     await wait(100);
     await show('second');
     await wait(10_000);
