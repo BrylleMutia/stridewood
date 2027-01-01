@@ -1,5 +1,5 @@
 import React, { memo, useEffect, useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { StyleSheet, View, useWindowDimensions } from 'react-native';
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming, type SharedValue } from 'react-native-reanimated';
 
 import { REDUCE_MOTION } from '../../theme/motion';
@@ -47,13 +47,26 @@ export const NewFoilTag = memo(function NewFoilTag({ count, total, index, foilBe
   );
 });
 
-/** The same mark on a small card in the summary; `FoilProgress` has the count there. */
-export function NewFoilChip({ testID }: { testID?: string }) {
+/** The chip's words at font scale 1, and its star, gap, padding and border. */
+const CHIP_TEXT = 52;
+const CHIP_FIXED = 32;
+
+/**
+ * The same mark on a small card in the summary; `FoilProgress` has the count there. Only its star
+ * where the words don't fit in `room`, as on a short phone: they'd lie over the next card.
+ */
+export function NewFoilChip({ room, testID }: { room: number; testID?: string }) {
+  const { fontScale } = useWindowDimensions();
+  const fits = CHIP_TEXT * Math.min(fontScale, MAX_SCALE) + CHIP_FIXED <= room;
   return (
     <View style={[styles.tag, styles.small]} testID={testID} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
-      <FoilLabel className="text-xs" icon={11}>
-        New foil
-      </FoilLabel>
+      {fits ? (
+        <FoilLabel className="text-xs" icon={11}>
+          New foil
+        </FoilLabel>
+      ) : (
+        <MaterialCommunityIcons name="star-four-points" size={13} color={colors.ink.DEFAULT} />
+      )}
     </View>
   );
 }

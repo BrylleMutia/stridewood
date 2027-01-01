@@ -8,6 +8,7 @@ import { FoilSetUnlockedModal } from '../components/foil/FoilSetUnlockedModal';
 import { AppText } from '../components/ui/AppText';
 import { IconButton, PillButton } from '../components/ui/kit';
 import { toast } from '../components/ui/toast';
+import { useFitsBeside } from '../components/ui/useFitsBeside';
 import { getListing } from '../data/sets';
 import { bestToPlace, hiddenFoilWood, type FoilsShown } from '../logic/foilReveal';
 import { PackSession, type Phase } from '../screens/PackSession';
@@ -26,6 +27,7 @@ const HEADER_TOP = 10;
 
 export default function OpenPackScreen() {
   const insets = useSafeAreaInsets();
+  const fitsBeside = useFitsBeside();
   const pending = useGameStore((s) => s.pendingPack);
   const balance = useGameStore((s) => s.balance);
   const buyPack = useGameStore((s) => s.buyPack);
@@ -162,7 +164,15 @@ export default function OpenPackScreen() {
           <AppText tone="soft" className="text-xs">
             Booster pack
           </AppText>
-          <AppText weight="heavy" className="text-lg" accessibilityRole="header">
+          {/* One line: a second one would lie over the pack and the cards. So it hardly grows, and
+              not at all where "Blossom Gardens" would be cut off beside the balance. */}
+          <AppText
+            weight="heavy"
+            className={fitsBeside ? 'text-lg' : 'text-base'}
+            numberOfLines={1}
+            maxFontSizeMultiplier={fitsBeside ? 1.2 : 1}
+            accessibilityRole="header"
+          >
             {listing.name}
           </AppText>
         </View>

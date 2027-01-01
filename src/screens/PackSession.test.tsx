@@ -1,4 +1,5 @@
 import React, { act } from 'react';
+import { View } from 'react-native';
 import { createRoot, type Root, type TestInstance } from 'test-renderer';
 
 import { dealDurationMs } from '../components/card/summaryDeal';
@@ -126,9 +127,14 @@ const cardsRead = (platform: 'android' | 'ios') => {
 const labelOf = (index: number) =>
   root.container.queryAll((node) => node.props.testID === `pack-card-${index}`)[0].props.accessibilityLabel;
 
+/** Jest's own View never answers `measure`; a phone does at once. */
+type Measured = (x: number, y: number, width: number, height: number) => void;
+const mockView = View.prototype as unknown as { measure: (done: Measured) => void };
+
 let root: Root;
 beforeEach(async () => {
   jest.useFakeTimers();
+  jest.spyOn(mockView, 'measure').mockImplementation((done) => done(0, 0, 400, 240));
   mockTaps = [];
   mockReduceMotion = false;
   root = createRoot();
