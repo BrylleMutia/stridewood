@@ -60,6 +60,7 @@ import {
 } from '../../logic/placePreview';
 import { WALKERS_MAX } from '../../logic/residents';
 import { objectKey } from '../../logic/standing';
+import { dragOpacity, dragShift, dropOn, hasLanded, type TopDrag } from '../../logic/topDrag';
 import {
   expandStrip,
   grownSide,
@@ -378,14 +379,14 @@ function risen(grow: number): Transforms3d {
 
 /**
  * How far something is out of the ground: it springs up, or simply stands there. Only its first
- * `springsUp` counts.
+ * `springsUp` counts, and `landed` is only asked then.
  *
  * It starts together with its first drawing, as its beavers do (`WalkersEnter`). An effect of
  * something in the canvas runs after that, in a big town up to a second later, and
  * `useDerivedValue` starts in one too: beavers would hop out of a house that isn't there yet.
  */
-function useRise(springsUp: boolean): SharedValue<Transforms3d> {
-  const [isNew] = useState(springsUp);
+function useRise(springsUp: boolean, landed: () => boolean): SharedValue<Transforms3d> {
+  const [isNew] = useState(() => springsUp && !landed());
   const grow = useSharedValue(isNew ? 0 : 1);
   const transform = useSharedValue(risen(isNew ? 0 : 1));
   useInsertionEffect(() => {
@@ -407,16 +408,18 @@ function useRise(springsUp: boolean): SharedValue<Transforms3d> {
 /**
  * A placed item. Shapes come from the parent so path tiles can change shape
  * (re-connect) without remounting or springing up again.
- * Dimmed while it is being dragged in the top view.
+ * While it's dragged in the top view and just after the drop, `dragged` says how it looks.
  */
 const Building = memo(function Building({
+  itemId,
   shapes,
   x,
   y,
   rect: pieceRect,
   springsUp,
-  dragFrom,
+  dragged,
 }: {
+  itemId: ItemId;
   shapes: Shape[];
   /** The object's anchor lot. */
   x: number;
@@ -425,14 +428,18 @@ const Building = memo(function Building({
   rect: ArtPiece['rect'];
   /** Built or moved here just now: it springs up out of the ground. */
   springsUp: boolean;
-  dragFrom: SharedValue<number>;
+  dragged: SharedValue<TopDrag | null>;
 }) {
-  const [ox, oy] = project(x * TILE, y * TILE, 0);
-  const index = lotKey(x, y);
-  const transform = useRise(springsUp);
-  const opacity = useDerivedValue(() => (dragFrom.value === index ? 0.3 : 1));
+  const lot = lotKey(x, y);
+  const transform = useRise(springsUp, () => hasLanded(dragged.get(), lot, itemId));
+  const opacity = useDerivedValue(() => dragOpacity(dragged.value, lot, itemId));
+  const place = useDerivedValue(() => {
+    const [dx, dy] = dragShift(dragged.value, lot, itemId);
+    const [X, Y] = [(x + dx) * TILE, (y + dy) * TILE];
+    return [{ translateX: (X - Y) * C }, { translateY: (X + Y) / 2 }];
+  });
   return (
-    <Group transform={[{ translateX: ox }, { translateY: oy }]} opacity={opacity}>
+    <Group transform={place} opacity={opacity}>
       {/* grow from the piece's front corner so it rises out of the ground */}
       <Group origin={vec(...project((pieceRect[0] + pieceRect[2]) * TILE, (pieceRect[1] + pieceRect[3]) * TILE, 0))} transform={transform}>
         {shapes.map((s, i) => (
@@ -569,36 +576,42 @@ const Preview = memo(function Preview({
   );
 });
 
-/** Top view: a building or prop as a flat token on its lot. Pops in when it lands (`springsUp`). */
+/** Top view: a building or prop as a flat token on its lot. Pops in when it's new (`springsUp`). */
 const Token = memo(function Token({
   itemId,
   x,
   y,
   geo,
   springsUp,
-  dragFrom,
+  dragged,
 }: {
   itemId: ItemId;
   x: number;
   y: number;
   geo: CityView;
   springsUp: boolean;
-  dragFrom: SharedValue<number>;
+  dragged: SharedValue<TopDrag | null>;
 }) {
   const [w, d] = getItemArt(itemId).size;
   // Pops around the middle of its footprint.
   const [cx, cy] = toTop(geo, (x + w / 2) * TILE, (y + d / 2) * TILE);
-  const index = lotKey(x, y);
-  const pop = useSharedValue(springsUp ? 0.9 : 1);
+  const lot = lotKey(x, y);
+  const [popsIn] = useState(() => springsUp && !hasLanded(dragged.get(), lot, itemId));
+  const pop = useSharedValue(popsIn ? 0.9 : 1);
   useEffect(() => {
     pop.set(withSpring(1, SPRING.pop));
   }, [pop]);
-  const transform = useDerivedValue(() => [
-    { scale: pop.value },
-    { translateX: (-w * TILE * K) / 2 },
-    { translateY: (-d * TILE * K) / 2 },
-  ]);
-  const opacity = useDerivedValue(() => (dragFrom.value === index ? 0.3 : 1));
+  const transform = useDerivedValue(() => {
+    const [dx, dy] = dragShift(dragged.value, lot, itemId);
+    return [
+      { translateX: dx * TILE * K },
+      { translateY: dy * TILE * K },
+      { scale: pop.value },
+      { translateX: (-w * TILE * K) / 2 },
+      { translateY: (-d * TILE * K) / 2 },
+    ];
+  });
+  const opacity = useDerivedValue(() => dragOpacity(dragged.value, lot, itemId));
   // Its place isn't animated: on another lawn an animated one would come later than the drawing.
   return (
     <Group transform={[{ translateX: cx }, { translateY: cy }]} opacity={opacity}>
@@ -608,6 +621,23 @@ const Token = memo(function Token({
     </Group>
   );
 });
+
+/** Where an object was dragged from and dropped (`lotKey`s). */
+interface Drop {
+  from: number;
+  to: number;
+}
+
+/**
+ * Goes inside the `<Canvas>` and draws nothing: tells once the drawing made after this drop is
+ * there. An effect alone can come too early: Skia takes over the drawing in a microtask after it.
+ */
+function DropDrawn({ drop, onDrawn }: { drop: Drop | null; onDrawn: (drop: Drop) => void }) {
+  useEffect(() => {
+    if (drop) requestAnimationFrame(() => onDrawn(drop));
+  }, [drop, onDrawn]);
+  return null;
+}
 
 /** `CityMap` once its size is known, so its camera can start where the city opens. */
 const MeasuredMap = memo(
@@ -711,10 +741,10 @@ const MeasuredMap = memo(
       turnNow(view);
     }, [view]);
 
-    // Drag-to-move (top view): the lifted object's anchor lot (`lotKey`), which of its lots
-    // the finger holds (offset from the anchor), where the finger is, and where
-    // the anchor would land (may be off the lawn while dragging).
-    const dragFrom = useSharedValue(-1);
+    // Drag-to-move (top view): the lifted object, also after the drop until its new drawing is
+    // there, which of its lots the finger holds (offset from the anchor), where the finger is,
+    // and where the anchor would land (may be off the lawn while dragging).
+    const dragged = useSharedValue<TopDrag | null>(null);
     const grabX = useSharedValue(0);
     const grabY = useSharedValue(0);
     const hoverX = useSharedValue(0);
@@ -725,22 +755,38 @@ const MeasuredMap = memo(
     const dragY = useSharedValue(0);
     const lift = useSharedValue(0);
     const [dragItem, setDragItem] = useState<ItemId | null>(null);
+    const [drop, setDrop] = useState<Drop | null>(null);
+    const forgetDrop = useCallback(
+      ({ from, to }: Drop) => {
+        scheduleOnUI(() => {
+          'worklet';
+          if (dragged.value?.from === from && dragged.value.to === to) dragged.set(null);
+        });
+      },
+      [dragged],
+    );
 
     // For gesture worklets, all keyed by `lotKey`: the anchor covering each
-    // taken lot, and each anchor's footprint as flat [dx, dy, dx, dy, …].
+    // taken lot, and each anchor's footprint as flat [dx, dy, dx, dy, …] and its item.
     const owner = useSharedValue<Record<number, number>>({});
     const shapeAt = useSharedValue<Record<number, number[]>>({});
+    const itemAt = useSharedValue<Record<number, ItemId>>({});
     useEffect(() => {
       const shapes: Record<number, number[]> = {};
-      for (const p of placed) shapes[lotKey(p.x, p.y)] = cellsOf(p.itemId).flat();
+      const items: Record<number, ItemId> = {};
+      for (const p of placed) {
+        shapes[lotKey(p.x, p.y)] = cellsOf(p.itemId).flat();
+        items[lotKey(p.x, p.y)] = p.itemId;
+      }
       owner.set(lotOwners(placed));
       shapeAt.set(shapes);
-    }, [placed, owner, shapeAt]);
+      itemAt.set(items);
+    }, [placed, owner, shapeAt, itemAt]);
 
     /** Where the dragged object would land with its anchor on (ax, ay): fits, swap or blocked. */
     const judge = (ax: number, ay: number): number => {
       'worklet';
-      const from = dragFrom.value;
+      const from = dragged.value?.from ?? -1;
       const cells = shapeAt.value[from] ?? [0, 0];
       const spot = landing(cells, ax, ay, geoSV.value.bounds, owner.value, from);
       if (spot !== 'taken') return spot === 'free' ? 1 : 3;
@@ -1104,8 +1150,9 @@ const MeasuredMap = memo(
         const [lx, ly] = toLocal(e.x, e.y);
         const lot = topLot(geoSV.value, lx, ly);
         const anchor = lot >= 0 ? (owner.value[lot] ?? -1) : -1;
-        if (anchor >= 0) {
-          dragFrom.set(anchor);
+        // Not until the last drop is drawn: this drawing still has that object in its old place.
+        if (anchor >= 0 && !dragged.value) {
+          dragged.set({ item: itemAt.value[anchor], from: anchor, to: -1, other: null });
           grabX.set(keyX(lot) - keyX(anchor));
           grabY.set(keyY(lot) - keyY(anchor));
           hoverX.set(keyX(anchor));
@@ -1116,15 +1163,14 @@ const MeasuredMap = memo(
           lift.set(withSpring(1, SPRING.settle));
           scheduleOnRN(beginDrag, anchor);
         } else {
-          // Long press on bare lawn: behave like a normal camera drag.
-          dragFrom.set(-1);
+          // Nothing to pick up: behave like a normal camera drag.
           startX.set(tx.value - e.translationX);
           startY.set(ty.value - e.translationY);
         }
       },
       onUpdate: (e) => {
         'worklet';
-        if (dragFrom.value < 0) {
+        if (!dragged.value || dragged.value.to >= 0) {
           tx.set(clampPan(startX.value + e.translationX, size.w));
           ty.set(clampPan(startY.value + e.translationY, size.h));
           return;
@@ -1150,13 +1196,26 @@ const MeasuredMap = memo(
       },
       onDeactivate: (e) => {
         'worklet';
-        if (dragFrom.value < 0) return;
-        const from = dragFrom.value;
+        if (!dragged.value || dragged.value.to >= 0) return;
+        const { from } = dragged.value;
         const ok = !e.canceled && (hoverState.value === 1 || hoverState.value === 2);
         const to = ok ? lotKey(hoverX.value, hoverY.value) : -1;
-        dragFrom.set(-1);
+        // The drawing with the moved object can take most of a second: until then this one shows it.
+        dragged.set(dropOn(dragged.value, to, itemAt.value));
+        const [x, y] = toTop(
+          geoSV.value,
+          (hoverX.value + grabX.value + 0.5) * TILE,
+          (hoverY.value + grabY.value + 0.5) * TILE,
+        );
+        dragX.set(withSpring(x, SPRING.settle));
+        dragY.set(withSpring(y, SPRING.settle));
         lift.set(withSpring(0, SPRING.settle));
         scheduleOnRN(endDrag, from, to);
+      },
+      onFinalize: () => {
+        'worklet';
+        // Never leave one held, or nothing could be picked up any more.
+        if (dragged.value && dragged.value.to < 0) dragged.set(null);
       },
     });
 
@@ -1176,6 +1235,7 @@ const MeasuredMap = memo(
         return;
       }
       if (to === from) return;
+      setDrop({ from, to });
       onMove(keyX(from), keyY(from), keyX(to), keyY(to));
     }
 
@@ -1317,6 +1377,8 @@ const MeasuredMap = memo(
       hoverState.value === 2 ? colors.sky.DEFAULT : hoverState.value === 1 ? colors.primary.DEFAULT : colors.danger.DEFAULT,
     );
     const hoverOpacity = useDerivedValue(() => (hoverState.value === 0 ? 0 : 1));
+    // A drop that changes nothing takes the lifted object away in the frame its place fills again.
+    const liftOpacity = useDerivedValue(() => (dragged.value ? 1 : 0));
     // One square outline per target lot of the dragged object.
     const hoverCells = useMemo(() => {
       if (!dragItem) return null;
@@ -1331,12 +1393,13 @@ const MeasuredMap = memo(
     const standing = objects.map((p) => (
       <Building
         key={`${objectKey(p)}-${p.piece}`}
+        itemId={p.itemId}
         shapes={p.shapes}
         x={p.x}
         y={p.y}
         rect={p.rect}
         springsUp={springsUp(p)}
-        dragFrom={dragFrom}
+        dragged={dragged}
       />
     ));
     town.layers.forEach((behind, i) =>
@@ -1351,6 +1414,7 @@ const MeasuredMap = memo(
             <Canvas style={{ width: size.w, height: size.h }}>
               <PlacementEnter placing={drawn} enter={enter} />
               <WalkersEnter crowd={town.crowd} enter={walkers.enter} />
+              <DropDrawn drop={drop} onDrawn={forgetDrop} />
               <Group transform={drawn.camera}>
                 <Group transform={fitAnim ? fitMoving : fitStatic}>
                   <Group transform={drawn.fitTop}>
@@ -1387,12 +1451,13 @@ const MeasuredMap = memo(
                       {paths.map((p) => (
                         <Building
                           key={objectKey(p)}
+                          itemId={p.itemId}
                           shapes={p.shapes}
                           x={p.x}
                           y={p.y}
                           rect={UNIT_RECT}
                           springsUp={springsUp(p)}
-                          dragFrom={dragFrom}
+                          dragged={dragged}
                         />
                       ))}
                       {selPath && selOutline && (
@@ -1410,7 +1475,7 @@ const MeasuredMap = memo(
 
                     <Group opacity={tokenLayer}>
                       {tokens.map((p) => (
-                        <Token key={objectKey(p)} itemId={p.itemId} x={p.x} y={p.y} geo={geo} springsUp={springsUp(p)} dragFrom={dragFrom} />
+                        <Token key={objectKey(p)} itemId={p.itemId} x={p.x} y={p.y} geo={geo} springsUp={springsUp(p)} dragged={dragged} />
                       ))}
                     </Group>
 
@@ -1467,7 +1532,7 @@ const MeasuredMap = memo(
                     )}
 
                     {dragItem && (
-                      <>
+                      <Group opacity={liftOpacity}>
                         {hoverCells && (
                           <Group transform={hoverTransform} opacity={hoverOpacity}>
                             <Path path={hoverCells} style="stroke" strokeWidth={0.45} color={hoverColor} />
@@ -1476,7 +1541,7 @@ const MeasuredMap = memo(
                         <Group transform={liftTransform}>
                           <TokenFace itemId={dragItem} />
                         </Group>
-                      </>
+                      </Group>
                     )}
                   </Group>
                 </Group>
