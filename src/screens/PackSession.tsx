@@ -31,7 +31,7 @@ import {
 } from '../components/card/CardStack';
 import { CHIP_CENTRE } from '../components/card/FoilWoodChip';
 import { NewFoilChip } from '../components/card/NewFoilTag';
-import { PackProgress } from '../components/card/PackProgress';
+import { PackProgress, oneCardSaves } from '../components/card/PackProgress';
 import type { Payout } from '../components/card/PackWood';
 import { DEAL_CARD_MS, DEAL_STAGGER_MS, dealDurationMs } from '../components/card/summaryDeal';
 import { ChipBurst } from '../components/effects/ChipBurst';
@@ -172,7 +172,10 @@ export const PackSession = memo(function PackSession({
 }: Props) {
   const foils = useMemo(() => (news ? foilSummary(cards, news.foil, news.total) : null), [cards, news]);
   const { geo, packTop, stack } = useLayout(width, height);
-  /** The summary's progress cards and buttons, and their real heights: they depend on the pack and the font size. */
+  /**
+   * The summary's progress cards and buttons, and their real heights: they depend on the pack and the
+   * font size. Measured once, as separate cards: a second time would hold up the deal.
+   */
   const progressBox = useRef<ComponentRef<typeof View>>(null);
   const buttonsBox = useRef<ComponentRef<typeof View>>(null);
   const [heights, setHeights] = useState<{ progress: number; buttons: number } | null>(null);
@@ -186,9 +189,10 @@ export const PackSession = memo(function PackSession({
         count: cards.length,
         headerBottom,
         progressH: heights?.progress ?? 0,
+        oneCardSaves: oneCardSaves(foils ? 3 : 2),
         buttonsTop: height - bottomInset - HUD_BOTTOM - (heights?.buttons ?? 0),
       }),
-    [width, height, stack, cards.length, headerBottom, bottomInset, heights],
+    [width, height, stack, cards.length, headerBottom, bottomInset, heights, foils],
   );
   const [phase, setPhase] = useState<Phase>('sealed');
   const [topIndex, setTopIndex] = useState(0);
@@ -729,6 +733,7 @@ export const PackSession = memo(function PackSession({
                   news={news}
                   title={news.completed ? `${set.name} complete!` : undefined}
                   foils={foils}
+                  oneCard={grid.oneCard}
                   times={times}
                   onDone={onSummaryDone}
                 />
