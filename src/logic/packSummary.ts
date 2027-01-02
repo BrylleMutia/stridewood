@@ -1,4 +1,4 @@
-// Where the pack summary puts its small cards and its progress card, between the header and the buttons.
+// Where the pack summary puts its small cards and its progress cards, between the header and the buttons.
 
 const PER_ROW = 3;
 /** Between two cards, in both directions. */
@@ -27,7 +27,7 @@ interface Screen {
   count: number;
   /** Where the header ends. */
   headerBottom: number;
-  /** The progress card, with "Set complete!" above it. 0 without one. */
+  /** The progress cards together, with "Set complete!" above them. 0 without any. */
   progressH: number;
   /** Where the buttons start. */
   buttonsTop: number;

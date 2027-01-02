@@ -2,10 +2,10 @@ import { summaryGrid } from './packSummary';
 
 const ASPECT = 1.4;
 
-/** The progress card's and the buttons' heights, from font size 1.0 to 1.3 with "Set complete!". */
-const SMALL = { progressH: 81, buttonsH: 56 };
-const NORMAL = { progressH: 106, buttonsH: 122 };
-const LARGE = { progressH: 160, buttonsH: 150 };
+/** The progress cards' and the buttons' heights, from font size 1.0 to 1.3 with "Set complete!". */
+const SMALL = { progressH: 101, buttonsH: 56 };
+const NORMAL = { progressH: 148, buttonsH: 122 };
+const LARGE = { progressH: 187, buttonsH: 150 };
 
 interface Heights {
   progressH: number;
@@ -67,7 +67,7 @@ describe('summaryGrid', () => {
     expect(tall.space).toBeGreaterThan(12);
   });
 
-  it('shares the space in two without a progress card', () => {
+  it('shares the space in two without progress cards', () => {
     const { space, underHeader, cards } = layOut(427, 952, { progressH: 0, buttonsH: 122 });
     expect(underHeader).toBeCloseTo(space);
     expect(952 - 28 - 122 - cards[4].bottom).toBeCloseTo(space);

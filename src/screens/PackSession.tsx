@@ -172,7 +172,7 @@ export const PackSession = memo(function PackSession({
 }: Props) {
   const foils = useMemo(() => (news ? foilSummary(cards, news.foil, news.total) : null), [cards, news]);
   const { geo, packTop, stack } = useLayout(width, height);
-  /** The summary's progress card and buttons, and their real heights: they depend on the pack and the font size. */
+  /** The summary's progress cards and buttons, and their real heights: they depend on the pack and the font size. */
   const progressBox = useRef<ComponentRef<typeof View>>(null);
   const buttonsBox = useRef<ComponentRef<typeof View>>(null);
   const [heights, setHeights] = useState<{ progress: number; buttons: number } | null>(null);
@@ -232,11 +232,11 @@ export const PackSession = memo(function PackSession({
     () =>
       dealt && news
         ? summaryTimes(
-            { items: news.after - news.before, foils: news.foil.newFoils.size, completed: news.completed },
+            { items: news.after - news.before, foils: foils && news.foil.newFoils.size, completed: news.completed },
             reduceMotion,
           )
         : null,
-    [dealt, news, reduceMotion],
+    [dealt, news, foils, reduceMotion],
   );
   // Rarity celebration (RevealFx) and the tease before an epic/legendary.
   const burst = useSharedValue(0);
@@ -725,12 +725,13 @@ export const PackSession = memo(function PackSession({
           <Animated.View style={[styles.actions, { gap: grid.space }, actionsStyle]}>
             {news && (
               <View ref={progressBox} style={styles.progress} testID="pack-set-progress">
-                {news.completed && (
-                  <AppText weight="heavy" tone="accent" className="text-base text-center">
-                    {set.name} complete!
-                  </AppText>
-                )}
-                <PackProgress news={news} foils={foils} times={times} onDone={onSummaryDone} />
+                <PackProgress
+                  news={news}
+                  title={news.completed ? `${set.name} complete!` : undefined}
+                  foils={foils}
+                  times={times}
+                  onDone={onSummaryDone}
+                />
                 {news.completed && !reduceMotion && (
                   // In front of the card, and there from the start: a canvas takes too long to draw for its one second.
                   <View style={styles.progressBurst} pointerEvents="none">
@@ -890,7 +891,6 @@ const styles = StyleSheet.create({
   },
   progress: {
     alignItems: 'center',
-    gap: 6,
   },
   progressBurst: {
     position: 'absolute',

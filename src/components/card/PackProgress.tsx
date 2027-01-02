@@ -3,7 +3,7 @@ import { StyleSheet, View, useWindowDimensions } from 'react-native';
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
 
 import type { foilSummary } from '../../logic/foilReveal';
-import { BAR_MS, collectionA11yLabel, type SummaryTimes } from '../../logic/packProgress';
+import { BAR_MS, CARD_MS, collectionA11yLabel, type SummaryTimes } from '../../logic/packProgress';
 import type { PackNews } from '../../state/gameLogic';
 import { REDUCE_MOTION, SPRING } from '../../theme/motion';
 import { cardShadow, colors } from '../../theme/tokens';
@@ -20,10 +20,14 @@ const TEXT = 14;
 const DIGIT_W = 9;
 const SLASH_W = 5;
 const LOG_W = 18;
+/** How far below its place a card starts, in dp. */
+const RISE = 12;
 
 interface Props {
   news: PackNews;
-  /** Null for a pack without foils: no foil row. */
+  /** Above the first card, for a pack that finished its set. */
+  title?: string;
+  /** Null for a pack without foils: no foil card. */
   foils: ReturnType<typeof foilSummary>;
   /** Null while the cards are still being dealt: nothing moves yet. */
   times: SummaryTimes | null;
@@ -32,10 +36,11 @@ interface Props {
 }
 
 /**
- * The summary's card: how far this pack brought the set's collection and foils, and the
+ * What this pack brought, one card after another: the set's collection, its foils and the
  * Legendary meter. The rows are on one grid, so their bars start and end at the same place.
+ * Every card has its room from the start, so nothing else moves when one comes in.
  */
-export const PackProgress = memo(function PackProgress({ news, foils, times, onDone }: Props) {
+export const PackProgress = memo(function PackProgress({ news, title, foils, times, onDone }: Props) {
   const found = news.after - news.before;
   const { fontScale } = useWindowDimensions();
   const scale = Math.min(fontScale, MAX_SCALE);
@@ -43,56 +48,95 @@ export const PackProgress = memo(function PackProgress({ news, foils, times, onD
   const most = foils ? Math.max(news.after, news.foil.after) : news.after;
   const countW = (`${most}${news.total}`.length * DIGIT_W + SLASH_W) * scale;
   return (
-    <View style={[styles.card, cardShadow]}>
-      <ProgressRow
-        icon="cards-outline"
-        iconColor={colors.primary.dark}
-        barColor={colors.primary.DEFAULT}
-        before={news.before}
-        after={news.after}
-        total={news.total}
-        delayMs={times && times.collection}
-        label={collectionA11yLabel(news)}
-        countW={countW}
-        sideW={sideW}
-        testID="pack-collection-progress"
-      >
-        {found > 0 && (
-          <View style={styles.found} testID="pack-new-count">
-            <AppText weight="heavy" tone="white" className="text-xs" maxFontSizeMultiplier={MAX_SCALE}>
-              +{found}
-            </AppText>
-          </View>
-        )}
-      </ProgressRow>
-      {foils && (
+    <View style={styles.cards}>
+      <ProgressCard title={title} delayMs={times && times.collection.card}>
         <ProgressRow
-          icon="star-four-points"
-          iconColor={colors.sky.dark}
-          barColor={colors.sky.DEFAULT}
-          before={news.foil.before}
-          after={news.foil.after}
+          icon="cards-outline"
+          iconColor={colors.primary.dark}
+          barColor={colors.primary.DEFAULT}
+          before={news.before}
+          after={news.after}
           total={news.total}
-          delayMs={times && times.foils}
-          label={foils.a11y}
+          delayMs={times && times.collection.bar}
+          label={collectionA11yLabel(news)}
           countW={countW}
           sideW={sideW}
-          testID="pack-foil-progress"
+          testID="pack-collection-progress"
         >
-          {foils.wood && (
-            <View style={styles.wood} testID="pack-foil-bonus">
-              <WoodIcon size={14} />
-              <AppText weight="heavy" className="text-sm" numberOfLines={1} maxFontSizeMultiplier={MAX_SCALE}>
-                {foils.wood}
+          {found > 0 && (
+            <View style={styles.found} testID="pack-new-count">
+              <AppText weight="heavy" tone="white" className="text-xs" maxFontSizeMultiplier={MAX_SCALE}>
+                +{found}
               </AppText>
             </View>
           )}
         </ProgressRow>
+      </ProgressCard>
+      {foils && (
+        <ProgressCard delayMs={times && times.foils.card}>
+          <ProgressRow
+            icon="star-four-points"
+            iconColor={colors.sky.dark}
+            barColor={colors.sky.DEFAULT}
+            before={news.foil.before}
+            after={news.foil.after}
+            total={news.total}
+            delayMs={times && times.foils.bar}
+            label={foils.a11y}
+            countW={countW}
+            sideW={sideW}
+            testID="pack-foil-progress"
+          >
+            {foils.wood && (
+              <View style={styles.wood} testID="pack-foil-bonus">
+                <WoodIcon size={14} />
+                <AppText weight="heavy" className="text-sm" numberOfLines={1} maxFontSizeMultiplier={MAX_SCALE}>
+                  {foils.wood}
+                </AppText>
+              </View>
+            )}
+          </ProgressRow>
+        </ProgressCard>
       )}
-      <PackPityMeter pity={news.pity} delayMs={times && times.pity} onDone={onDone} testID="pack-pity-meter" />
+      <ProgressCard delayMs={times && times.pity.card}>
+        <PackPityMeter pity={news.pity} delayMs={times && times.pity.bar} onDone={onDone} testID="pack-pity-meter" />
+      </ProgressCard>
     </View>
   );
 });
+
+interface CardProps {
+  title?: string;
+  /** When the card rises in, from the moment this isn't null. */
+  delayMs: number | null;
+  children: React.ReactNode;
+}
+
+function ProgressCard({ title, delayMs, children }: CardProps) {
+  const risen = useSharedValue(REDUCE_MOTION ? 1 : 0);
+  useEffect(() => {
+    if (REDUCE_MOTION || delayMs === null) return;
+    const timer = setTimeout(
+      () => risen.set(withTiming(1, { duration: CARD_MS, easing: Easing.out(Easing.cubic) })),
+      delayMs,
+    );
+    return () => clearTimeout(timer);
+  }, [delayMs, risen]);
+  const style = useAnimatedStyle(() => ({
+    opacity: risen.value,
+    transform: [{ translateY: (1 - risen.value) * RISE }],
+  }));
+  return (
+    <Animated.View style={[styles.part, style]}>
+      {title && (
+        <AppText weight="heavy" tone="accent" className="text-base text-center">
+          {title}
+        </AppText>
+      )}
+      <View style={[styles.card, cardShadow]}>{children}</View>
+    </Animated.View>
+  );
+}
 
 interface RowProps {
   icon: ComponentProps<typeof MaterialCommunityIcons>['name'];
@@ -158,7 +202,9 @@ function ProgressRow({ icon, iconColor, barColor, before, after, total, delayMs,
 }
 
 const styles = StyleSheet.create({
-  card: { alignSelf: 'stretch', backgroundColor: colors.card, borderRadius: 20, padding: 12, gap: 8 },
+  cards: { alignSelf: 'stretch', gap: 8 },
+  part: { gap: 6 },
+  card: { backgroundColor: colors.card, borderRadius: 20, paddingHorizontal: 12, paddingVertical: 10 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   track: { flex: 1, height: 8, borderRadius: 4, backgroundColor: colors.line, overflow: 'hidden' },
   fill: { height: 8, borderRadius: 4 },
