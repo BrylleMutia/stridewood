@@ -3,7 +3,7 @@ import { View } from 'react-native';
 import { createRoot, type Root, type TestInstance } from 'test-renderer';
 
 import { dealDurationMs } from '../components/card/summaryDeal';
-import { BAR_MS } from '../logic/packProgress';
+import { BAR_MS, CARD_MS } from '../logic/packProgress';
 import { cozyDowntown } from '../data/sets/cozyDowntown';
 import type { PackCard } from '../logic/openPack';
 import { NO_PITY } from '../logic/pity';
@@ -230,7 +230,7 @@ describe('a foil the player still missed', () => {
   });
 });
 
-describe('the summary’s card', () => {
+describe('the summary’s progress cards', () => {
   const pity = { before: NO_PITY, after: NO_PITY, guaranteed: null };
   const byId = (id: string) => root.container.queryAll((node) => node.props.testID === id)[0];
   const textOf = (id: string) => byId(id) && readable(byId(id), 'android').join('');
@@ -256,7 +256,7 @@ describe('the summary’s card', () => {
     expect(readable(root.container, 'android')).not.toContain(cozyDowntown.name);
   });
 
-  it('has no foil row for a pack without foils, and no count when nothing was new', async () => {
+  it('has no foil card for a pack without foils, and no count when nothing was new', async () => {
     const all = Object.fromEntries(ids.map((id) => [id, { count: 1, foil: 0 }]));
     await open(all, plain, 0);
     expect(textOf('pack-collection-progress')).toBe('5 of 13 collected');
@@ -293,7 +293,7 @@ describe('"Set complete!"', () => {
   };
 
   it.each([
-    ['full motion', false, 380 + dealDurationMs(cards.length), BAR_MS],
+    ['full motion', false, 380 + dealDurationMs(cards.length), CARD_MS + BAR_MS],
     ['reduced motion', true, 380, 0],
   ])('plays once when the collection bar is full, with %s', async (_, reduceMotion, dealt, bar) => {
     mockReduceMotion = reduceMotion;
@@ -302,7 +302,9 @@ describe('"Set complete!"', () => {
     expect(mockPlayed).toEqual([]);
     await wait(1);
     expect(mockPlayed).toEqual([]);
-    await wait(bar);
+    await wait(Math.max(0, bar - 1));
+    expect(mockPlayed).toEqual(bar ? [] : CELEBRATION);
+    await wait(bar ? 1 : 0);
     expect(mockPlayed).toEqual(CELEBRATION);
     await wait(10_000);
     expect(mockPlayed).toEqual(CELEBRATION);

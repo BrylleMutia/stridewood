@@ -2,10 +2,10 @@ import { summaryGrid } from './packSummary';
 
 const ASPECT = 1.4;
 
-/** The progress card's and the buttons' heights, from font size 1.0 to 1.3 with "Set complete!". */
-const SMALL = { progressH: 81, buttonsH: 56 };
-const NORMAL = { progressH: 106, buttonsH: 122 };
-const LARGE = { progressH: 160, buttonsH: 150 };
+/** The progress cards' and the buttons' heights, from font size 1.0 to 1.3 with "Set complete!". */
+const SMALL = { progressH: 101, buttonsH: 56 };
+const NORMAL = { progressH: 148, buttonsH: 122 };
+const LARGE = { progressH: 187, buttonsH: 150 };
 
 interface Heights {
   progressH: number;
@@ -17,7 +17,7 @@ function layOut(width: number, height: number, { progressH, buttonsH }: Heights,
   const cardW = Math.floor(Math.min(width * 0.74, 300, (height * 0.6) / ASPECT));
   const cardH = cardW * ASPECT;
   const buttonsTop = height - 28 - buttonsH;
-  const grid = summaryGrid({ width, height, cardW, cardH, count, headerBottom, progressH, buttonsTop });
+  const grid = summaryGrid({ width, height, cardW, cardH, count, headerBottom, progressH, oneCardSaves: 36, buttonsTop });
   const w = cardW * grid.scale;
   const h = cardH * grid.scale;
   const cards = grid.slots.map(({ x, y }) => ({
@@ -26,13 +26,13 @@ function layOut(width: number, height: number, { progressH, buttonsH }: Heights,
     top: height / 2 + y - h / 2,
     bottom: height / 2 + y + h / 2,
   }));
-  const progressBottom = buttonsTop - grid.space;
+  const progressTop = buttonsTop - grid.space - progressH + (grid.oneCard ? 36 : 0);
   return {
     ...grid,
     w,
     cards,
     underHeader: cards[0].top - headerBottom,
-    underCards: progressBottom - progressH - cards[cards.length - 1].bottom,
+    underCards: progressTop - cards[cards.length - 1].bottom,
   };
 }
 
@@ -67,7 +67,15 @@ describe('summaryGrid', () => {
     expect(tall.space).toBeGreaterThan(12);
   });
 
-  it('shares the space in two without a progress card', () => {
+  it('puts the progress on one card only where three would make the cards smaller', () => {
+    expect(layOut(427, 952, LARGE).oneCard).toBe(false);
+    const short = layOut(360, 640, NORMAL);
+    expect(short.oneCard).toBe(true);
+    expect(short.w).toBeGreaterThan(layOut(360, 640, { ...NORMAL, progressH: NORMAL.progressH + 36 }).w);
+    expect(layOut(360, 640, { progressH: 0, buttonsH: 300 }).oneCard).toBe(false);
+  });
+
+  it('shares the space in two without progress cards', () => {
     const { space, underHeader, cards } = layOut(427, 952, { progressH: 0, buttonsH: 122 });
     expect(underHeader).toBeCloseTo(space);
     expect(952 - 28 - 122 - cards[4].bottom).toBeCloseTo(space);
